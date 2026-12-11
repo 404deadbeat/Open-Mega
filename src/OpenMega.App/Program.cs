@@ -16,8 +16,12 @@ sealed class Program
         public bool Windowed { get; set; }
         /// <summary>--open emulators : start on a screen (testing).</summary>
         public string? OpenScreen { get; set; }
+        /// <summary>--play rom.z64 n64 : start a game once the window is open (testing).</summary>
+        public (string Rom, string System)? Play { get; set; }
         /// <summary>--input Right,Right,Favorite : input actions replayed before --screenshot captures.</summary>
         public List<OpenMega.Core.Models.InputAction> Input { get; } = [];
+        /// <summary>--wait ms : extra wait before --screenshot captures (testing).</summary>
+        public int Wait { get; set; }
         public int? Width { get; set; }
         public int? Height { get; set; }
     }
@@ -58,6 +62,32 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // --remix-speed log.txt SERIAL [COMx] : measure how often controller states arrive, then exit.
+        if (args.Length >= 3 && args[0].Equals("--remix-speed", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
+        {
+            using var link = new OpenMega.Hardware.RemixLink();
+            var gaps = new List<double>();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            double last = -1;
+            link.PadState += _ => { var t = sw.Elapsed.TotalMilliseconds; if (last >= 0) lock (gaps) gaps.Add(t - last); last = t; };
+            link.PollTimes = [];
+            link.Open(args.Length > 3 ? args[3] : "COM3", args[2]);
+            Thread.Sleep(9000);
+            var rt = link.PollTimes.ToList();
+            rt.Sort();
+            File.WriteAllText(args[1] + ".rt", rt.Count == 0 ? "none" :
+                $"round trip: min {rt[0]:F1} · median {rt[rt.Count / 2]:F1} · max {rt[^1]:F1} ms · buckets " +
+                string.Join(" ", rt.GroupBy(x => (int)x).OrderBy(g => g.Key).Select(g => $"{g.Key}ms:{g.Count()}")));
+            lock (gaps)
+            {
+                gaps.Sort();
+                File.WriteAllText(args[1], gaps.Count == 0
+                    ? $"no controller states (latency {link.LatencyMs} ms, error {link.LastError})"
+                    : $"chip latency {link.LatencyMs} ms · {gaps.Count} states · between states: median {gaps[gaps.Count / 2]:F1} ms, 95% under {gaps[(int)(gaps.Count * 0.95)]:F1} ms · ~{1000 / gaps.Average():F0} per second");
+            }
+            return;
+        }
+
         // --read-cart out.z64 [COMx] : read the cartridge in the Remix's module to a file, log next to it, exit.
         if (args.Length >= 2 && args[0].Equals("--read-cart", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
         {
@@ -73,7 +103,9 @@ sealed class Program
                 case "--export-logo": Options.ExportLogoDir = Next(); break;
                 case "--data": Options.DataDir = Next(); break;
                 case "--windowed": Options.Windowed = true; break;
+                case "--wait": Options.Wait = int.Parse(Next()); break;
                 case "--open": Options.OpenScreen = Next(); break;
+                case "--play": Options.Play = (Next(), Next()); break;
                 case "--input":
                     Options.Input.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(Enum.Parse<OpenMega.Core.Models.InputAction>));

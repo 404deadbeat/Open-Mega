@@ -54,4 +54,6 @@ public enum InputAction
     Up, Down, Left, Right,
     Confirm, Back, Favorite, Menu, AddGames,
     PreviousSection, NextSection,
+    /// <summary>Right + A together: the in-game menu.</summary>
+    GameMenu,
 }

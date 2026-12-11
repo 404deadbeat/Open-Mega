@@ -81,7 +81,7 @@ public sealed partial class RemixExtension : IHardwareExtension
         // The link: only while connected, allowed, and the Polymega app isn't using the Remix.
         var polymega = PolymegaAppRunning;
         var controlPort = ft232Ports.Split(", ", StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => p.StartsWith("COM"));
-        if (connected && controlPort != null && _linkEnabled() && !polymega) Link.Open(controlPort);
+        if (connected && controlPort != null && _linkEnabled() && !polymega) Link.Open(controlPort, ft232!.Id[Ft232Prefix.Length..]);
         else if (Link.IsOpen) Link.Close();
 
         var (moduleSystem, moduleName) = RemixLink.DescribeModule(Link.ModuleType);

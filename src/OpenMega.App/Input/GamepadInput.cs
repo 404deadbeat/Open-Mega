@@ -121,6 +121,14 @@ public sealed class GamepadInput : IDisposable
         if (pressed != 0 && Environment.GetEnvironmentVariable("OPENMEGA_PADLOG") is { Length: > 0 } padLog)
             File.AppendAllText(padLog, $"{DateTime.Now:HH:mm:ss.fff} pad {idx} pressed {pressed:X4} (now {buttons:X4})\n");
 
+        // Right + A together: the in-game menu (instead of their usual actions).
+        const ushort combo = DpadRight | A;
+        if ((buttons & combo) == combo && (pressed & combo) != 0)
+        {
+            Fire(InputAction.GameMenu);
+            return buttons;
+        }
+
         if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
         if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);
         if ((pressed & Y) != 0) Fire(InputAction.Favorite);

@@ -31,6 +31,13 @@ public partial class MainWindow : Window
 
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
 
+        if (o.Play is { } play)
+            Opened += (_, _) =>
+            {
+                if (DataContext is MainViewModel m)
+                    File.WriteAllText(Path.Combine(Path.GetTempPath(), "om-play.txt"), m.Launcher.Play(play.Rom, play.System, Path.GetFileNameWithoutExtension(play.Rom), null, 1) ?? "started");
+            };
+
         if (o.ScreenshotPath is { } shot)
             Opened += async (_, _) => await TakeScreenshotAndExit(shot);
     }
@@ -75,6 +82,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             vm.FullscreenChanged += SetFullscreen;
+            vm.GameMenuShown += show => ShowGameMenu(vm, show);
             vm.WindowRestoreRequested += () =>
             {
                 if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
@@ -83,12 +91,55 @@ public partial class MainWindow : Window
         }
     }
 
+    private GameMenuWindow? _menu;
+
+    /// <summary>The in-game menu floats over this window, on top of the emulator's picture.</summary>
+    private void ShowGameMenu(MainViewModel vm, bool show)
+    {
+        if (show)
+        {
+            if (_menu == null)
+            {
+                _menu = new GameMenuWindow { DataContext = vm.GameMenu };
+                _menu.AddHandler(KeyDownEvent, (_, e) =>
+                {
+                    if (vm.Keys.Lookup(e.Key) is { } a) { vm.HandleInput(a); e.Handled = true; }
+                }, RoutingStrategies.Tunnel);
+                _menu.Closed += (_, _) => _menu = null;
+            }
+            _menu.Cover(this);
+            _menu.Topmost = Topmost;
+            if (!_menu.IsVisible) _menu.Show(this);
+            _menu.Activate();
+        }
+        else if (_menu != null)
+        {
+            _menu.Hide();
+            Activate();
+            if (OperatingSystem.IsWindows() && vm.Game is GameViewModel { Session.Window: var w and not 0 })
+                Services.NativeWindows.Focus(w);
+        }
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (_menu is { IsVisible: true } && (change.Property == ClientSizeProperty || change.Property == WindowStateProperty))
+            _menu.Cover(this);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _menu?.Close(); // a hidden menu window would otherwise keep OpenMega running
+        base.OnClosed(e);
+    }
+
     private async Task TakeScreenshotAndExit(string path)
     {
         Topmost = true;
         Activate();
         if (Program.Options.OpenScreen is { } screen && DataContext is MainViewModel m) m.Open(screen);
-        await Task.Delay(1200);
+        await Task.Delay(1200 + Program.Options.Wait);
 
         // Replay scripted input, e.g. --input Right,Right,NextSection
         if (DataContext is MainViewModel vm)
@@ -97,7 +148,7 @@ public partial class MainWindow : Window
                 vm.HandleInput(a);
                 await Task.Delay(250);
             }
-        await Task.Delay(700);
+        await Task.Delay(1500);
 
         var scaling = RenderScaling;
         var origin = this.PointToScreen(new Point(0, 0));

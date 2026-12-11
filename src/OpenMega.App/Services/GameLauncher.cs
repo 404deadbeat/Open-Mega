@@ -3,108 +3,313 @@ using System.Runtime.Versioning;
 using Avalonia.Threading;
 using OpenMega.Core.Emulation;
 using OpenMega.Core.Models;
-using OpenMega.Core.Systems;
 using OpenMega.Core.Services;
+using OpenMega.Core.Systems;
 using OpenMega.Hardware;
 
 namespace OpenMega.App.Services;
 
-/// <summary>Starts games in the user's emulators and keeps track of the one that's running.</summary>
+/// <summary>The game that's running: what it is and how OpenMega controls it.</summary>
+public sealed class GameSession
+{
+    public required string Title { get; init; }
+    public required string SystemId { get; init; }
+    public required string RomPath { get; init; }
+    public required EmulatorConfig Emulator { get; init; }
+    public long? GameId { get; init; }
+    public required Process Process { get; init; }
+    public DateTime Started { get; } = DateTime.Now;
+    /// <summary>The emulator's window, once found.</summary>
+    public nint Window { get; set; }
+    /// <summary>RetroArch's command port; null for other emulators.</summary>
+    public RetroArchCommands? Commands { get; init; }
+    public bool IsRetroArch => Commands != null;
+    /// <summary>The save-state slot RetroArch is on.</summary>
+    public int Slot { get; set; } = 1;
+    /// <summary>Folder where RetroArch writes save states.</summary>
+    public string? StateFolder { get; init; }
+    public bool Ending { get; set; }
+}
+
+/// <summary>Starts games in the user's emulators, shows them inside OpenMega and runs the in-game menu's actions.</summary>
 public sealed class GameLauncher : IDisposable
 {
+    private const int RestartSlot = 9;
     private readonly EmulatorRegistry _emulators;
     private readonly ILibraryRepository _library;
+    private readonly ISettingsStore _settings;
     private readonly string _dataRoot;
     private readonly RemixLink? _remix;
     private RetroArchRemote? _remote;
-    private Process? _process;
+    private long _profileId;
 
-    public GameLauncher(EmulatorRegistry emulators, ILibraryRepository library, string dataRoot, RemixLink? remix)
+    public GameLauncher(EmulatorRegistry emulators, ILibraryRepository library, ISettingsStore settings, string dataRoot, RemixLink? remix)
     {
         _emulators = emulators;
         _library = library;
+        _settings = settings;
         _dataRoot = dataRoot;
         _remix = remix;
         if (remix != null && OperatingSystem.IsWindows()) remix.PadState += ForwardPad;
     }
 
-    public bool IsPlaying => _process is { HasExited: false };
-    public string? PlayingTitle { get; private set; }
+    public GameSession? Session { get; private set; }
+    public bool IsPlaying => Session is { Process.HasExited: false };
+    /// <summary>While the in-game menu is open, controllers drive the menu instead of the game.</summary>
+    public bool MenuOpen { get; set; }
 
-    /// <summary>Raised on the UI thread when the game closes: (title, how long it ran).</summary>
+    /// <summary>A game started (UI thread). The game screen shows it.</summary>
+    public event Action<GameSession>? Started;
+    /// <summary>The game closed (UI thread): (title, how long it ran).</summary>
     public event Action<string, TimeSpan>? Ended;
 
     /// <summary>Starts <paramref name="romPath"/>. Returns null on success, or what went wrong.</summary>
-    public string? Play(string romPath, string systemId, string title, long? gameId, long profileId)
+    public string? Play(string romPath, string systemId, string title, long? gameId, long profileId, int? loadSlot = null)
     {
-        if (IsPlaying) return $"“{PlayingTitle}” is still running. Close it first.";
+        if (IsPlaying) return $"“{Session!.Title}” is still running.";
         if (!File.Exists(romPath)) return $"The game file is missing: {romPath}";
         var emu = _emulators.For(systemId);
         if (emu is null)
             return $"No emulator is set up for {KnownSystems.Get(systemId).Name}. Add one in Settings → Emulators.";
 
         string? extra = null;
+        string? stateFolder = null;
         if (emu.IsRetroArch)
         {
-            try { extra = $"--config \"{RetroArchConfig(emu.Program)}\""; }
+            try { (extra, stateFolder) = RetroArchConfig(emu.Program, systemId, loadSlot); }
             catch (IOException) { /* fall back to RetroArch's own settings */ }
         }
 
         Process process;
         try
         {
-            process = Process.Start(EmulatorLaunch.StartInfo(emu, romPath, systemId, extra))
-                      ?? throw new InvalidOperationException("It didn't start.");
+            var info = EmulatorLaunch.StartInfo(emu, romPath, systemId, extra);
+            process = Process.Start(info) ?? throw new InvalidOperationException("It didn't start.");
         }
         catch (Exception ex)
         {
             return $"Couldn't start {emu.Name}: {ex.Message}";
         }
 
-        _process = process;
-        PlayingTitle = title;
-        if (emu.IsRetroArch) _remote ??= new RetroArchRemote();
-        var started = DateTime.Now;
-        process.EnableRaisingEvents = true;
-        process.Exited += (_, _) => Dispatcher.UIThread.Post(() =>
+        _profileId = profileId;
+        var session = new GameSession
         {
-            var played = DateTime.Now - started;
-            if (gameId is { } id) _library.RecordPlay(profileId, id, played);
-            _process = null;
-            PlayingTitle = null;
-            Ended?.Invoke(title, played);
-        });
+            Title = title, SystemId = systemId, RomPath = romPath, Emulator = emu, GameId = gameId, Process = process,
+            Commands = extra != null ? new RetroArchCommands() : null,
+            StateFolder = stateFolder,
+            Slot = loadSlot ?? 1,
+        };
+        Session = session;
+        if (emu.IsRetroArch) _remote ??= new RetroArchRemote();
+
+        process.EnableRaisingEvents = true;
+        process.Exited += (_, _) => Dispatcher.UIThread.Post(() => OnExited(session));
+        Started?.Invoke(session);
+        if (session.Commands != null) _ = Task.Run(() => AfterStart(session, loadSlot));
         return null;
     }
 
+    /// <summary>Once RetroArch runs the game: put the saved filter on, and continue from a restart if asked.</summary>
+    private void AfterStart(GameSession s, int? loadSlot)
+    {
+        if (s.Commands is not { } cmd || !cmd.WaitUntilRunning(20000)) return;
+        Thread.Sleep(300);
+        var options = DisplayOptions.Load(_settings, s.SystemId);
+        if (options.Filter.Length > 0) ApplyFilter(s, options.Filter);
+        if (loadSlot is { } slot)
+        {
+            cmd.Send("LOAD_STATE");
+            Thread.Sleep(300);
+            SelectSlot(s, 1);
+            TryDelete(StatePath(s, slot));
+            TryDelete(StatePath(s, slot) + ".png");
+        }
+    }
+
+    private void OnExited(GameSession s)
+    {
+        if (Session != s) return;
+        var played = DateTime.Now - s.Started;
+        if (s.GameId is { } id) _library.RecordPlay(_profileId, id, played);
+        s.Commands?.Dispose();
+        Session = null;
+        MenuOpen = false;
+        if (!s.Ending) Ended?.Invoke(s.Title, played);
+    }
+
+    // ───────────── in-game menu actions ─────────────
+
+    public void Pause() { if (Session?.Commands is { } c) Task.Run(c.Pause); }
+    public void Resume() { if (Session?.Commands is { } c) Task.Run(c.Resume); }
+
+    /// <summary>Save-state file for a slot (slot 0 has no number), and its screenshot (+ ".png").</summary>
+    public static string StatePath(GameSession s, int slot) =>
+        Path.Combine(s.StateFolder ?? "", Path.GetFileNameWithoutExtension(s.RomPath) + (slot == 0 ? ".state" : $".state{slot}"));
+
+    /// <summary>RetroArch only steps the slot up or down, so step from where it is.</summary>
+    private static void SelectSlot(GameSession s, int slot)
+    {
+        if (s.Commands is not { } cmd) return;
+        while (s.Slot < slot) { cmd.Send("STATE_SLOT_PLUS"); s.Slot++; Thread.Sleep(30); }
+        while (s.Slot > slot) { cmd.Send("STATE_SLOT_MINUS"); s.Slot--; Thread.Sleep(30); }
+    }
+
+    /// <summary>Saves to a slot and waits until the file is written.</summary>
+    public async Task<bool> SaveState(int slot)
+    {
+        if (Session is not { Commands: { } cmd } s) return false;
+        var path = StatePath(s, slot);
+        var before = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+        await Task.Run(() =>
+        {
+            SelectSlot(s, slot);
+            cmd.Send("SAVE_STATE");
+        });
+        for (var i = 0; i < 40; i++)
+        {
+            await Task.Delay(100);
+            if (File.Exists(path) && File.GetLastWriteTimeUtc(path) > before) { await Task.Delay(200); return true; }
+        }
+        return false;
+    }
+
+    public async Task LoadState(int slot)
+    {
+        if (Session is not { Commands: { } cmd } s) return;
+        await Task.Run(() =>
+        {
+            SelectSlot(s, slot);
+            cmd.Send("LOAD_STATE");
+        });
+    }
+
+    /// <summary>Puts a filter on now and remembers it for this system.</summary>
+    public bool SetFilter(string filterId)
+    {
+        if (Session is not { } s) return false;
+        var options = DisplayOptions.Load(_settings, s.SystemId);
+        options.Filter = filterId;
+        options.Save(_settings, s.SystemId);
+        return ApplyFilter(s, filterId);
+    }
+
+    private bool ApplyFilter(GameSession s, string filterId)
+    {
+        if (s.Commands is not { } cmd || DisplayOptions.Filters.FirstOrDefault(f => f.Id == filterId) is not { } filter) return false;
+        var driver = ReadSetting(Path.Combine(Path.GetDirectoryName(s.Emulator.Program)!, "retroarch.cfg"), "video_driver") ?? "gl";
+        if (DisplayOptions.PresetPath(s.Emulator.Program, driver, filter) is not { } preset) return false;
+        cmd.Send("SET_SHADER " + preset);
+        return true;
+    }
+
+    public void Screenshot() => Session?.Commands?.Send("SCREENSHOT");
+    public void Reset() => Session?.Commands?.Send("RESET");
+
+    /// <summary>Closes the game the way the emulator expects, so its save files are written.</summary>
+    public async Task Exit()
+    {
+        if (Session is not { } s) return;
+        if (s.Commands is { } cmd)
+        {
+            cmd.Send("QUIT");
+            await Task.Delay(400);
+            if (!s.Process.HasExited) cmd.Send("QUIT"); // "press twice to quit"
+        }
+        else s.Process.CloseMainWindow();
+        for (var i = 0; i < 50 && !s.Process.HasExited; i++) await Task.Delay(100);
+        if (!s.Process.HasExited) s.Process.CloseMainWindow();
+    }
+
+    /// <summary>
+    /// Restarts the game so new display settings take effect, continuing where it was:
+    /// saves to a spare slot, closes, starts again and loads that slot.
+    /// </summary>
+    public async Task<string?> RestartKeepingPlace()
+    {
+        if (Session is not { Commands: not null } s) return "Only RetroArch games can restart in place.";
+        var saved = await SaveState(RestartSlot);
+        s.Ending = true;
+        await Exit();
+        for (var i = 0; i < 50 && Session == s; i++) await Task.Delay(100);
+        return Play(s.RomPath, s.SystemId, s.Title, s.GameId, _profileId, saved ? RestartSlot : null);
+    }
+
+    // ───────────── RetroArch settings copy ─────────────
+
     /// <summary>
     /// RetroArch reads its settings from a copy, so the user's own retroarch.cfg is never changed.
-    /// The copy only adds the network remote, which carries Remix controllers into the game.
+    /// The copy hides RetroArch's own window parts and menu (OpenMega shows the game and its menu),
+    /// turns on the controls OpenMega uses, and lowers input delay.
     /// </summary>
-    private string RetroArchConfig(string retroarchExe)
+    private (string Arguments, string StateFolder) RetroArchConfig(string retroarchExe, string systemId, int? loadSlot)
     {
-        var source = Path.Combine(Path.GetDirectoryName(retroarchExe)!, "retroarch.cfg");
+        var raDir = Path.GetDirectoryName(retroarchExe)!;
+        var source = Path.Combine(raDir, "retroarch.cfg");
         var folder = Path.Combine(_dataRoot, "Emulators");
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, "retroarch-openmega.cfg");
 
-        var overrides = new Dictionary<string, string>
+        var o = new Dictionary<string, string>
         {
+            // Remix controllers and the in-game menu's commands.
             ["network_remote_enable"] = "true",
             ["network_remote_base_port"] = RetroArchRemote.BasePort.ToString(),
+            ["network_cmd_enable"] = "true",
+            ["network_cmd_port"] = RetroArchCommands.DefaultPort.ToString(),
+            // Shown inside OpenMega: a plain window, started off-screen until OpenMega takes it in.
+            ["video_fullscreen"] = "false",
+            ["video_window_show_decorations"] = "false",
+            ["ui_menubar_enable"] = "false",
+            ["ui_companion_start_on_boot"] = "false",
+            ["video_window_save_positions"] = "true",
+            ["video_windowed_position_x"] = "-4000",
+            ["video_windowed_position_y"] = "-4000",
+            ["pause_nonactive"] = "false",
+            // OpenMega's menu replaces RetroArch's: no menu or quit shortcuts, no RetroArch pop-ups.
+            ["input_menu_toggle"] = "nul",
+            ["input_menu_toggle_btn"] = "nul",
+            ["input_menu_toggle_gamepad_combo"] = "0",
+            ["input_exit_emulator"] = "nul",
+            ["input_exit_emulator_btn"] = "nul",
+            ["quit_press_twice"] = "false",
+            ["menu_enable_widgets"] = "false",
+            ["video_font_enable"] = "false",
+            // Less input delay: no frames queued up ahead of the screen.
+            ["video_hard_sync"] = "true",
+            ["video_hard_sync_frames"] = "0",
+            ["video_max_swapchain_images"] = "2",
+            // Save states with a screenshot each, starting on slot 1.
+            ["savestate_thumbnail_enable"] = "true",
+            ["state_slot"] = (loadSlot ?? 1).ToString(),
         };
-        for (var p = 1; p <= 4; p++) overrides[$"network_remote_enable_user_p{p}"] = "true";
+        for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = "true";
+        foreach (var kv in DisplayOptions.Load(_settings, systemId).RetroArchSettings()) o[kv.Key] = kv.Value;
 
         var lines = File.Exists(source) ? File.ReadAllLines(source).ToList() : [];
+        var stateDir = ReadSetting(lines, "savestate_directory") ?? ":\\states";
         for (var i = 0; i < lines.Count; i++)
         {
             var key = lines[i].Split('=', 2)[0].Trim();
-            if (overrides.Remove(key, out var value)) lines[i] = $"{key} = \"{value}\"";
+            if (o.Remove(key, out var value)) lines[i] = $"{key} = \"{value}\"";
         }
-        lines.AddRange(overrides.Select(kv => $"{kv.Key} = \"{kv.Value}\""));
+        lines.AddRange(o.Select(kv => $"{kv.Key} = \"{kv.Value}\""));
         File.WriteAllLines(target, lines);
-        return target;
+
+        // ":" at the start of a RetroArch path means RetroArch's own folder.
+        var states = stateDir.StartsWith(':') ? Path.Combine(raDir, stateDir.TrimStart(':', '\\', '/')) : stateDir;
+        return ($"--config \"{target}\"", states);
     }
+
+    private static string? ReadSetting(string cfg, string key) =>
+        File.Exists(cfg) ? ReadSetting(File.ReadAllLines(cfg), key) : null;
+
+    private static string? ReadSetting(IEnumerable<string> lines, string key) =>
+        lines.Select(l => l.Split('=', 2)).Where(p => p.Length == 2 && p[0].Trim() == key)
+            .Select(p => p[1].Trim().Trim('"')).FirstOrDefault();
+
+    private static void TryDelete(string path) { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+
+    // ───────────── Remix controllers → RetroArch ─────────────
 
     /// <summary>Remix module controller → RetroPad, laid out like an N64 controller in RetroArch's N64 cores.</summary>
     [SupportedOSPlatform("windows")]
@@ -112,6 +317,7 @@ public sealed class GameLauncher : IDisposable
     {
         if (_remote is null || !IsPlaying || _remix is null) return;
         var player = Math.Max(0, _remix.ConnectedPorts.ToList().IndexOf(s.Port));
+        if (MenuOpen) { _remote.Update(player, 0, [0, 0, 0, 0]); return; }
 
         ushort b = 0;
         void Set(bool on, int id) { if (on) b |= (ushort)(1 << id); }
@@ -134,8 +340,17 @@ public sealed class GameLauncher : IDisposable
         _remote.Update(player, b, [Axis(s.StickX), Axis(-s.StickY), cx, cy]);
     }
 
+    /// <summary>OpenMega is closing: close the game it started too (its window lives inside OpenMega's).</summary>
     public void Dispose()
     {
+        if (Session is { } s && !s.Process.HasExited)
+        {
+            s.Ending = true;
+            s.Commands?.Send("QUIT");
+            if (s.Commands is null) s.Process.CloseMainWindow();
+            if (!s.Process.WaitForExit(4000))
+                try { s.Process.Kill(); } catch (InvalidOperationException) { }
+        }
         _remote?.Dispose();
     }
 }

@@ -60,7 +60,8 @@ public sealed partial class RemixLink : IDisposable
     private readonly StringBuilder _textLog = new();
     private SerialPort? _dataPort;
     private int _readWaiting;
-    private SerialPort? _port;
+    private IRemixControlPort? _port;
+    private int _replies;
     private Thread? _thread;
     private volatile bool _stop;
     private readonly List<byte> _rx = [];
@@ -81,8 +82,11 @@ public sealed partial class RemixLink : IDisposable
     /// <summary>Raised on the link's thread when the module, cartridge or controllers change, or the link opens/closes.</summary>
     public event Action? Changed;
 
-    /// <summary>Opens the link on <paramref name="portName"/> if it isn't already open there.</summary>
-    public void Open(string portName)
+    /// <summary>
+    /// Opens the link on <paramref name="portName"/> if it isn't already open there. With the chip's
+    /// <paramref name="serial"/> it goes through FTDI's library for 1 ms latency; otherwise the COM port.
+    /// </summary>
+    public void Open(string portName, string? serial = null)
     {
         lock (_gate)
         {
@@ -90,15 +94,7 @@ public sealed partial class RemixLink : IDisposable
             CloseCore();
             try
             {
-                var p = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One)
-                {
-                    Handshake = Handshake.None,
-                    DtrEnable = true,
-                    RtsEnable = true,
-                    ReadTimeout = 50,
-                    WriteTimeout = 200,
-                };
-                p.Open();
+                IRemixControlPort p = (serial != null ? (IRemixControlPort?)D2xxControlPort.TryOpen(serial) : null) ?? new SerialControlPort(portName);
                 _port = p;
                 PortName = portName;
                 LastError = null;
@@ -131,8 +127,7 @@ public sealed partial class RemixLink : IDisposable
         var t = _thread;
         _thread = null;
         if (t != null && t != Thread.CurrentThread) t.Join(500);
-        try { _port?.Close(); } catch { }
-        _port?.Dispose();
+        try { _port?.Dispose(); } catch { }
         try { _dataPort?.Close(); } catch { }
         _dataPort = null;
         _port = null;
@@ -151,9 +146,9 @@ public sealed partial class RemixLink : IDisposable
             try
             {
                 Thread.Sleep(300);
-                port.RtsEnable = false;
+                port.Rts = false;
                 Thread.Sleep(1000);
-                port.RtsEnable = true;
+                port.Rts = true;
                 ReadFor(port, 2500); // boot messages: module type, cartridge
             }
             finally { _io.Release(); }
@@ -168,11 +163,17 @@ public sealed partial class RemixLink : IDisposable
                     if (DateTime.UtcNow >= nextInfo)
                     {
                         Send(port, InfoCommand);
-                        ReadFor(port, 40);
+                        WaitForReply(port, 40);
                         nextInfo = DateTime.UtcNow.AddSeconds(1);
                     }
+                    // Ask again the moment the last answer is in, so the freshest state is always waiting
+                    // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
+                    // (No Sleep here: Windows rounds short sleeps up to ~15.6 ms.)
+                    var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     Send(port, PollCommand);
-                    ReadFor(port, 16);
+                    WaitForReply(port, 30);
+                    PollTimes?.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                    if (port.LatencyMs > 1) Thread.Sleep(1); // COM-port fallback: replies take 16 ms anyway
                 }
                 finally { _io.Release(); }
             }
@@ -181,12 +182,37 @@ public sealed partial class RemixLink : IDisposable
         {
             // Unplugged or taken by another program.
             LastError = ex.Message;
-            lock (_gate) { try { _port?.Close(); } catch { } _port = null; PortName = null; _connectedPorts = []; }
+            lock (_gate) { try { _port?.Dispose(); } catch { } _port = null; PortName = null; _connectedPorts = []; }
             Changed?.Invoke();
         }
     }
 
-    private static void Send(SerialPort port, byte[] command) => port.Write(command, 0, command.Length);
+    private static void Send(IRemixControlPort port, byte[] command) => port.Write(command, 0, command.Length);
+
+    /// <summary>For measuring: when set, each controller read's round trip (ms) is added.</summary>
+    public List<double>? PollTimes { get; set; }
+
+    /// <summary>How quickly the control chip passes bytes on: 1 ms through FTDI's library, 16 ms via the COM port.</summary>
+    public int LatencyMs => _port?.LatencyMs ?? 0;
+
+    /// <summary>Reads until one more reply (19 …) has been parsed, or the time is up.</summary>
+    private void WaitForReply(IRemixControlPort port, int ms)
+    {
+        var before = _replies;
+        var until = Environment.TickCount64 + ms;
+        var buf = new byte[256];
+        while (_replies == before && !_stop)
+        {
+            var left = until - Environment.TickCount64;
+            if (left <= 0) return;
+            port.WaitForData((int)left);
+            var n = port.BytesToRead;
+            if (n == 0) continue;
+            var r = port.Read(buf, 0, Math.Min(n, buf.Length));
+            for (var i = 0; i < r; i++) _rx.Add(buf[i]);
+            Parse();
+        }
+    }
 
     // ───────────── cartridge reading ─────────────
 
@@ -237,7 +263,7 @@ public sealed partial class RemixLink : IDisposable
             return header;
         });
 
-    private T WithCartridge<T>(CancellationToken ct, Func<SerialPort, SerialPort, T> work)
+    private T WithCartridge<T>(CancellationToken ct, Func<IRemixControlPort, SerialPort, T> work)
     {
         if (!IsOpen || _port is not { } port) throw new InvalidOperationException("The Remix isn't connected.");
         if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
@@ -268,7 +294,7 @@ public sealed partial class RemixLink : IDisposable
     /// A blank megabyte at <paramref name="end"/> could be padding inside a bigger game. Sample 64 KB
     /// every 4 MB up to twice that size: all blank means the cartridge ended.
     /// </summary>
-    private bool RestIsEmpty(SerialPort control, SerialPort data, int end, CancellationToken ct)
+    private bool RestIsEmpty(IRemixControlPort control, SerialPort data, int end, CancellationToken ct)
     {
         var sample = new byte[64 * 1024];
         for (var offset = end + 4 * MB; offset < Math.Min(2 * end, MaxCartridge); offset += 4 * MB)
@@ -280,7 +306,7 @@ public sealed partial class RemixLink : IDisposable
     }
 
     /// <summary>Sends one read (04/05/0A) and collects its bytes from the data port.</summary>
-    private void ReadBlock(SerialPort control, SerialPort data, int offset, byte[] into, CancellationToken ct)
+    private void ReadBlock(IRemixControlPort control, SerialPort data, int offset, byte[] into, CancellationToken ct)
     {
         var address = (0x10000000u + (uint)offset) >> 8;
         var blocks = into.Length / 512;
@@ -311,7 +337,7 @@ public sealed partial class RemixLink : IDisposable
         DrainControl(control);
     }
 
-    private void DrainControl(SerialPort control)
+    private void DrainControl(IRemixControlPort control)
     {
         var n = control.BytesToRead;
         if (n == 0) return;
@@ -322,7 +348,7 @@ public sealed partial class RemixLink : IDisposable
     }
 
     /// <summary>Starts the multi-port chip and says hello on its port A, unless that's already done.</summary>
-    private SerialPort EnsureDataPort(SerialPort control, CancellationToken ct)
+    private SerialPort EnsureDataPort(IRemixControlPort control, CancellationToken ct)
     {
         if (_dataPort is { IsOpen: true } open) return open;
 
@@ -369,7 +395,7 @@ public sealed partial class RemixLink : IDisposable
         return data;
     }
 
-    private void WaitForText(SerialPort control, string text, int ms, CancellationToken ct)
+    private void WaitForText(IRemixControlPort control, string text, int ms, CancellationToken ct)
     {
         var until = Environment.TickCount64 + ms;
         while (Environment.TickCount64 < until)
@@ -399,7 +425,7 @@ public sealed partial class RemixLink : IDisposable
         return null;
     }
 
-    private void ReadFor(SerialPort port, int ms)
+    private void ReadFor(IRemixControlPort port, int ms)
     {
         var until = Environment.TickCount64 + ms;
         var buf = new byte[256];
@@ -469,6 +495,7 @@ public sealed partial class RemixLink : IDisposable
 
     private void OnReply(byte[] p)
     {
+        _replies++;
         if (p.Length == 13)
         {
             // Info: 4 ports × 3 bytes + status. FF FF FF = no controller.

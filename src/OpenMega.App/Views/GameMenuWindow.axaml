@@ -1,0 +1,113 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:OpenMega.App.ViewModels"
+        x:Class="OpenMega.App.Views.GameMenuWindow"
+        x:DataType="vm:GameMenuViewModel"
+        Title="OpenMega menu"
+        ShowInTaskbar="False"
+        CanResize="False"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+
+    <Window.Resources>
+        <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="Border.tile">
+            <Setter Property="Width" Value="150" />
+            <Setter Property="Height" Value="150" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Background" Value="#33FFFFFF" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.tile.selected">
+            <Setter Property="Background" Value="#55FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+            <Setter Property="RenderTransform" Value="scale(1.08)" />
+        </Style>
+        <Style Selector="Border.slot">
+            <Setter Property="Width" Value="250" />
+            <Setter Property="Height" Value="190" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Background" Value="#2AFFFFFF" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <Style Selector="Border.slot.selected">
+            <Setter Property="Background" Value="#50FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+        </Style>
+        <Style Selector="Border.slot.current">
+            <Setter Property="Background" Value="#3300C2B8" />
+        </Style>
+    </Window.Styles>
+
+    <!-- Dims the paused game; the menu sits across the middle -->
+    <Grid Background="#99000000">
+        <StackPanel VerticalAlignment="Center" Spacing="22">
+            <TextBlock Text="{Binding Title}" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" Foreground="White" />
+
+            <Border Background="#B0101418" Padding="0,30">
+                <ItemsControl ItemsSource="{Binding Tiles}" HorizontalAlignment="Center">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GameMenuTile">
+                            <Border Classes="tile" Classes.selected="{Binding IsSelected}">
+                                <StackPanel VerticalAlignment="Center" Spacing="14">
+                                    <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="48"
+                                               HorizontalAlignment="Center" Foreground="White" />
+                                    <TextBlock Text="{Binding Label}" FontSize="17" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" Foreground="White" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+
+            <!-- Second row: save slots or display choices -->
+            <StackPanel IsVisible="{Binding HasSubRow}" Spacing="14">
+                <TextBlock Text="{Binding SubTitle}" FontSize="18" HorizontalAlignment="Center" Foreground="#DDFFFFFF" />
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalAlignment="Center">
+                    <ItemsControl x:Name="SubRow" ItemsSource="{Binding SubTiles}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GameMenuTile">
+                                <Border Classes="slot" Classes.selected="{Binding IsSelected}" Classes.current="{Binding IsCurrent}">
+                                    <Grid RowDefinitions="*,Auto">
+                                        <Image Source="{Binding Picture}" Stretch="UniformToFill" IsVisible="{Binding HasPicture}" />
+                                        <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="40"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#CCFFFFFF" />
+                                        <Border Grid.Row="1" Background="#CC0A0D10" Padding="12,8">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+                                                <TextBlock Text="{Binding Detail}" FontSize="13" Foreground="#BBFFFFFF" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+
+            <TextBlock Text="{Binding Message}" FontSize="17" HorizontalAlignment="Center" Foreground="{StaticResource OmAccent}" />
+            <TextBlock Text="{Binding Hint}" FontSize="15" HorizontalAlignment="Center" Foreground="#AAFFFFFF" />
+        </StackPanel>
+    </Grid>
+</Window>

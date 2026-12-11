@@ -31,6 +31,15 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The cartridge screen (Windows, with the Remix extension).</summary>
     public ViewModelBase? Cartridge { get; }
 
+    /// <summary>The game screen (Windows): the emulator's picture inside OpenMega.</summary>
+    public ViewModelBase? Game { get; }
+    /// <summary>The Right + A menu over a running game.</summary>
+    public GameMenuViewModel GameMenu { get; }
+    public bool GameMenuVisible { get; private set; }
+    /// <summary>The window shows (true) or hides (false) the in-game menu.</summary>
+    public event Action<bool>? GameMenuShown;
+    private ViewModelBase? _pageBeforeGame;
+
     /// <summary>A game closed: the window should come back to the front.</summary>
     public event Action? WindowRestoreRequested;
 
@@ -75,9 +84,26 @@ public partial class MainViewModel : ViewModelBase
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
-        Launcher = new GameLauncher(registry, library, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        GameMenu = new GameMenuViewModel(Launcher, settings);
+        GameMenu.CloseRequested += CloseGameMenu;
+        if (OperatingSystem.IsWindows())
+        {
+            var game = new GameViewModel();
+            Game = game;
+            // Games play inside OpenMega: the game screen takes the emulator's window in.
+            Launcher.Started += session =>
+            {
+                if (CurrentPage != game) _pageBeforeGame = CurrentPage;
+                game.Begin(session);
+                CurrentPage = game;
+            };
+        }
         Launcher.Ended += (title, played) =>
         {
+            CloseGameMenu();
+            if (Game is GameViewModel g && OperatingSystem.IsWindows()) g.End();
+            if (CurrentPage == Game) CurrentPage = _pageBeforeGame ?? Dashboard;
             Dashboard.ReloadLibrary();
             Dashboard.ShowStatus($"Finished {title} · played {(played.TotalMinutes >= 1 ? $"{(int)played.TotalMinutes} min" : $"{(int)played.TotalSeconds} s")}");
             WindowRestoreRequested?.Invoke();
@@ -151,10 +177,37 @@ public partial class MainViewModel : ViewModelBase
         Library.UpdateHardware(snaps);
     }
 
+    private void OpenGameMenu()
+    {
+        if (GameMenuVisible || !Launcher.IsPlaying) return;
+        Launcher.MenuOpen = true;
+        Launcher.Pause();
+        GameMenu.Open();
+        GameMenuVisible = true;
+        GameMenuShown?.Invoke(true);
+    }
+
+    private void CloseGameMenu()
+    {
+        if (!GameMenuVisible) return;
+        GameMenuVisible = false;
+        Launcher.MenuOpen = false;
+        Launcher.Resume();
+        GameMenuShown?.Invoke(false);
+    }
+
     public void HandleInput(InputAction action)
     {
-        // While a game runs, controllers belong to the game.
-        if (Launcher.IsPlaying) return;
+        if (Environment.GetEnvironmentVariable("OPENMEGA_TRACE") is { Length: > 0 } trace)
+            File.AppendAllText(trace, $"{DateTime.Now:HH:mm:ss.fff} {action} playing={Launcher.IsPlaying} menu={GameMenuVisible} page={CurrentPage.GetType().Name}\n");
+        // While a game runs, controllers belong to the game, except Right + A for the in-game menu.
+        if (Launcher.IsPlaying)
+        {
+            if (GameMenuVisible) GameMenu.HandleInput(action);
+            else if (action == InputAction.GameMenu) OpenGameMenu();
+            return;
+        }
+        if (CurrentPage == Game) return; // a game is starting
 
         // Global shortcuts from the dashboard.
         if (CurrentPage == Dashboard)

@@ -1,0 +1,316 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using OpenMega.App.Services;
+using OpenMega.Core.Emulation;
+using OpenMega.Core.Models;
+using OpenMega.Core.Services;
+
+namespace OpenMega.App.ViewModels;
+
+/// <summary>One tile in the in-game menu.</summary>
+public partial class GameMenuTile : ObservableObject
+{
+    public required string Id { get; init; }
+    /// <summary>A Segoe Fluent Icons glyph.</summary>
+    public string Icon { get; init; } = "";
+    [ObservableProperty] public partial string Label { get; set; } = "";
+    [ObservableProperty] public partial string Detail { get; set; } = "";
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+    /// <summary>The choice that's in use (a filter, for example).</summary>
+    [ObservableProperty] public partial bool IsCurrent { get; set; }
+    [ObservableProperty] public partial Bitmap? Picture { get; set; }
+    public bool HasPicture => Picture != null;
+    partial void OnPictureChanged(Bitmap? value) => OnPropertyChanged(nameof(HasPicture));
+}
+
+/// <summary>
+/// The menu that opens over a game with Right + A: a row of tiles, and a second row for
+/// save slots and display choices.
+/// </summary>
+public partial class GameMenuViewModel : ViewModelBase
+{
+    private readonly GameLauncher _launcher;
+    private readonly ISettingsStore _settings;
+    private DisplayOptions _display = new();
+    private bool _restartNeeded;
+    private bool _busy;
+
+    public ObservableCollection<GameMenuTile> Tiles { get; } = [];
+    public ObservableCollection<GameMenuTile> SubTiles { get; } = [];
+
+    [ObservableProperty] public partial string Title { get; set; } = "";
+    [ObservableProperty] public partial string SubTitle { get; set; } = "";
+    [ObservableProperty] public partial bool InSubRow { get; set; }
+    [ObservableProperty] public partial bool HasSubRow { get; set; }
+    [ObservableProperty] public partial string Hint { get; set; } = "";
+    [ObservableProperty] public partial string Message { get; set; } = "";
+
+    private int _index, _subIndex;
+    private string? _subFor;
+
+    /// <summary>The selected tile in the second row changed (its index): the view scrolls to it.</summary>
+    public event Action<int>? SubSelectionChanged;
+
+    /// <summary>The menu is done: close it and go back to the game.</summary>
+    public event Action? CloseRequested;
+
+    public GameMenuViewModel(GameLauncher launcher, ISettingsStore settings)
+    {
+        _launcher = launcher;
+        _settings = settings;
+    }
+
+    public void Open()
+    {
+        var s = _launcher.Session;
+        Title = s?.Title ?? "";
+        _display = s != null ? DisplayOptions.Load(_settings, s.SystemId) : new();
+        _restartNeeded = false;
+        Message = "";
+        Tiles.Clear();
+        Tiles.Add(new GameMenuTile { Id = "resume", Icon = "", Label = "Resume" });
+        if (s?.IsRetroArch == true)
+        {
+            Tiles.Add(new GameMenuTile { Id = "save", Icon = "", Label = "Save State" });
+            Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State" });
+            Tiles.Add(new GameMenuTile { Id = "display", Icon = "", Label = "Display" });
+            Tiles.Add(new GameMenuTile { Id = "screenshot", Icon = "", Label = "Screenshot" });
+            Tiles.Add(new GameMenuTile { Id = "reset", Icon = "", Label = "Reset" });
+        }
+        Tiles.Add(new GameMenuTile { Id = "exit", Icon = "", Label = "Exit Game" });
+        _index = 0;
+        CloseSub();
+        if (s?.IsRetroArch != true) Message = "Save states and filters work with RetroArch games.";
+    }
+
+    public void HandleInput(InputAction action)
+    {
+        if (_busy) return;
+        if (InSubRow)
+        {
+            switch (action)
+            {
+                case InputAction.Left: MoveSub(-1); break;
+                case InputAction.Right: MoveSub(1); break;
+                case InputAction.Up or InputAction.Back: CloseSub(); break;
+                case InputAction.Confirm: _ = ChooseSub(); break;
+                case InputAction.Favorite when _subFor == "load" || _subFor == "save": DeleteSlot(); break;
+            }
+            return;
+        }
+        switch (action)
+        {
+            case InputAction.Left: Move(-1); break;
+            case InputAction.Right: Move(1); break;
+            case InputAction.Back or InputAction.GameMenu: _ = Close(); break;
+            case InputAction.Confirm or InputAction.Down: _ = Choose(action == InputAction.Down); break;
+        }
+    }
+
+    private void Move(int by)
+    {
+        _index = Math.Clamp(_index + by, 0, Tiles.Count - 1);
+        Select();
+    }
+
+    private void MoveSub(int by)
+    {
+        if (SubTiles.Count == 0) return;
+        _subIndex = Math.Clamp(_subIndex + by, 0, SubTiles.Count - 1);
+        Select();
+    }
+
+    private void Select()
+    {
+        for (var i = 0; i < Tiles.Count; i++) Tiles[i].IsSelected = !InSubRow && i == _index;
+        for (var i = 0; i < SubTiles.Count; i++) SubTiles[i].IsSelected = InSubRow && i == _subIndex;
+        if (InSubRow) SubSelectionChanged?.Invoke(_subIndex);
+        Hint = InSubRow
+            ? (_subFor is "save" or "load" ? "A choose · Y delete · B back" : "A choose · B back")
+            : "A choose · B resume";
+    }
+
+    private void CloseSub()
+    {
+        InSubRow = false;
+        HasSubRow = false;
+        _subFor = null;
+        foreach (var t in SubTiles) t.Picture?.Dispose();
+        SubTiles.Clear();
+        SubTitle = "";
+        Select();
+    }
+
+    private async Task Choose(bool downOnly)
+    {
+        var tile = Tiles[_index];
+        if (tile.Id is "save" or "load" or "display") { OpenSub(tile.Id); return; }
+        if (downOnly) return;
+        switch (tile.Id)
+        {
+            case "resume": await Close(); break;
+            case "screenshot":
+                _launcher.Screenshot();
+                await Close();
+                break;
+            case "reset":
+                _launcher.Reset();
+                await Close();
+                break;
+            case "exit":
+                _busy = true;
+                Message = "Closing the game…";
+                CloseRequested?.Invoke();
+                await _launcher.Exit();
+                _busy = false;
+                break;
+        }
+    }
+
+    private void OpenSub(string id)
+    {
+        CloseSub();
+        _subFor = id;
+        var s = _launcher.Session!;
+        if (id is "save" or "load")
+        {
+            SubTitle = id == "save" ? "Save to a slot" : "Load a slot";
+            for (var slot = 1; slot <= 4; slot++)
+            {
+                var path = GameLauncher.StatePath(s, slot);
+                var exists = File.Exists(path);
+                var tile = new GameMenuTile
+                {
+                    Id = slot.ToString(),
+                    Icon = exists ? "" : "",
+                    Label = $"Slot {slot}",
+                    Detail = exists ? File.GetLastWriteTime(path).ToString("MMM d · h:mm tt") : "Empty",
+                };
+                if (exists && File.Exists(path + ".png"))
+                    try { using var f = File.OpenRead(path + ".png"); tile.Picture = Bitmap.DecodeToWidth(f, 320); } catch (Exception) { }
+                SubTiles.Add(tile);
+            }
+        }
+        else
+        {
+            SubTitle = "Display · saved for every " + Core.Systems.KnownSystems.Get(s.SystemId).Name + " game";
+            var driver = "gl";
+            foreach (var f in DisplayOptions.Filters)
+            {
+                if (DisplayOptions.PresetPath(s.Emulator.Program, driver, f) is null
+                    && DisplayOptions.PresetPath(s.Emulator.Program, "vulkan", f) is null) continue;
+                SubTiles.Add(new GameMenuTile
+                {
+                    Id = "filter:" + f.Id, Icon = "", Label = f.Name, Detail = f.Description,
+                    IsCurrent = _display.Filter == f.Id || (_display.Filter == "" && f.Id == "none"),
+                });
+            }
+            SubTiles.Add(new GameMenuTile { Id = "aspect", Icon = "", Label = "Screen shape", Detail = AspectText() });
+            SubTiles.Add(new GameMenuTile { Id = "integer", Icon = "", Label = "Pixel-perfect", Detail = _display.PixelPerfect ? "On" : "Off" });
+        }
+        HasSubRow = true;
+        InSubRow = true;
+        _subIndex = 0;
+        if (id == "display")
+            _subIndex = Math.Max(0, SubTiles.ToList().FindIndex(t => t.IsCurrent));
+        Select();
+    }
+
+    private string AspectText() => _display.Aspect switch
+    {
+        AspectMode.Original => "Original (4:3)",
+        AspectMode.Widescreen => "Stretched (16:9)",
+        _ => "Emulator's setting",
+    };
+
+    private async Task ChooseSub()
+    {
+        if (SubTiles.Count == 0) return;
+        var tile = SubTiles[_subIndex];
+        switch (_subFor)
+        {
+            case "save":
+                _busy = true;
+                Message = $"Saving to slot {tile.Id}…";
+                var ok = await _launcher.SaveState(int.Parse(tile.Id));
+                _busy = false;
+                Message = ok ? $"Saved to slot {tile.Id}." : "The save didn't finish. Try again.";
+                if (ok) { OpenSub("save"); _subIndex = int.Parse(tile.Id) - 1; Select(); }
+                break;
+            case "load":
+                if (tile.Detail == "Empty") { Message = "That slot is empty."; return; }
+                await _launcher.LoadState(int.Parse(tile.Id));
+                await Close();
+                break;
+            case "display":
+                if (tile.Id.StartsWith("filter:"))
+                {
+                    var id = tile.Id["filter:".Length..];
+                    _display.Filter = id;
+                    Message = _launcher.SetFilter(id) ? $"Filter: {tile.Label}" : "That filter isn't installed in RetroArch.";
+                    foreach (var t in SubTiles) t.IsCurrent = t == tile;
+                }
+                else if (tile.Id == "aspect")
+                {
+                    _display.Aspect = (AspectMode)(((int)_display.Aspect + 1) % 3);
+                    tile.Detail = AspectText();
+                    SaveDisplay();
+                }
+                else if (tile.Id == "integer")
+                {
+                    _display.PixelPerfect = !_display.PixelPerfect;
+                    tile.Detail = _display.PixelPerfect ? "On" : "Off";
+                    SaveDisplay();
+                }
+                break;
+        }
+    }
+
+    private void SaveDisplay()
+    {
+        if (_launcher.Session is not { } s) return;
+        var stored = DisplayOptions.Load(_settings, s.SystemId);
+        stored.Aspect = _display.Aspect;
+        stored.PixelPerfect = _display.PixelPerfect;
+        stored.Save(_settings, s.SystemId);
+        _restartNeeded = true;
+        Message = "Applies when you resume: the game restarts at this exact spot.";
+    }
+
+    private void DeleteSlot()
+    {
+        if (_launcher.Session is not { } s || SubTiles.Count == 0) return;
+        var tile = SubTiles[_subIndex];
+        var path = GameLauncher.StatePath(s, int.Parse(tile.Id));
+        if (!File.Exists(path)) return;
+        try
+        {
+            File.Delete(path);
+            if (File.Exists(path + ".png")) File.Delete(path + ".png");
+            Message = $"Deleted slot {tile.Id}.";
+        }
+        catch (IOException ex) { Message = ex.Message; }
+        var keep = _subIndex;
+        OpenSub(_subFor!);
+        _subIndex = keep;
+        Select();
+    }
+
+    /// <summary>Back to the game (restarting it in place first if the screen shape changed).</summary>
+    public async Task Close()
+    {
+        if (_restartNeeded)
+        {
+            _busy = true;
+            Message = "Restarting with the new display settings…";
+            CloseRequested?.Invoke();
+            var error = await _launcher.RestartKeepingPlace();
+            _busy = false;
+            _restartNeeded = false;
+            if (error != null) Message = error;
+            return;
+        }
+        CloseRequested?.Invoke();
+    }
+}

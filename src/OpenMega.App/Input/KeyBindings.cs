@@ -26,6 +26,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         (InputAction.NextSection, "Next section (RB)"),
         (InputAction.Menu, "Hardware Center (Start)"),
         (InputAction.AddGames, "Add Games (View)"),
+        (InputAction.GameMenu, "In-game menu (Right + A)"),
     ];
 
     private static readonly Dictionary<InputAction, Key[]> Defaults = new()
@@ -41,6 +42,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         [InputAction.NextSection] = [Key.E, Key.PageDown, Key.Tab],
         [InputAction.Menu] = [Key.M, Key.F1],
         [InputAction.AddGames] = [Key.G, Key.F2],
+        [InputAction.GameMenu] = [Key.F10],
     };
 
     private static readonly Dictionary<Key, InputAction> Fallback = new()
