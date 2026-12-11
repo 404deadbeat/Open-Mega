@@ -83,20 +83,22 @@ public static class EmulatorPresets
     private static readonly Preset[] Known =
     [
         new("duckstation", "DuckStation", "-batch \"{rom}\"", ["ps1"]),
-        new("pcsx2", "PCSX2", "-batch \"{rom}\"", []),
-        new("dolphin", "Dolphin", "-b -e \"{rom}\"", []),
+        new("pcsx2", "PCSX2", "-batch -- \"{rom}\"", ["ps2"]),
+        new("dolphin", "Dolphin", "-b -e \"{rom}\"", ["gamecube"]),
         new("project64", "Project64", "\"{rom}\"", ["n64"]),
         new("simple64", "simple64", "\"{rom}\"", ["n64"]),
-        new("ares", "ares", "\"{rom}\"", ["nes", "snes", "n64", "gb", "gbc", "gba", "genesis", "segacd", "tg16", "tgcd", "neogeo"]),
+        new("ares", "ares", "\"{rom}\"", ["nes", "snes", "n64", "gb", "gbc", "gba", "genesis", "segacd", "sega32x", "sms", "sg1000", "tg16", "tgcd", "neogeo"]),
         new("mesen", "Mesen", "\"{rom}\"", ["nes", "snes", "gb", "gbc", "tg16"]),
         new("snes9x", "Snes9x", "\"{rom}\"", ["snes"]),
         new("bsnes", "bsnes", "\"{rom}\"", ["snes"]),
         new("mgba", "mGBA", "\"{rom}\"", ["gb", "gbc", "gba"]),
         new("mednafen", "Mednafen", "\"{rom}\"", ["nes", "snes", "gb", "gbc", "gba", "genesis", "saturn", "tg16", "tgcd", "ps1"]),
-        new("kega", "Kega Fusion", "\"{rom}\"", ["genesis", "segacd"]),
+        new("kega", "Kega Fusion", "\"{rom}\"", ["genesis", "segacd", "sega32x", "sms", "sg1000"]),
         new("ppsspp", "PPSSPP", "\"{rom}\"", []),
         new("stella", "Stella", "\"{rom}\"", ["atari2600"]),
-        new("flycast", "Flycast", "\"{rom}\"", []),
+        new("flycast", "Flycast", "\"{rom}\"", ["dreamcast"]),
+        new("redream", "Redream", "\"{rom}\"", ["dreamcast"]),
+        new("xemu", "xemu", "-dvd_path \"{rom}\"", ["xbox"]),
     ];
 
     /// <summary>A new emulator entry for <paramref name="program"/>, with known arguments when we recognise it.</summary>

@@ -31,6 +31,13 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
         ["ps1"] = "Sony_-_PlayStation",
         ["neogeo"] = "SNK_-_Neo_Geo",
         ["atari2600"] = "Atari_-_2600",
+        ["gamecube"] = "Nintendo_-_GameCube",
+        ["sms"] = "Sega_-_Master_System_-_Mark_III",
+        ["sg1000"] = "Sega_-_SG-1000",
+        ["sega32x"] = "Sega_-_32X",
+        ["dreamcast"] = "Sega_-_Dreamcast",
+        ["ps2"] = "Sony_-_PlayStation_2",
+        ["xbox"] = "Microsoft_-_Xbox",
     };
 
     private static readonly HttpClient SharedHttp = CreateHttp();
@@ -69,6 +76,13 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
         ["ps1"] = "PSX-Console-wController.jpg",
         ["neogeo"] = "Neo-Geo-AES-FL.jpg",
         ["atari2600"] = "Atari-2600-Wood-4Sw-Set.jpg",
+        ["gamecube"] = "GameCube-Set.jpg",
+        ["sms"] = "Sega-Master-System-Set.jpg",
+        ["sg1000"] = "Sega-SG-1000-Console-Set.jpg",
+        ["sega32x"] = "Sega-Genesis-Model2-32X.jpg",
+        ["dreamcast"] = "Sega-Dreamcast-Console-FL.jpg",
+        ["ps2"] = "PS2-Fat-Console-Set.jpg",
+        ["xbox"] = "Xbox-console.jpg",
     };
 
     /// <summary>Where the console's photo (with its white background removed) is kept.</summary>

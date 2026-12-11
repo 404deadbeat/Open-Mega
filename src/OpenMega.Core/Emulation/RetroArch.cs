@@ -13,8 +13,8 @@ public static class RetroArch
         ("fceumm", "FCEUmm", ["nes"]),
         ("snes9x", "Snes9x", ["snes"]),
         ("bsnes", "bsnes", ["snes"]),
-        ("genesis_plus_gx", "Genesis Plus GX", ["genesis", "segacd"]),
-        ("picodrive", "PicoDrive", ["genesis", "segacd"]),
+        ("genesis_plus_gx", "Genesis Plus GX", ["genesis", "segacd", "sms", "sg1000"]),
+        ("picodrive", "PicoDrive", ["genesis", "segacd", "sega32x", "sms"]),
         ("mgba", "mGBA", ["gba", "gb", "gbc"]),
         ("gambatte", "Gambatte", ["gb", "gbc"]),
         ("sameboy", "SameBoy", ["gb", "gbc"]),
@@ -28,6 +28,11 @@ public static class RetroArch
         ("pcsx_rearmed", "PCSX ReARMed", ["ps1"]),
         ("fbneo", "FinalBurn Neo", ["neogeo"]),
         ("stella", "Stella", ["atari2600"]),
+        ("gearsystem", "Gearsystem", ["sms", "sg1000"]),
+        ("smsplus", "SMS Plus GX", ["sms"]),
+        ("dolphin", "Dolphin", ["gamecube"]),
+        ("flycast", "Flycast", ["dreamcast"]),
+        ("pcsx2", "LRPS2 (PCSX2)", ["ps2"]),
     ];
 
     public static IEnumerable<string> LikelyFolders()
