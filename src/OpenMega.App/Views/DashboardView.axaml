@@ -11,11 +11,7 @@
         <!-- Top bar: logo · profile · clock -->
         <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                <c:OpenMegaMark Width="46" Height="46" />
-                <TextBlock VerticalAlignment="Center" FontSize="28" LetterSpacing="0.5">
-                    <Run Text="Open" FontWeight="Light" Foreground="{StaticResource OmText}" />
-                    <Run Text="Mega" FontWeight="Bold" Foreground="{StaticResource OmAccentGradient}" />
-                </TextBlock>
+                <c:OpenMegaLogo Height="64" />
                 <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center" Margin="4,4,0,0">
                     <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
                 </Border>
@@ -109,7 +105,8 @@
                                     </Border>
                                     <TextBlock Grid.Column="2" Text="★" FontSize="20" Foreground="{StaticResource OmFavorite}" IsVisible="{Binding IsFavorite}" />
                                 </Grid>
-                                <c:OpenMegaMark Grid.Row="1" Width="70" Height="70" Opacity="0.18" />
+                                <Image Grid.Row="1" Width="72" Height="72" Opacity="0.2"
+                                       Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
                                 <StackPanel Grid.Row="2" Margin="14,0,14,16" Spacing="4">
                                     <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
                                     <TextBlock Text="DEMO ENTRY" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
@@ -121,7 +118,8 @@
             </ListBox>
 
             <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
-                <c:OpenMegaMark Width="90" Height="90" Opacity="0.35" />
+                <Image Width="96" Height="96" Opacity="0.4"
+                       Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
                 <TextBlock Text="{Binding EmptyText}" FontSize="20" Foreground="{StaticResource OmTextMuted}" HorizontalAlignment="Center" />
             </StackPanel>
         </Grid>
