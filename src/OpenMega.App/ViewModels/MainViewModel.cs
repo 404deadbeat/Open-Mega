@@ -83,6 +83,7 @@ public partial class MainViewModel : ViewModelBase
         if (settings.Get(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.EmulatorRegistry.SettingsKey) is null
             && OpenMega.Core.Emulation.RetroArch.Find() is { } retroarch)
             registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
+        else AddNewRetroArchCores(registry);
         Emulators = new EmulatorsViewModel(registry);
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
@@ -127,6 +128,15 @@ public partial class MainViewModel : ViewModelBase
             cart.BackRequested += () => CurrentPage = Dashboard;
             cart.LibraryChanged += Dashboard.ReloadLibrary;
             Cartridge = cart;
+
+            // Discs in the drive: named from their product code, copied once, played and saved.
+            var discDb = new OpenMega.Core.Artwork.DiscDatabase(Path.Combine(dataRoot, "Artwork"), OpenMega.Core.Artwork.GameArt.Http)
+                { AllowDownload = () => Settings.ArtOn };
+            var discs = new DiscService(Launcher, library, dataRoot, () => Dashboard.ProfileId, discDb);
+            discs.LibraryChanged += Dashboard.ReloadLibrary;
+            Dashboard.PlayDisc = discs.PlayNow;
+            Dashboard.SaveDisc = discs.SaveNow;
+            Dashboard.LookupDisc = discs.Lookup;
         }
 
         Dashboard.OpenScreenRequested += Open;
@@ -192,6 +202,26 @@ public partial class MainViewModel : ViewModelBase
         GameMenu.Open();
         GameMenuVisible = true;
         GameMenuShown?.Invoke(true);
+    }
+
+    /// <summary>
+    /// A core put into RetroArch later (e.g. a PlayStation one) is added for the systems
+    /// that have no emulator yet; nothing the user set up is changed.
+    /// </summary>
+    private static void AddNewRetroArchCores(OpenMega.Core.Emulation.EmulatorRegistry registry)
+    {
+        var list = registry.Load();
+        var added = false;
+        foreach (var exe in list.Where(e => e.IsRetroArch && File.Exists(e.Program)).Select(e => e.Program).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
+            foreach (var entry in OpenMega.Core.Emulation.RetroArch.EntriesFor(exe))
+            {
+                var known = list.Any(e => string.Equals(e.Program, entry.Program, StringComparison.OrdinalIgnoreCase) && e.Arguments == entry.Arguments);
+                var needed = entry.Systems.Any(s => !list.Any(e => e.Systems.Contains(s, StringComparer.OrdinalIgnoreCase)));
+                if (known || !needed) continue;
+                list.Add(entry);
+                added = true;
+            }
+        if (added) registry.Save(list);
     }
 
     private void CloseGameMenu()

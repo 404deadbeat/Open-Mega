@@ -140,6 +140,50 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private string? _openSystem; // My Games: null = system grid, else that system's games
     private bool _remixConnected;
     private DiscInfo? _disc;
+    private OpenMega.Core.Artwork.DiscEntry? _discEntry;
+    private CancellationTokenSource? _discLookupCts;
+
+    /// <summary>With both a disc and a cartridge in, which one the hero shows (LB/RB switch).</summary>
+    private bool _preferDisc = true;
+
+    private bool CartIn => _cart is { CartridgeInserted: true };
+    private bool ShowingDisc => _disc != null && (!CartIn || _preferDisc);
+    private bool CanSwapSource => _disc != null && CartIn;
+
+    /// <summary>Names the disc from its product code: (disc, cancel) → redump's entry, or null.</summary>
+    public Func<DiscInfo, CancellationToken, Task<OpenMega.Core.Artwork.DiscEntry?>>? LookupDisc
+    {
+        get;
+        set { field = value; if (_disc != null) _ = LookupDiscAsync(_disc); }
+    }
+
+    /// <summary>Copies (if needed) and plays the disc: (disc, progress, cancel) → an error, or null.</summary>
+    public Func<DiscInfo, Action<string>, CancellationToken, Task<string?>>? PlayDisc { get; set; }
+
+    /// <summary>Saves the disc to this PC: (disc, progress, cancel) → the message to show.</summary>
+    public Func<DiscInfo, Action<string>, CancellationToken, Task<string>>? SaveDisc { get; set; }
+
+    private async Task LookupDiscAsync(DiscInfo disc)
+    {
+        if (LookupDisc is null) return;
+        _discLookupCts?.Cancel();
+        var cts = _discLookupCts = new CancellationTokenSource();
+        try
+        {
+            var entry = await LookupDisc(disc, cts.Token);
+            if (cts.IsCancellationRequested || _disc?.ProductCode != disc.ProductCode) return;
+            _discEntry = entry;
+            ApplyHero();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>LB/RB on the hero: switch between the disc and the cartridge.</summary>
+    private void SwapSource()
+    {
+        _preferDisc = !ShowingDisc;
+        ApplyHero();
+    }
     private CartridgeInfo? _cart;
 
     private static bool RemixExtensionPolymegaRunning() =>
@@ -189,6 +233,10 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>The hero's button text: "Play from Cart", "Play from Disc", or progress while starting.</summary>
     [ObservableProperty] public partial string HeroPlayText { get; set; } = "Play from Cart";
     [ObservableProperty] public partial string HeroSaveText { get; set; } = "Save Cart";
+
+    /// <summary>Shown when both a disc and a cartridge are in: "LB/RB  Cartridge" (what you'd switch to).</summary>
+    [ObservableProperty] public partial string HeroSwapText { get; set; } = "";
+    [ObservableProperty] public partial bool HasHeroSwap { get; set; }
     /// <summary>A picture of the game in the Remix, shown behind the hero text.</summary>
     [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? HeroArt { get; set; }
 
@@ -379,15 +427,24 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
         if (wasConnected != _remixConnected && RemixText != "Remix: checking…")
             ShowStatus(_remixConnected ? "Remix connected" : "Remix disconnected");
-        if (_disc != null && (oldDisc is null || oldDisc.Title != _disc.Title))
+        if (_disc != null && (oldDisc is null || oldDisc.ProductCode != _disc.ProductCode || oldDisc.Title != _disc.Title))
+        {
             ShowStatus($"Disc inserted: {_disc.Title ?? _disc.SystemName}");
+            _preferDisc = true; // the newest thing put in is what the hero shows
+            _discEntry = null;
+            _ = LookupDiscAsync(_disc);
+        }
+        else if (_disc is null) { _discEntry = null; _discLookupCts?.Cancel(); }
 
         var oldCart = _cart;
         _cart = remix.Cartridge;
         if (_cart is { } c && (oldCart is null || oldCart.ModuleType != c.ModuleType))
             ShowStatus($"{c.ModuleName ?? "Element Module"} ({c.ModuleType}) detected");
         else if (_cart is { CartridgeInserted: true } && oldCart is { CartridgeInserted: false })
+        {
             ShowStatus($"{_cart.ModuleType} cartridge inserted");
+            _preferDisc = false;
+        }
         else if (_cart is { CartridgeInserted: false } && oldCart is { CartridgeInserted: true })
             ShowStatus($"{_cart.ModuleType} cartridge removed");
 
@@ -404,7 +461,12 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>X on the hero: save the cartridge (or disc) to this PC, showing progress in it.</summary>
     private async Task SaveRemix()
     {
-        if (_disc != null) { ShowStatus("Saving discs to this PC isn't ready yet. Cartridges in the N64 module can be saved now."); return; }
+        if (ShowingDisc)
+        {
+            if (SaveDisc is null || _startingCart) return;
+            await RunBusy(ct => SaveDisc(_disc!, p => HeroSaveText = p, ct).ContinueWith(t => (string?)t.Result, ct), save: true);
+            return;
+        }
         if (_cart is not { CartridgeInserted: true } || SaveCartridge is null || _startingCart) return;
         _startingCart = true;
         _identifyCts?.Cancel();
@@ -412,6 +474,30 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         try { ShowStatus(await SaveCartridge(p => HeroSaveText = p, CancellationToken.None)); }
         finally
         {
+            _startingCart = false;
+            ApplyHero();
+        }
+    }
+
+    private CancellationTokenSource? _busyCts;
+
+    /// <summary>
+    /// Runs a long disc job (copying takes minutes) with its progress in the hero's button text.
+    /// B on the hero stops it.
+    /// </summary>
+    private async Task RunBusy(Func<CancellationToken, Task<string?>> job, bool save)
+    {
+        _startingCart = true;
+        using var cts = _busyCts = new CancellationTokenSource();
+        if (save) HeroSaveText = "Saving…"; else HeroPlayText = "Starting…";
+        try
+        {
+            if (await job(cts.Token) is { } message) ShowStatus(message);
+        }
+        catch (OperationCanceledException) { ShowStatus("Stopped."); }
+        finally
+        {
+            _busyCts = null;
             _startingCart = false;
             ApplyHero();
         }
@@ -484,24 +570,30 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     private void ApplyHero()
     {
+        var disc = ShowingDisc;
         if (!_startingCart)
         {
-            HeroPlayText = _disc != null ? "Play from Disc" : "Play from Cart";
-            HeroSaveText = _disc != null ? "Save CD" : "Save Cart";
+            HeroPlayText = disc ? "Play from Disc" : "Play from Cart";
+            HeroSaveText = disc ? "Save CD" : "Save Cart";
         }
-        if (_disc is { } d)
+        HasHeroSwap = CanSwapSource;
+        HeroSwapText = disc ? "Cartridge" : "Disc";
+        if (disc && _disc is { } d)
         {
             var sys = d.SystemId != null ? KnownSystems.Get(d.SystemId) : null;
-            HeroLabel = "IN THE REMIX · DISC";
+            // redump's name: "Jade Cocoon - Story of the Tamamayu (USA)" → title + region.
+            var (name, nameRegion) = _discEntry is { } e ? OpenMega.Core.Artwork.GameArt.FromFileTitle(e.Name) : (null, null);
+            var region = nameRegion ?? _discEntry?.Region ?? OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode);
+            HeroLabel = "IN THE REMIX · DISC DRIVE";
             HasHeroTag = sys != null;
             HeroTag = sys?.ShortName ?? "";
             HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
-            HeroTitle = d.Title ?? d.VolumeLabel ?? "Unknown disc";
-            HeroSubtitle = string.Join("  ·  ", new[] { d.SystemName, d.ProductCode, OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode), "Drive " + d.Drive.TrimEnd('\\') }
+            HeroTitle = name ?? d.Title ?? d.VolumeLabel ?? "Unknown disc";
+            HeroSubtitle = string.Join("  ·  ", new[] { $"{d.SystemName} disc", d.ProductCode, region }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
-            ShowArt(sys?.Id, d.Title, OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode));
+            ShowArt(sys?.Id, name ?? d.Title, region);
         }
         else if (_cart is { } c)
         {
@@ -606,14 +698,19 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [RelayCommand]
     public void PlayRemix()
     {
+        if (ShowingDisc)
+        {
+            if (PlayDisc is null || _startingCart) return;
+            _ = RunBusy(ct => PlayDisc(_disc!, p => HeroPlayText = p, ct), save: false);
+            return;
+        }
         if (_cart is { CartridgeInserted: true })
         {
             if (PlayCartridge is null) { OpenScreenRequested?.Invoke("cartridge"); return; }
             _ = StartCartridge();
             return;
         }
-        if (_disc is null) { ShowStatus(HeroTitle); return; }
-        ShowStatus("Playing discs from the Remix drive isn't ready yet. Cartridges in the N64 module work now.");
+        ShowStatus(HeroTitle);
     }
 
     [RelayCommand]
@@ -639,7 +736,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             default: GridInput(action); break;
         }
 
-        if (action is InputAction.PreviousSection or InputAction.NextSection)
+        if (action is InputAction.PreviousSection or InputAction.NextSection && !(Focus == DashboardFocus.Hero && CanSwapSource))
         {
             var sections = Menu.Where(m => !m.IsAction).ToList();
             var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
@@ -687,8 +784,10 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     {
         switch (action)
         {
+            case InputAction.Back when _busyCts != null: _busyCts.Cancel(); break; // stop a disc copy
             case InputAction.Down or InputAction.Back: Focus = DashboardFocus.Grid; break;
             case InputAction.Left: Focus = DashboardFocus.Menu; break;
+            case InputAction.PreviousSection or InputAction.NextSection when CanSwapSource && !_startingCart: SwapSource(); break;
             case InputAction.Confirm: PlayRemix(); break;
             case InputAction.Save: _ = SaveRemix(); break;
         }

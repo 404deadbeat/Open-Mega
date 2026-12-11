@@ -1,0 +1,149 @@
+using System.Runtime.Versioning;
+using Avalonia.Threading;
+using OpenMega.Core.Artwork;
+using OpenMega.Core.Services;
+using OpenMega.Core.Hardware;
+using OpenMega.Core.Models;
+using OpenMega.Core.Systems;
+using OpenMega.Hardware;
+
+namespace OpenMega.App.Services;
+
+/// <summary>
+/// Game discs in the Remix's drive: names them, plays them and saves them to this PC.
+/// Emulators can't play straight from this drive, so a disc is copied once to a .bin/.cue
+/// image (checked against redump's checksums where the disc is listed) and played from that.
+/// "Play from Disc" keeps the last copy in the cache; "Save CD" keeps it in the library.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class DiscService(GameLauncher launcher, ILibraryRepository library, string dataRoot, Func<long> profileId, DiscDatabase database)
+{
+    /// <summary>Systems whose discs can be copied and played now.</summary>
+    private static readonly HashSet<string> Supported = ["ps1"];
+
+    public event Action? LibraryChanged;
+
+    public Task<DiscEntry?> Lookup(DiscInfo disc, CancellationToken ct) =>
+        disc.SystemId is { } sys ? database.FindAsync(sys, disc.ProductCode, ct) : Task.FromResult<DiscEntry?>(null);
+
+    /// <summary>The name to show and save under: redump's ("Jade Cocoon - Story of the Tamamayu (USA)"), else the disc's own.</summary>
+    public static string NameFor(DiscInfo disc, DiscEntry? entry) =>
+        entry?.Name ?? disc.Title ?? disc.VolumeLabel ?? disc.ProductCode ?? "Disc";
+
+    public async Task<string?> PlayNow(DiscInfo disc, Action<string> progress, CancellationToken ct)
+    {
+        if (Unsupported(disc) is { } why) return why;
+        try
+        {
+            var entry = await Lookup(disc, ct);
+            var name = NameFor(disc, entry);
+            var title = GameArt.FromFileTitle(name).Title;
+
+            if (FindSaved(disc) is { } saved)
+                return Play(saved, disc, title, library.GetLibrary(profileId()).FirstOrDefault(e => Same(e.Game.FilePath, saved))?.Game.Id);
+
+            var cacheFolder = Path.Combine(dataRoot, "Cache", "Disc");
+            var cached = Path.Combine(cacheFolder, $"{Code(disc)}.cue");
+            if (!File.Exists(cached))
+            {
+                Directory.CreateDirectory(cacheFolder);
+                foreach (var old in Directory.GetFiles(cacheFolder)) TryDelete(old);
+                if (await CopyDisc(disc, Path.ChangeExtension(cached, ".bin"), entry, "Copying the disc", progress, ct) is { } error) return error;
+            }
+            return Play(cached, disc, title, null);
+        }
+        catch (OperationCanceledException) { return "Stopped."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ex.Message; }
+    }
+
+    public async Task<string> SaveNow(DiscInfo disc, Action<string> progress, CancellationToken ct)
+    {
+        if (Unsupported(disc) is { } why) return why;
+        try
+        {
+            var entry = await Lookup(disc, ct);
+            var name = NameFor(disc, entry);
+            var title = GameArt.FromFileTitle(name).Title;
+            if (FindSaved(disc) is not null) return $"{title} is already saved on this PC.";
+
+            var folder = SystemFolder(disc);
+            Directory.CreateDirectory(folder);
+            var bin = Path.Combine(folder, $"{Safe(name)} ({Code(disc)}).bin");
+
+            // Played already? The checked copy in the cache moves into the library.
+            var cached = Path.Combine(dataRoot, "Cache", "Disc", $"{Code(disc)}.bin");
+            if (File.Exists(cached) && File.Exists(Path.ChangeExtension(cached, ".cue")))
+            {
+                progress("Saving…");
+                await Task.Run(() => File.Move(cached, bin, overwrite: true), ct);
+                var cue = File.ReadAllText(Path.ChangeExtension(cached, ".cue")).Replace($"\"{Path.GetFileName(cached)}\"", $"\"{Path.GetFileName(bin)}\"");
+                File.WriteAllText(Path.ChangeExtension(bin, ".cue"), cue);
+                TryDelete(Path.ChangeExtension(cached, ".cue"));
+            }
+            else if (await CopyDisc(disc, bin, entry, "Saving", progress, ct) is { } error) return error;
+
+            var cuePath = Path.ChangeExtension(bin, ".cue");
+            if (!library.GetLibrary(profileId()).Any(e => Same(e.Game.FilePath, cuePath)))
+                library.AddGame(new Game { Title = title, SystemId = disc.SystemId!, FilePath = cuePath });
+            LibraryChanged?.Invoke();
+            return $"Saved {title} to this PC. It's in your library under {KnownSystems.Get(disc.SystemId!).Name}.";
+        }
+        catch (OperationCanceledException) { return "Stopped."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ex.Message; }
+    }
+
+    /// <summary>Copies the disc and checks the copy against redump's list. Returns an error, or null.</summary>
+    private static async Task<string?> CopyDisc(DiscInfo disc, string binPath, DiscEntry? entry, string verb, Action<string> progress, CancellationToken ct)
+    {
+        var started = DateTime.UtcNow;
+        var lastShown = DateTime.MinValue;
+        var (layout, trackCrcs, wholeCrc) = await Task.Run(() => DiscReader.Copy(disc.Drive, binPath, (done, total) =>
+        {
+            var now = DateTime.UtcNow;
+            if (now - lastShown < TimeSpan.FromMilliseconds(500)) return;
+            lastShown = now;
+            var pct = 100 * done / Math.Max(1, total);
+            var rate = done / Math.Max(1, (now - started).TotalSeconds);
+            var left = done > 4_000_000 ? TimeSpan.FromSeconds((total - done) / rate) : (TimeSpan?)null;
+            var eta = left is { } l ? $" · about {(l.TotalMinutes >= 1 ? $"{Math.Ceiling(l.TotalMinutes)} min" : $"{Math.Ceiling(l.TotalSeconds)} s")} left" : "";
+            Dispatcher.UIThread.Post(() => progress($"{verb}… {pct}%{eta}"));
+        }, ct), ct);
+
+        if (entry is null) return null; // not in the list: nothing to check against
+        var size = layout.TotalBytes;
+        var ok = entry.Tracks.Count == 1
+            ? size == entry.TotalSize && wholeCrc == entry.Tracks[0].Crc
+            : size == entry.TotalSize; // multi-track lists split tracks differently; the size still has to match
+        if (ok) return null;
+        TryDelete(binPath);
+        TryDelete(Path.ChangeExtension(binPath, ".cue"));
+        return "The copy doesn't match this disc's known checksum. Clean the disc and try again.";
+    }
+
+    private string? Play(string cue, DiscInfo disc, string title, long? gameId) =>
+        launcher.Play(cue, disc.SystemId!, title, gameId, profileId());
+
+    private static string? Unsupported(DiscInfo disc) => disc.SystemId switch
+    {
+        null => $"OpenMega can't tell which system this disc is for ({disc.SystemName}).",
+        var s when !Supported.Contains(s) => $"{KnownSystems.Get(s).Name} discs can't be played yet. PlayStation discs can.",
+        _ => null,
+    };
+
+    private string SystemFolder(DiscInfo disc) => Path.Combine(dataRoot, "Disc Backups", KnownSystems.Get(disc.SystemId!).Name);
+
+    private string? FindSaved(DiscInfo disc)
+    {
+        var folder = SystemFolder(disc);
+        return Directory.Exists(folder) ? Directory.GetFiles(folder, $"*({Code(disc)}).cue").FirstOrDefault() : null;
+    }
+
+    private static string Code(DiscInfo disc) => DiscDatabase.Normalize(disc.ProductCode ?? disc.VolumeLabel ?? "DISC");
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+    private static string Safe(string name) =>
+        string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
+
+    private static void TryDelete(string path) { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+}

@@ -101,6 +101,11 @@
                                 <TextBlock Text="{Binding HeroPlayText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 <Border Classes="glyph" Margin="28,0,0,0"><TextBlock Text="X" /></Border>
                                 <TextBlock Text="{Binding HeroSaveText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="28,0,0,0" IsVisible="{Binding HasHeroSwap}">
+                                    <Border Classes="glyph"><TextBlock Text="LB" FontSize="11" /></Border>
+                                    <Border Classes="glyph"><TextBlock Text="RB" FontSize="11" /></Border>
+                                    <TextBlock Text="{Binding HeroSwapText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Grid>

@@ -34,6 +34,9 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
     };
 
     private static readonly HttpClient SharedHttp = CreateHttp();
+
+    /// <summary>The web client OpenMega uses for its downloads (pictures, game lists).</summary>
+    public static HttpClient Http => SharedHttp;
     private readonly HttpClient _http = http ?? SharedHttp;
 
     private static HttpClient CreateHttp()
