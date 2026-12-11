@@ -8,23 +8,27 @@ namespace OpenMega.Hardware;
 /// <summary>
 /// Polymega Remix support (detection only).
 ///
-/// What Windows shows for a Remix:
-///  - an FTDI FT930 composite USB device (VID 0403, PID 603A) with several virtual COM
-///    ports and a DFU (firmware update) interface — the Remix controller;
-///  - a USB optical drive behind a USB-SATA bridge (VID 13FD, PID 0840).
+/// Observed on a real Remix (Windows device tree):
+///   USB hub (VID 1A40 PID 0101)                      ← the Remix's internal hub
+///    ├─ USB-SATA bridge (VID 13FD PID 0840) → DVD drive
+///    └─ USB hub (VID 1A40 PID 0101)
+///        ├─ FTDI FT232R serial (VID 0403 PID 6001)   ← always present while connected
+///        └─ FTDI FT930 (VID 0403 PID 603A)            ← multi-port + DFU; appeared only
+///                                                        some time after the Polymega app started
 ///
-/// This extension only reads the Windows device list and the disc in the drive. It never
-/// opens the COM ports or sends anything to the device, so it can run alongside the
-/// Polymega app. Element Module (cartridge) access needs the Remix protocol, which is not
-/// publicly documented, so it is reported as "not available yet".
+/// The Remix is recognised by that layout: the hub that holds the DVD bridge, plus an FTDI
+/// serial device in the same hub tree. This extension only reads the Windows device list
+/// and the disc in the drive. It never opens the COM ports or sends anything to the device.
+/// Element Module (cartridge) access needs the Remix protocol, which is not publicly
+/// documented, so it is reported as "not available yet".
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed partial class RemixExtension : IHardwareExtension
 {
-    private const string ControllerPrefix = @"USB\VID_0403&PID_603A\";
-    private const string PortPrefix = @"FTDIBUS\VID_0403+PID_603A";
-    private const string DfuMarker = "PID_603A&MI_07";
     private const string DriveBridgePrefix = @"USB\VID_13FD&PID_0840\";
+    private const string RemixHubPrefix = @"USB\VID_1A40&PID_0101\";
+    private const string Ft232Prefix = @"USB\VID_0403&PID_6001\";
+    private const string Ft930Prefix = @"USB\VID_0403&PID_603A\";
 
     public string Id => "remix";
     public string DisplayName => "Polymega Remix";
@@ -33,37 +37,47 @@ public sealed partial class RemixExtension : IHardwareExtension
     {
         var devices = QueryDevices();
 
-        var controller = devices.FirstOrDefault(d => d.Id.StartsWith(ControllerPrefix, StringComparison.OrdinalIgnoreCase));
-        var ports = devices
-            .Where(d => d.Id.StartsWith(PortPrefix, StringComparison.OrdinalIgnoreCase))
+        // 1. The Remix hub = the hub the DVD bridge hangs off.
+        var bridge = devices.FirstOrDefault(d => d.Id.StartsWith(DriveBridgePrefix, StringComparison.OrdinalIgnoreCase));
+        var remixHub = bridge is null ? null : DeviceTree.GetParent(bridge.Id);
+        if (remixHub != null && !remixHub.StartsWith(RemixHubPrefix, StringComparison.OrdinalIgnoreCase))
+            remixHub = null; // a drive with this bridge that isn't inside a Remix
+
+        // 2. Everything that lives under that hub.
+        bool InRemix(PnpDevice d) =>
+            remixHub != null && DeviceTree.GetAncestors(d.Id).Any(a => a.Equals(remixHub, StringComparison.OrdinalIgnoreCase));
+        var inside = remixHub is null ? [] : devices.Where(InRemix).ToList();
+
+        var ft232 = inside.FirstOrDefault(d => d.Id.StartsWith(Ft232Prefix, StringComparison.OrdinalIgnoreCase));
+        var ft930 = inside.FirstOrDefault(d => d.Id.StartsWith(Ft930Prefix, StringComparison.OrdinalIgnoreCase));
+        string Ports(string pid) => string.Join(", ", inside
+            .Where(d => d.Id.StartsWith(@"FTDIBUS\VID_0403+PID_" + pid, StringComparison.OrdinalIgnoreCase))
             .Select(d => ComPort().Match(d.Name) is { Success: true } m ? m.Groups[1].Value : d.Name)
-            .OrderBy(p => p.Length).ThenBy(p => p)
-            .ToList();
-        var hasDfu = devices.Any(d => d.Id.Contains(DfuMarker, StringComparison.OrdinalIgnoreCase));
+            .OrderBy(p => p.Length).ThenBy(p => p));
+        var hasDfu = inside.Any(d => d.Id.Contains("PID_603A&MI_07", StringComparison.OrdinalIgnoreCase));
 
-        var bridgeSerials = devices
-            .Where(d => d.Id.StartsWith(DriveBridgePrefix, StringComparison.OrdinalIgnoreCase))
-            .Select(d => d.Id[DriveBridgePrefix.Length..])
-            .ToList();
-        var drive = QueryOpticalDrives()
-            .FirstOrDefault(c => bridgeSerials.Any(s => c.PnpId.Contains(s, StringComparison.OrdinalIgnoreCase)));
+        var drive = bridge is null ? null : QueryOpticalDrives()
+            .FirstOrDefault(c => c.PnpId.Contains(bridge.Id[DriveBridgePrefix.Length..], StringComparison.OrdinalIgnoreCase));
 
-        var connected = controller != null;
-        var serial = controller?.Id[ControllerPrefix.Length..];
+        var connected = remixHub != null && ft232 != null;
 
         DiscInfo? disc = null;
         if (drive is { MediaLoaded: true, Letter: { } letter })
             disc = DiscIdentifier.Identify(letter + @"\");
 
+        var ft232Ports = Ports("6001");
+        var ft930Ports = Ports("603A");
         var components = new List<HardwareComponent>
         {
-            new("Remix controller",
-                connected ? $"FTDI FT930 · serial {serial}" : "Not detected. Check the USB cable and power.",
-                connected),
-            new("Serial interfaces",
-                ports.Count > 0 ? string.Join(", ", ports) : "None",
-                ports.Count > 0),
-            new("Firmware interface", hasDfu ? "DFU runtime present" : "Not detected", hasDfu),
+            new("Remix USB hub", remixHub != null ? "Detected" : "Not detected. Check the USB cable and power.", remixHub != null),
+            new("Serial controller",
+                ft232 != null ? $"FTDI FT232R · {(ft232Ports.Length > 0 ? ft232Ports : "no COM port")} · serial {ft232.Id[Ft232Prefix.Length..]}" : "Not detected",
+                ft232 != null),
+            new("Multi-port interface",
+                ft930 != null
+                    ? $"FTDI FT930 · {(ft930Ports.Length > 0 ? ft930Ports : "no COM ports")}{(hasDfu ? " · firmware (DFU) interface" : "")}"
+                    : "Not active right now. It has appeared while the Polymega app was running.",
+                ft930 != null),
             new("Optical drive",
                 drive is null ? "Not detected"
                     : $"{drive.Name.Replace(" USB Device", "")} · {drive.Letter ?? "no letter"} · {(drive.MediaLoaded ? "disc inserted" : "empty")}",
@@ -73,12 +87,9 @@ public sealed partial class RemixExtension : IHardwareExtension
                 false, IsPlanned: true),
         };
 
-        var summary = (connected, drive != null) switch
-        {
-            (true, _) => "Connected",
-            (false, true) => "Controller not detected (drive only)",
-            _ => "Not connected",
-        };
+        var summary = connected ? "Connected"
+            : remixHub != null ? "Partly detected (drive only)"
+            : "Not connected";
 
         return new HardwareSnapshot(Id, DisplayName, connected, summary, components, disc, DateTime.Now);
     }
@@ -88,7 +99,7 @@ public sealed partial class RemixExtension : IHardwareExtension
 
     private static List<PnpDevice> QueryDevices()
     {
-        // Filtering in code: WQL LIKE treats '_' and '[' specially, which these IDs contain.
+        // Filter in code: WQL LIKE treats '_' and '[' specially, and these IDs contain them.
         using var s = new ManagementObjectSearcher("SELECT DeviceID, Name FROM Win32_PnPEntity");
         var list = new List<PnpDevice>();
         foreach (var o in s.Get())
