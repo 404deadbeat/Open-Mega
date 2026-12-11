@@ -148,6 +148,11 @@ public partial class MainWindow : Window
                 vm.HandleInput(a);
                 await Task.Delay(250);
             }
+        if (Program.Options.FakeCart is { } fake && DataContext is MainViewModel fm)
+        {
+            var parts = fake.Split('|');
+            fm.Dashboard.FakeCartridge(parts[0], parts.Length > 1 ? parts[1] : null);
+        }
         await Task.Delay(1500);
 
         var scaling = RenderScaling;

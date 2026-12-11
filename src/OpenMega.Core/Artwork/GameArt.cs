@@ -64,15 +64,26 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
         if (names is null || Best(title, region, names) is not { } name) return null;
         try
         {
-            var url = $"https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/Named_{kind}/{Uri.EscapeDataString(name)}.png";
-            var bytes = await _http.GetByteArrayAsync(url, ct);
-            if (bytes.Length < 8 || bytes[0] != 0x89 || bytes[1] != (byte)'P') return null; // not a PNG
+            var bytes = await _http.GetByteArrayAsync(Url(repo, kind, name), ct);
+            if (!IsPng(bytes) && bytes.Length < 512)
+            {
+                // A git link file: its text is the name of the real picture next to it.
+                var target = Encoding.UTF8.GetString(bytes).Trim();
+                if (target.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && !target.Contains('/'))
+                    bytes = await _http.GetByteArrayAsync(Url(repo, kind, target[..^4]), ct);
+            }
+            if (!IsPng(bytes)) return null;
             Directory.CreateDirectory(folder);
             await File.WriteAllBytesAsync(cached, bytes, ct);
             return cached;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { return null; }
     }
+
+    private static string Url(string repo, ArtKind kind, string name) =>
+        $"https://raw.githubusercontent.com/libretro-thumbnails/{repo}/master/Named_{kind}/{Uri.EscapeDataString(name)}.png";
+
+    private static bool IsPng(byte[] b) => b.Length >= 8 && b[0] == 0x89 && b[1] == (byte)'P' && b[2] == (byte)'N' && b[3] == (byte)'G';
 
     /// <summary>Every picture name for a system and kind (cached for a week).</summary>
     private async Task<IReadOnlyList<string>?> ListAsync(string systemId, string repo, ArtKind kind, CancellationToken ct)
@@ -124,7 +135,7 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
         if (want.Count == 0) return null;
         string? best = null;
         var bestScore = 0.0;
-        foreach (var name in names)
+        foreach (var name in names.Where(n => !n.Contains("SymbolicLink", StringComparison.OrdinalIgnoreCase)))
         {
             var paren = name.IndexOf(" (", StringComparison.Ordinal);
             var baseName = paren > 0 ? name[..paren] : name;

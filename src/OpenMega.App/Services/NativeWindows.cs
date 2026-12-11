@@ -28,6 +28,51 @@ internal static partial class NativeWindows
         return found;
     }
 
+    /// <summary>
+    /// Keeps the emulator's own windows off the taskbar, so only OpenMega's button shows.
+    /// Marks each of its top-level windows as a tool window and removes any button already there.
+    /// </summary>
+    public static void HideFromTaskbar(int pid)
+    {
+        var windows = new List<nint>();
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out var owner);
+            if (owner == pid) windows.Add(h);
+            return true;
+        }, 0);
+        foreach (var h in windows)
+        {
+            var ex = (long)GetWindowLongPtr(h, GWL_EXSTYLE);
+            if ((ex & WS_EX_TOOLWINDOW) == 0 || (ex & WS_EX_APPWINDOW) != 0)
+                SetWindowLongPtr(h, GWL_EXSTYLE, (nint)((ex & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW));
+            try { Taskbar?.DeleteTab(h); } catch (COMException) { }
+        }
+    }
+
+    private static readonly ITaskbarList? Taskbar = CreateTaskbar();
+
+    private static ITaskbarList? CreateTaskbar()
+    {
+        try
+        {
+            var t = (ITaskbarList?)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))!);
+            t?.HrInit();
+            return t;
+        }
+        catch (Exception) { return null; }
+    }
+
+    [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList
+    {
+        void HrInit();
+        void AddTab(nint hwnd);
+        void DeleteTab(nint hwnd);
+        void ActivateTab(nint hwnd);
+        void SetActiveAlt(nint hwnd);
+    }
+
     /// <summary>Makes <paramref name="child"/> a borderless child of <paramref name="parent"/>.</summary>
     public static void Embed(nint child, nint parent, int width, int height)
     {

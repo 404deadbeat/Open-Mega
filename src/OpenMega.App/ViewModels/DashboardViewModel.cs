@@ -299,8 +299,20 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     // ───────────── Remix hero ─────────────
 
+    /// <summary>Testing: show a cartridge on the banner without the Remix.</summary>
+    private bool _fakeCart;
+    public void FakeCartridge(string title, string? code)
+    {
+        _fakeCart = true;
+        _remixConnected = true;
+        _cart = new CartridgeInfo("N64", null, "n64", true);
+        _cartGame = (title, code);
+        ApplyHero();
+    }
+
     public void UpdateHardware(IReadOnlyList<HardwareSnapshot> snaps)
     {
+        if (_fakeCart) return;
         var remix = snaps.FirstOrDefault(s => s.ExtensionId == "remix");
         if (remix is null) return;
 
@@ -401,8 +413,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         if (key is null || Art?.Invoke() is not { } art) return;
         _ = Task.Run(async () =>
         {
-            var path = await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Titles)
-                       ?? await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Snaps);
+            var path = await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Boxarts)
+                       ?? await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Titles);
             if (path is null) return;
             Avalonia.Media.Imaging.Bitmap? bmp = null;
             try { bmp = new Avalonia.Media.Imaging.Bitmap(path); } catch (Exception) { return; }

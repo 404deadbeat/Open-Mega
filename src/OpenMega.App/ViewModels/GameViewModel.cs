@@ -33,9 +33,11 @@ public partial class GameViewModel : ViewModelBase
         _ = Task.Run(async () =>
         {
             // Wait for the emulator's window, then hand it to the view.
+            var pid = session.Process.Id;
             for (var i = 0; i < 400 && generation == _generation && !session.Process.HasExited; i++)
             {
-                var hwnd = NativeWindows.FindProcessWindow(session.Process.Id);
+                NativeWindows.HideFromTaskbar(pid); // only OpenMega's button on the taskbar
+                var hwnd = NativeWindows.FindProcessWindow(pid);
                 if (hwnd != 0)
                 {
                     session.Window = hwnd;
@@ -46,9 +48,15 @@ public partial class GameViewModel : ViewModelBase
                         IsLoading = false; // shows the game spot first, so it exists to take the window
                         WindowFound?.Invoke(hwnd);
                     });
-                    return;
+                    break;
                 }
                 await Task.Delay(50);
+            }
+            // Emulators sometimes open more windows later; keep them off the taskbar too.
+            while (generation == _generation && !session.Process.HasExited)
+            {
+                NativeWindows.HideFromTaskbar(pid);
+                await Task.Delay(1000);
             }
         });
     }

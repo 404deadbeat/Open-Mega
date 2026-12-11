@@ -11,6 +11,7 @@ public class GameArtTests
         "Legend of Zelda, The - Majora's Mask (Europe) (En,Fr,De,Es)",
         "Legend of Zelda, The - Majora's Mask (USA) (Demo) (Kiosk)",
         "Legend of Zelda, The - Majora's Mask (USA) (GameCube)",
+        "Legend of Zelda, The - Majora's Mask (USA) - SymbolicLink",
         "Legend of Zelda, The - Majora's Mask (USA)",
         "Legend of Zelda, The - Majora's Mask - Redux (USA)",
         "Legend of Zelda, The - Ocarina of Time (USA)",

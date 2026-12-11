@@ -18,6 +18,8 @@ sealed class Program
         public string? OpenScreen { get; set; }
         /// <summary>--play rom.z64 n64 : start a game once the window is open (testing).</summary>
         public (string Rom, string System)? Play { get; set; }
+        /// <summary>--fake-cart "Title|CODE" : show a cartridge on the banner without the Remix (testing).</summary>
+        public string? FakeCart { get; set; }
         /// <summary>--input Right,Right,Favorite : input actions replayed before --screenshot captures.</summary>
         public List<OpenMega.Core.Models.InputAction> Input { get; } = [];
         /// <summary>--wait ms : extra wait before --screenshot captures (testing).</summary>
@@ -106,6 +108,7 @@ sealed class Program
                 case "--wait": Options.Wait = int.Parse(Next()); break;
                 case "--open": Options.OpenScreen = Next(); break;
                 case "--play": Options.Play = (Next(), Next()); break;
+                case "--fake-cart": Options.FakeCart = Next(); break;
                 case "--input":
                     Options.Input.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(Enum.Parse<OpenMega.Core.Models.InputAction>));
