@@ -118,6 +118,8 @@ public sealed class GamepadInput : IDisposable
     {
         var pressed = (ushort)(buttons & ~_previous[idx]);
         _previous[idx] = buttons;
+        if (pressed != 0 && Environment.GetEnvironmentVariable("OPENMEGA_PADLOG") is { Length: > 0 } padLog)
+            File.AppendAllText(padLog, $"{DateTime.Now:HH:mm:ss.fff} pad {idx} pressed {pressed:X4} (now {buttons:X4})\n");
 
         if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
         if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);

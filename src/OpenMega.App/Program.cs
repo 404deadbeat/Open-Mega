@@ -14,6 +14,8 @@ sealed class Program
         public string? DataDir { get; set; }
         /// <summary>--windowed : ignore the fullscreen setting.</summary>
         public bool Windowed { get; set; }
+        /// <summary>--open emulators : start on a screen (testing).</summary>
+        public string? OpenScreen { get; set; }
         /// <summary>--input Right,Right,Favorite : input actions replayed before --screenshot captures.</summary>
         public List<OpenMega.Core.Models.InputAction> Input { get; } = [];
         public int? Width { get; set; }
@@ -22,9 +24,46 @@ sealed class Program
 
     public static StartupOptions Options { get; } = new();
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static int ReadCartTool(string outFile, string com)
+    {
+        var log = new System.Text.StringBuilder();
+        void Log(string s) { log.AppendLine($"{DateTime.Now:HH:mm:ss.fff}  {s}"); File.WriteAllText(outFile + ".log", log.ToString()); }
+        try
+        {
+            using var link = new OpenMega.Hardware.RemixLink();
+            link.Open(com);
+            Log($"open={link.IsOpen} {link.LastError}");
+            var until = DateTime.Now.AddSeconds(8);
+            while (DateTime.Now < until && (link.ModuleType is null || !link.CartridgeInserted)) Thread.Sleep(100);
+            Log($"module={link.ModuleType} cart={link.CartridgeInserted} pads={string.Join(",", link.ConnectedPorts)}");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var lastMb = -1L;
+            var rom = link.ReadCartridge((done, total) => { if (done / (1 << 20) != lastMb) { lastMb = done / (1 << 20); Log($"{lastMb} MB"); } });
+            Log($"read {rom.Length} bytes in {sw.Elapsed.TotalSeconds:F1}s");
+            File.WriteAllBytes(outFile, rom);
+            var info = OpenMega.Core.Emulation.N64Rom.TryParse(rom);
+            Log($"title='{info?.Title}' code={info?.GameCode} v{info?.Version} cic={info?.CicChip} checksum={OpenMega.Core.Emulation.N64Rom.VerifyChecksum(rom)?.ToString() ?? "unknown"}");
+            Thread.Sleep(1500);
+            Log($"pads after read={string.Join(",", link.ConnectedPorts)}");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Log("FAILED: " + ex);
+            return 1;
+        }
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
+        // --read-cart out.z64 [COMx] : read the cartridge in the Remix's module to a file, log next to it, exit.
+        if (args.Length >= 2 && args[0].Equals("--read-cart", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
+        {
+            Environment.ExitCode = ReadCartTool(args[1], args.Length > 2 ? args[2] : "COM3");
+            return;
+        }
         for (var i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"Missing value for {args[i]}");
@@ -34,6 +73,7 @@ sealed class Program
                 case "--export-logo": Options.ExportLogoDir = Next(); break;
                 case "--data": Options.DataDir = Next(); break;
                 case "--windowed": Options.Windowed = true; break;
+                case "--open": Options.OpenScreen = Next(); break;
                 case "--input":
                     Options.Input.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         .Select(Enum.Parse<OpenMega.Core.Models.InputAction>));

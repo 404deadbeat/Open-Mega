@@ -36,10 +36,17 @@ public readonly record struct RemixPadState(int Port, byte Buttons1, byte Button
 ///   0x17 0x00 controller info for the 4 ports → 19 0D + 3 bytes per port (FF FF FF = empty,
 ///             05 00 xx = N64 controller) + status byte.
 ///   0x17 0x0F read controllers → 19 LEN + 4 bytes per connected controller + status byte.
+///   01 01     → 02, sent before reading (readies the cartridge).
+///   02 01     start the multi-port chip; it appears as a new FTDI device (port A = cartridge data).
+///             The PC writes "PLMEMC\0" there, the Remix echoes it and says "Begin work".
+///   04 AA AA AA / 05 LL LL / 0A   read LL LL × 512 bytes of cartridge from bus address AAAAAA × 256
+///             (N64 cartridges start at 0x10000000). The bytes arrive on port A.
 ///
-/// This class sends ONLY 0x17 0x00 and 0x17 0x0F (plus the RTS wake pulse). It never sends the
-/// cartridge-read commands (04/05/0A), never starts the multi-port chip (02 01), and never touches
-/// the firmware (DFU) interface.
+/// This class sends ONLY what the Polymega app was seen sending:
+///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + controllers);
+///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 cartridge
+///                (<see cref="ReadCartridge"/>), only when the user asks to play or save it.
+/// It never writes to a cartridge and never touches the firmware (DFU) interface.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed partial class RemixLink : IDisposable
@@ -48,6 +55,11 @@ public sealed partial class RemixLink : IDisposable
     private static readonly byte[] PollCommand = [0x17, 0x0F];
 
     private readonly Lock _gate = new();
+    /// <summary>Held by whoever is using the serial port: the poll loop, or a cartridge read.</summary>
+    private readonly SemaphoreSlim _io = new(1, 1);
+    private readonly StringBuilder _textLog = new();
+    private SerialPort? _dataPort;
+    private int _readWaiting;
     private SerialPort? _port;
     private Thread? _thread;
     private volatile bool _stop;
@@ -121,6 +133,8 @@ public sealed partial class RemixLink : IDisposable
         if (t != null && t != Thread.CurrentThread) t.Join(500);
         try { _port?.Close(); } catch { }
         _port?.Dispose();
+        try { _dataPort?.Close(); } catch { }
+        _dataPort = null;
         _port = null;
         PortName = null;
         _connectedPorts = [];
@@ -133,23 +147,34 @@ public sealed partial class RemixLink : IDisposable
         try
         {
             // Wake pulse, exactly as the Polymega app does it.
-            Thread.Sleep(300);
-            port.RtsEnable = false;
-            Thread.Sleep(1000);
-            port.RtsEnable = true;
-            ReadFor(port, 2500); // boot messages: module type, cartridge
+            _io.Wait();
+            try
+            {
+                Thread.Sleep(300);
+                port.RtsEnable = false;
+                Thread.Sleep(1000);
+                port.RtsEnable = true;
+                ReadFor(port, 2500); // boot messages: module type, cartridge
+            }
+            finally { _io.Release(); }
 
             var nextInfo = DateTime.MinValue;
             while (!_stop)
             {
-                if (DateTime.UtcNow >= nextInfo)
+                if (_readWaiting > 0) { Thread.Sleep(20); continue; } // a cartridge read wants the port
+                if (!_io.Wait(100)) continue;
+                try
                 {
-                    Send(port, InfoCommand);
-                    ReadFor(port, 40);
-                    nextInfo = DateTime.UtcNow.AddSeconds(1);
+                    if (DateTime.UtcNow >= nextInfo)
+                    {
+                        Send(port, InfoCommand);
+                        ReadFor(port, 40);
+                        nextInfo = DateTime.UtcNow.AddSeconds(1);
+                    }
+                    Send(port, PollCommand);
+                    ReadFor(port, 16);
                 }
-                Send(port, PollCommand);
-                ReadFor(port, 16);
+                finally { _io.Release(); }
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or TimeoutException)
@@ -162,6 +187,217 @@ public sealed partial class RemixLink : IDisposable
     }
 
     private static void Send(SerialPort port, byte[] command) => port.Write(command, 0, command.Length);
+
+    // ───────────── cartridge reading ─────────────
+
+    private const int MB = 1 << 20;
+    private const int MaxCartridge = 64 * MB;
+
+    /// <summary>
+    /// Reads the whole N64 cartridge in the module and returns it as a .z64 image.
+    /// Blocks for several seconds; call it on a background thread. Controllers pause meanwhile.
+    /// </summary>
+    /// <param name="progress">Receives (bytes read, best guess of total).</param>
+    public byte[] ReadCartridge(Action<long, long>? progress = null, CancellationToken ct = default) =>
+        WithCartridge(ct, (port, data) =>
+        {
+            var rom = new MemoryStream();
+            var chunk = new byte[MB];
+            byte[] start = [];
+            for (var offset = 0; offset < MaxCartridge; offset += MB)
+            {
+                ct.ThrowIfCancellationRequested();
+                ReadBlock(port, data, offset, chunk, ct);
+                if (offset == 0)
+                {
+                    start = (byte[])chunk.Clone();
+                    if (!Core.Emulation.N64Rom.IsZ64(start))
+                    {
+                        var at = start.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x80, 0x37, 0x12, 0x40]);
+                        throw new InvalidDataException("The cartridge didn't read cleanly. Reseat it in the module and try again. " +
+                            $"(first bytes {Convert.ToHexString(start, 0, 32)}, header at {at})");
+                    }
+                }
+                else if (offset >= 4 * MB && Core.Emulation.N64Rom.IsPastEnd(chunk, start, offset))
+                    break;
+                else if (offset >= 4 * MB && offset % (4 * MB) == 0 && IsZero(chunk) && RestIsEmpty(port, data, offset, ct))
+                    break; // the Remix returns zeros past the end of the cartridge
+                rom.Write(chunk);
+                progress?.Invoke(rom.Length, Math.Max(16 * MB, rom.Length + MB));
+            }
+            return rom.ToArray();
+        });
+
+    /// <summary>Reads just the first 4 KB of the cartridge: its header (title, product code, checksums).</summary>
+    public byte[] ReadCartridgeHeader(CancellationToken ct = default) =>
+        WithCartridge(ct, (port, data) =>
+        {
+            var header = new byte[4096];
+            ReadBlock(port, data, 0, header, ct);
+            return header;
+        });
+
+    private T WithCartridge<T>(CancellationToken ct, Func<SerialPort, SerialPort, T> work)
+    {
+        if (!IsOpen || _port is not { } port) throw new InvalidOperationException("The Remix isn't connected.");
+        if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("Reading cartridges works with the N64 module (EM05) so far.");
+        if (!CartridgeInserted) throw new InvalidOperationException("There's no cartridge in the module.");
+
+        Interlocked.Increment(ref _readWaiting);
+        try { if (!_io.Wait(10000, ct)) throw new TimeoutException("The Remix is busy."); }
+        finally { Interlocked.Decrement(ref _readWaiting); }
+        try
+        {
+            var data = EnsureDataPort(port, ct);
+            // 01 01 → 02: sent by the Polymega app right before every read (readies the cartridge).
+            Send(port, [0x01, 0x01]);
+            ReadFor(port, 700);
+            return work(port, data);
+        }
+        finally
+        {
+            _io.Release();
+        }
+    }
+
+    /// <summary>Blank space past the end of a cartridge reads as zeros with a little bus noise.</summary>
+    private static bool IsZero(ReadOnlySpan<byte> b) => b.Length - b.Count((byte)0) < b.Length / 32; // measured: ~0.5% noise vs 75%+ in game data
+
+    /// <summary>
+    /// A blank megabyte at <paramref name="end"/> could be padding inside a bigger game. Sample 64 KB
+    /// every 4 MB up to twice that size: all blank means the cartridge ended.
+    /// </summary>
+    private bool RestIsEmpty(SerialPort control, SerialPort data, int end, CancellationToken ct)
+    {
+        var sample = new byte[64 * 1024];
+        for (var offset = end + 4 * MB; offset < Math.Min(2 * end, MaxCartridge); offset += 4 * MB)
+        {
+            ReadBlock(control, data, offset, sample, ct);
+            if (!IsZero(sample)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Sends one read (04/05/0A) and collects its bytes from the data port.</summary>
+    private void ReadBlock(SerialPort control, SerialPort data, int offset, byte[] into, CancellationToken ct)
+    {
+        var address = (0x10000000u + (uint)offset) >> 8;
+        var blocks = into.Length / 512;
+        data.DiscardInBuffer();
+        Send(control, [0x04, (byte)(address >> 16), (byte)(address >> 8), (byte)address]);
+        Send(control, [0x05, (byte)(blocks >> 8), (byte)blocks]);
+        Send(control, [0x0A]);
+
+        var got = 0;
+        var lastData = Environment.TickCount64;
+        while (got < into.Length)
+        {
+            ct.ThrowIfCancellationRequested();
+            var n = data.BytesToRead;
+            if (n > 0)
+            {
+                got += data.Read(into, got, Math.Min(n, into.Length - got));
+                lastData = Environment.TickCount64;
+            }
+            else
+            {
+                if (Environment.TickCount64 - lastData > 4000)
+                    throw new TimeoutException($"The cartridge stopped sending at {(offset + got) / 1024} KB.");
+                Thread.Sleep(1);
+            }
+            if (control.BytesToRead > 0) DrainControl(control);
+        }
+        DrainControl(control);
+    }
+
+    private void DrainControl(SerialPort control)
+    {
+        var n = control.BytesToRead;
+        if (n == 0) return;
+        var buf = new byte[n];
+        var r = control.Read(buf, 0, n);
+        for (var i = 0; i < r; i++) _rx.Add(buf[i]);
+        Parse();
+    }
+
+    /// <summary>Starts the multi-port chip and says hello on its port A, unless that's already done.</summary>
+    private SerialPort EnsureDataPort(SerialPort control, CancellationToken ct)
+    {
+        if (_dataPort is { IsOpen: true } open) return open;
+
+        lock (_textLog) _textLog.Clear();
+        var portA = FindDataPort();
+        if (portA is null)
+        {
+            Send(control, [0x02, 0x01]);
+            WaitForText(control, "Waiting for Handshake", 10000, ct);
+            for (var i = 0; i < 40 && portA is null; i++)
+            {
+                ReadFor(control, 500);
+                portA = FindDataPort();
+            }
+            if (portA is null) throw new IOException("The Remix's cartridge reader didn't appear in Windows.");
+            Thread.Sleep(500);
+        }
+
+        var data = new SerialPort(portA, 115200, Parity.None, 8, StopBits.One) { ReadTimeout = 500, WriteTimeout = 500, ReadBufferSize = 4 * MB };
+        data.Open();
+        try
+        {
+            byte[] hello = [.. "PLMEMC"u8, 0];
+            data.DiscardInBuffer();
+            data.Write(hello, 0, hello.Length);
+            var echo = new byte[hello.Length];
+            var got = 0;
+            var until = Environment.TickCount64 + 2000;
+            while (got < echo.Length && Environment.TickCount64 < until)
+            {
+                if (data.BytesToRead > 0) got += data.Read(echo, got, echo.Length - got);
+                else Thread.Sleep(2);
+            }
+            if (got < echo.Length || !echo.AsSpan().SequenceEqual(hello))
+                throw new IOException("The Remix's cartridge reader didn't answer.");
+            WaitForText(control, "Begin work", 5000, ct);
+        }
+        catch
+        {
+            data.Close();
+            throw;
+        }
+        _dataPort = data;
+        return data;
+    }
+
+    private void WaitForText(SerialPort control, string text, int ms, CancellationToken ct)
+    {
+        var until = Environment.TickCount64 + ms;
+        while (Environment.TickCount64 < until)
+        {
+            ct.ThrowIfCancellationRequested();
+            ReadFor(control, 100);
+            FlushText();
+            lock (_textLog) if (_textLog.ToString().Contains(text, StringComparison.OrdinalIgnoreCase)) return;
+        }
+        throw new TimeoutException($"The Remix didn't say “{text}”.");
+    }
+
+    /// <summary>COM port of the multi-port chip's port A (FTDIBUS\VID_0403+PID_603A+...A\...).</summary>
+    private static string? FindDataPort()
+    {
+        using var searcher = new System.Management.ManagementObjectSearcher(
+            "SELECT Name, DeviceID FROM Win32_PnPEntity WHERE DeviceID LIKE 'FTDIBUS\\\\VID_0403+PID_603A+%'");
+        foreach (var o in searcher.Get())
+        {
+            var id = o["DeviceID"] as string ?? "";
+            var name = o["Name"] as string ?? "";
+            var parts = id.Split('\\');
+            if (parts.Length < 2 || !parts[1].EndsWith('A')) continue;
+            var m = Regex.Match(name, @"\((COM\d+)\)");
+            if (m.Success) return m.Groups[1].Value;
+        }
+        return null;
+    }
 
     private void ReadFor(SerialPort port, int ms)
     {
@@ -217,6 +453,7 @@ public sealed partial class RemixLink : IDisposable
 
     private void OnText(string s)
     {
+        lock (_textLog) _textLog.Append(s).Append('\n');
         var changed = false;
         if (EmType().Match(s) is { Success: true } m && ModuleType != m.Groups[1].Value)
         {
@@ -248,6 +485,8 @@ public sealed partial class RemixLink : IDisposable
         {
             // Controllers: 4 bytes each, in port order, + status.
             var count = (p.Length - 1) / 4;
+            if ((p[0] | p[1]) != 0 && Environment.GetEnvironmentVariable("OPENMEGA_PADLOG") is { Length: > 0 } padLog)
+                File.AppendAllText(padLog, $"{DateTime.Now:HH:mm:ss.fff} remix reply 19 {p.Length:X2} {Convert.ToHexString(p)}\n");
             for (var k = 0; k < count; k++)
             {
                 var portNo = k < _connectedPorts.Length ? _connectedPorts[k] : k + 1;

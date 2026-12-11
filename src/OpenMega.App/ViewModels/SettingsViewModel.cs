@@ -27,7 +27,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _remix, _fullscreen, _clock, _folders, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _clock, _folders, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -49,13 +49,14 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _dataRoot = dataRoot;
 
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
+        _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("HARDWARE", "Remix link", "Use the Element Module and its controller ports. Pauses while the Polymega app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _remix, _fullscreen, _clock, _folders, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _clock, _folders, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -70,10 +71,13 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
     /// <summary>Supplies the "N controllers connected" text for the Controls row.</summary>
     public Func<string>? ControlsSummary { get; set; }
+    /// <summary>Supplies the "N emulators" text for the Emulators row.</summary>
+    public Func<string>? EmulatorsSummary { get; set; }
 
     public void Refresh()
     {
         _controls.Value = ControlsSummary?.Invoke() ?? "";
+        _emulators.Value = EmulatorsSummary?.Invoke() ?? "";
         _remix.Value = RemixLink ? "On" : "Off";
         _fullscreen.Value = Fullscreen ? "On" : "Off";
         _clock.Value = Clock24 ? "On" : "Off";

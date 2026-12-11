@@ -39,7 +39,7 @@ public partial class App : Application
                 remix.Link.Changed += hardware.ScanNow; // module/cartridge/controller changes show up at once
             }
             var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware, remix);
-            desktop.Exit += (_, _) => { hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); };
+            desktop.Exit += (_, _) => { hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); main.Launcher.Dispose(); };
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

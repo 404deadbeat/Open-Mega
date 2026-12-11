@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             x:Class="OpenMega.App.Views.EmulatorsView"
+             x:DataType="vm:EmulatorsViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <UserControl.Styles>
+        <Style Selector="ToggleButton:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource OmAccent}" />
+        </Style>
+        <Style Selector="ToggleButton:checked TextBlock">
+            <Setter Property="Foreground" Value="#0B0C10" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+        <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
+
+        <StackPanel Grid.Row="1" Margin="0,30,0,18" Spacing="6">
+            <TextBlock Text="Emulators" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Add any emulator and pick the systems it plays. When two play the same system, the higher one is used."
+                       FontSize="15" Foreground="{StaticResource OmTextMuted}" />
+        </StackPanel>
+
+        <!-- The list -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsEditing}">
+            <StackPanel MaxWidth="1100" HorizontalAlignment="Left" Margin="0,0,0,24">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:EmulatorRowViewModel">
+                            <Button Classes="bare" Margin="0,0,0,10"
+                                    Command="{Binding $parent[UserControl].((vm:EmulatorsViewModel)DataContext).ActivateRowCommand}"
+                                    CommandParameter="{Binding}">
+                                <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="1000">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource OmAccent}" IsVisible="{Binding IsAction}" />
+                                            <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" IsVisible="{Binding !IsAction}" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="14" Foreground="{StaticResource OmTextMuted}"
+                                                       TextTrimming="CharacterEllipsis" MaxWidth="860" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="17" Foreground="{StaticResource OmAccent}"
+                                                   VerticalAlignment="Center" Margin="20,0,0,0" />
+                                    </Grid>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Message}" FontSize="16" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" Width="1000" HorizontalAlignment="Left"
+                           IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- The editor -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsEditing}">
+            <Border Classes="setting" Width="1000" HorizontalAlignment="Left" Padding="28,24" Margin="0,0,0,24">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="{Binding EditTitle}" FontSize="24" FontWeight="Bold" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="NAME" FontSize="12" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                        <TextBox Text="{Binding EditName}" FontSize="16" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="PROGRAM" FontSize="12" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBox Text="{Binding EditProgram}" FontSize="16" />
+                            <Button Grid.Column="1" Classes="subtle" Content="Browse…" Margin="10,0,0,0" Command="{Binding BrowseCommand}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="ARGUMENTS" FontSize="12" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                        <TextBox Text="{Binding EditArguments}" FontSize="16" FontFamily="Consolas, monospace" />
+                        <TextBlock Text="{x:Static vm:EmulatorsViewModel.TokensHelp}" FontSize="13" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="START IN FOLDER (OPTIONAL)" FontSize="12" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                        <TextBox Text="{Binding EditFolder}" FontSize="16" PlaceholderText="The emulator's own folder" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="PLAYS THESE SYSTEMS" FontSize="12" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                        <ItemsControl ItemsSource="{Binding Chips}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SystemChipViewModel">
+                                    <ToggleButton IsChecked="{Binding IsOn}" Margin="0,0,8,8" Padding="14,6" ToolTip.Tip="{Binding System.Name}">
+                                        <TextBlock Text="{Binding Label}" FontSize="15" FontWeight="SemiBold" />
+                                    </ToggleButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding Message}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap"
+                               IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                        <Button Classes="action" Content="Save" Command="{Binding SaveEditCommand}" />
+                        <Button Classes="subtle" Content="Cancel" Command="{Binding CancelEditCommand}" />
+                        <Button Classes="subtle" Content="Move up" Command="{Binding MoveUpEditCommand}" />
+                        <Button Classes="subtle" Content="Remove" Command="{Binding RemoveEditCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Choose" />
+                <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Move" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

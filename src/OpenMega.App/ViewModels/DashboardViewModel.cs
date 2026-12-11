@@ -343,7 +343,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             if (c.CartridgeInserted)
             {
                 HeroTitle = $"{sys?.Name ?? c.ModuleType} cartridge";
-                HeroSubtitle = $"Cartridge detected in the {module}. Reading its title and playing it come with emulator integration.";
+                HeroSubtitle = $"In the {module}. Press A to play it, or save it to this PC to play without the cartridge.";
+                HeroHasGame = true;
             }
             else
             {
@@ -407,18 +408,24 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
                 SetOpenSystem(s.System.Id);
                 break;
             case GameTileViewModel g:
-                ShowStatus(g.IsDemo
-                    ? $"“{g.Title}” is a demo entry. Launching games arrives with emulator integration."
-                    : "Launching games arrives with emulator integration in a later beta.");
+                if (g.IsDemo || string.IsNullOrEmpty(g.Entry.Game.FilePath))
+                    ShowStatus($"“{g.Title}” is a demo entry with no game file. Add your own games with Add Games.");
+                else PlayRequested?.Invoke(g.Entry.Game);
                 break;
         }
     }
 
+    /// <summary>A game from the library should start.</summary>
+    public event Action<Game>? PlayRequested;
+
+    public long ProfileId => _profile.Id;
+
     [RelayCommand]
     public void PlayRemix()
     {
+        if (_cart is { CartridgeInserted: true }) { OpenScreenRequested?.Invoke("cartridge"); return; }
         if (_disc is null) { ShowStatus(HeroTitle); return; }
-        ShowStatus("Playing discs from the Remix arrives with emulator integration.");
+        ShowStatus("Playing discs from the Remix drive isn't ready yet. Cartridges in the N64 module work now.");
     }
 
     [RelayCommand]

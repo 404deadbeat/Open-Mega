@@ -53,6 +53,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Typing in a text box (Emulators screen): keys belong to the box, except Esc to leave it.
+        if (e.Source is TextBox && e.Key != Key.Escape) return;
+
         if (vm.Keys.Lookup(e.Key) is { } a)
         {
             vm.HandleInput(a);
@@ -69,13 +72,22 @@ public partial class MainWindow : Window
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (DataContext is MainViewModel vm) vm.FullscreenChanged += SetFullscreen;
+        if (DataContext is MainViewModel vm)
+        {
+            vm.FullscreenChanged += SetFullscreen;
+            vm.WindowRestoreRequested += () =>
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            };
+        }
     }
 
     private async Task TakeScreenshotAndExit(string path)
     {
         Topmost = true;
         Activate();
+        if (Program.Options.OpenScreen is { } screen && DataContext is MainViewModel m) m.Open(screen);
         await Task.Delay(1200);
 
         // Replay scripted input, e.g. --input Right,Right,NextSection

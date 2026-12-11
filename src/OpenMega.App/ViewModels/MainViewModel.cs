@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenMega.App.Input;
+using OpenMega.App.Services;
 using OpenMega.Core.Hardware;
 using OpenMega.Core.Models;
 using OpenMega.Core.Services;
@@ -24,6 +25,14 @@ public partial class MainViewModel : ViewModelBase
     public GamepadInput Gamepad { get; }
     /// <summary>Controllers currently plugged into the Remix's Element Module.</summary>
     public Func<int> RemixPadCount { get; } = () => 0;
+
+    public EmulatorsViewModel Emulators { get; }
+    public GameLauncher Launcher { get; }
+    /// <summary>The cartridge screen (Windows, with the Remix extension).</summary>
+    public ViewModelBase? Cartridge { get; }
+
+    /// <summary>A game closed: the window should come back to the front.</summary>
+    public event Action? WindowRestoreRequested;
 
     /// <summary>The window applies full-screen changes made on the Settings screen.</summary>
     public event Action<bool>? FullscreenChanged;
@@ -57,6 +66,36 @@ public partial class MainViewModel : ViewModelBase
         Settings.RemixLinkChanged += _ => monitor?.ScanNow();
         CurrentPage = dashboard;
 
+        // Emulators: on first run, add RetroArch's cores if RetroArch is on this PC.
+        var registry = new OpenMega.Core.Emulation.EmulatorRegistry(settings);
+        if (settings.Get(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.EmulatorRegistry.SettingsKey) is null
+            && OpenMega.Core.Emulation.RetroArch.Find() is { } retroarch)
+            registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
+        Emulators = new EmulatorsViewModel(registry);
+        Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
+        Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
+
+        Launcher = new GameLauncher(registry, library, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        Launcher.Ended += (title, played) =>
+        {
+            Dashboard.ReloadLibrary();
+            Dashboard.ShowStatus($"Finished {title} · played {(played.TotalMinutes >= 1 ? $"{(int)played.TotalMinutes} min" : $"{(int)played.TotalSeconds} s")}");
+            WindowRestoreRequested?.Invoke();
+        };
+        Dashboard.PlayRequested += game =>
+        {
+            var error = Launcher.Play(game.FilePath!, game.SystemId, game.Title, game.Id, Dashboard.ProfileId);
+            Dashboard.ShowStatus(error ?? $"Playing {game.Title}…");
+        };
+
+        if (remix != null && OperatingSystem.IsWindows())
+        {
+            var cart = new CartridgeViewModel(remix.Link, Launcher, library, settings, dataRoot, () => Dashboard.ProfileId);
+            cart.BackRequested += () => CurrentPage = Dashboard;
+            cart.LibraryChanged += Dashboard.ReloadLibrary;
+            Cartridge = cart;
+        }
+
         Dashboard.OpenScreenRequested += Open;
         Settings.OpenScreenRequested += Open;
         Hardware.BackRequested += () => CurrentPage = Dashboard;
@@ -88,7 +127,7 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private void Open(string screen)
+    public void Open(string screen)
     {
         switch (screen)
         {
@@ -96,6 +135,11 @@ public partial class MainViewModel : ViewModelBase
             case "hardware": CurrentPage = Hardware; break;
             case "settings": Settings.Refresh(); CurrentPage = Settings; break;
             case "controls": Controls.Refresh(); CurrentPage = Controls; break;
+            case "emulators": Emulators.Refresh(); CurrentPage = Emulators; break;
+            case "cartridge" when Cartridge is CartridgeViewModel c && OperatingSystem.IsWindows():
+                CurrentPage = c;
+                _ = c.Open();
+                break;
         }
     }
 
@@ -109,6 +153,9 @@ public partial class MainViewModel : ViewModelBase
 
     public void HandleInput(InputAction action)
     {
+        // While a game runs, controllers belong to the game.
+        if (Launcher.IsPlaying) return;
+
         // Global shortcuts from the dashboard.
         if (CurrentPage == Dashboard)
         {
