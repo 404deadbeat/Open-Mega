@@ -34,7 +34,7 @@ public partial class App : Application
                 : null;
             desktop.Exit += (_, _) => hardware?.Dispose();
 
-            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), hardware);
+            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, hardware);
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

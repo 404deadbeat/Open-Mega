@@ -71,6 +71,80 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         return g.Id;
     }
 
+    public int AddGames(IEnumerable<Game> games)
+    {
+        using var c = db.Open();
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT system_id, title, COALESCE(file_path,'') FROM games WHERE is_demo = 0;";
+            using var r = q.ExecuteReader();
+            while (r.Read())
+            {
+                existing.Add("t|" + r.GetString(0) + "|" + r.GetString(1));
+                if (r.GetString(2).Length > 0) existing.Add("p|" + r.GetString(2));
+            }
+        }
+
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT OR IGNORE INTO games(title, system_id, file_path, cover_path, description, year, publisher, genre, added_at, is_demo)
+            VALUES($t,$s,$f,NULL,$d,$y,$p,$g,$a,0);
+            """;
+        var pT = cmd.Parameters.Add("$t", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pS = cmd.Parameters.Add("$s", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pF = cmd.Parameters.Add("$f", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pD = cmd.Parameters.Add("$d", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pY = cmd.Parameters.Add("$y", Microsoft.Data.Sqlite.SqliteType.Integer);
+        var pP = cmd.Parameters.Add("$p", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pG = cmd.Parameters.Add("$g", Microsoft.Data.Sqlite.SqliteType.Text);
+        var pA = cmd.Parameters.Add("$a", Microsoft.Data.Sqlite.SqliteType.Text);
+
+        var added = 0;
+        foreach (var g in games)
+        {
+            if (g.FilePath != null && existing.Contains("p|" + g.FilePath)) continue;
+            if (!existing.Add("t|" + g.SystemId + "|" + g.Title)) continue;
+            pT.Value = g.Title; pS.Value = g.SystemId; pF.Value = (object?)g.FilePath ?? DBNull.Value;
+            pD.Value = (object?)g.Description ?? DBNull.Value; pY.Value = (object?)g.Year ?? DBNull.Value;
+            pP.Value = (object?)g.Publisher ?? DBNull.Value; pG.Value = (object?)g.Genre ?? DBNull.Value;
+            pA.Value = ToDb(g.AddedAt);
+            added += cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return added;
+    }
+
+    public int RemoveDemoGames()
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "DELETE FROM games WHERE is_demo = 1;";
+        return cmd.ExecuteNonQuery();
+    }
+
+    public void AddLibraryFolder(string path)
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT OR IGNORE INTO library_folders(path) VALUES($p);";
+        cmd.Parameters.AddWithValue("$p", path);
+        cmd.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<string> GetLibraryFolders()
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT path FROM library_folders ORDER BY path;";
+        using var r = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
     public int CountGames()
     {
         using var c = db.Open();

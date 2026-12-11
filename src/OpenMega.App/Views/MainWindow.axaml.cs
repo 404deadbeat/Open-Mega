@@ -58,6 +58,7 @@ public partial class MainWindow : Window
             Key.Q or Key.PageUp => InputAction.PreviousSection,
             Key.E or Key.PageDown or Key.Tab => InputAction.NextSection,
             Key.M or Key.F1 => InputAction.Menu,
+            Key.G or Key.F2 => InputAction.AddGames,
             _ => null,
         };
 

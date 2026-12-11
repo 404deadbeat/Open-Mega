@@ -173,6 +173,14 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     private void UpdateClock() => Clock = DateTime.Now.ToString("h:mm tt");
 
+    /// <summary>Reloads the library after games were added.</summary>
+    public void ReloadLibrary()
+    {
+        LoadLibrary();
+        if (!Filters.Any(f => f.IsSelected)) Filters[0].IsSelected = true;
+        RefreshGames();
+    }
+
     private void LoadLibrary()
     {
         _entries = _library.GetLibrary(_profile.Id).ToList();

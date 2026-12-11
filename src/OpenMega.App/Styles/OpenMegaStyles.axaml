@@ -131,4 +131,18 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="8,0,26,0" />
     </Style>
+
+    <!-- Text buttons on forms (Add Games screen) -->
+    <Style Selector="Button.action">
+        <Setter Property="Background" Value="{StaticResource OmSurfaceRaised}" />
+        <Setter Property="Foreground" Value="{StaticResource OmText}" />
+        <Setter Property="Padding" Value="16,10" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.action.subtle">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Foreground" Value="{StaticResource OmAccent}" />
+    </Style>
 </Styles>

@@ -6,6 +6,12 @@ public interface ILibraryRepository
 {
     IReadOnlyList<LibraryEntry> GetLibrary(long profileId);
     long AddGame(Game game);
+    /// <summary>Adds games in one transaction, skipping any whose file path or (system, title) is already in the library. Returns the number added.</summary>
+    int AddGames(IEnumerable<Game> games);
+    /// <summary>Removes the placeholder demo entries. Returns the number removed.</summary>
+    int RemoveDemoGames();
+    void AddLibraryFolder(string path);
+    IReadOnlyList<string> GetLibraryFolders();
     int CountGames();
     void SetFavorite(long profileId, long gameId, bool isFavorite);
     void RecordPlay(long profileId, long gameId, TimeSpan duration);

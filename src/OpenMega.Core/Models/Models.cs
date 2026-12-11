@@ -52,6 +52,6 @@ public sealed record LibraryEntry(Game Game, ProfileGameStats Stats);
 public enum InputAction
 {
     Up, Down, Left, Right,
-    Confirm, Back, Favorite, Menu,
+    Confirm, Back, Favorite, Menu, AddGames,
     PreviousSection, NextSection,
 }

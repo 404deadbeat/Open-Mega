@@ -154,6 +154,7 @@
                     <Border Classes="glyph"><TextBlock Text="LB/RB" /></Border><TextBlock Classes="hint" Text="Section" />
                     <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Systems / Games" />
                     <Border Classes="glyph"><TextBlock Text="≡" /></Border><TextBlock Classes="hint" Text="Hardware" />
+                    <Border Classes="glyph"><TextBlock Text="G" /></Border><TextBlock Classes="hint" Text="Add Games" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15"
                            Text="{Binding StatusMessage, FallbackValue=''}" Foreground="{StaticResource OmAccent}" />

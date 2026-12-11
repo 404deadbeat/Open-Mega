@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             x:Class="OpenMega.App.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+        <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
+
+        <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
+            <TextBlock Text="Add Games" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Point OpenMega at a folder of games. Subfolders are included, duplicates and bad dumps are skipped, and your files stay where they are."
+                       FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,32,460">
+            <StackPanel Spacing="18">
+                <!-- Scan a folder -->
+                <Border Background="{StaticResource OmSurface}" CornerRadius="16" Padding="28,24" BorderBrush="{StaticResource OmStroke}" BorderThickness="1">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="Game folders" FontSize="24" FontWeight="Bold" />
+                        <Button Classes="action" Command="{Binding ChooseFolderCommand}" IsEnabled="{Binding !IsScanning}" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Classes="glyph"><TextBlock Text="A" /></Border>
+                                <TextBlock Text="Choose a folder to scan…" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <StackPanel IsVisible="{Binding IsScanning}" Spacing="10">
+                            <ProgressBar IsIndeterminate="True" Height="6" Foreground="{StaticResource OmAccent}" />
+                            <TextBlock Text="{Binding ProgressText}" FontSize="15" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                            <Button Classes="action subtle" Command="{Binding CancelCommand}" HorizontalAlignment="Left">
+                                <TextBlock Text="Cancel scan" FontSize="15" />
+                            </Button>
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding ResultText}" FontSize="16" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap"
+                                   IsVisible="{Binding ResultText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                        <ItemsControl ItemsSource="{Binding Folders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,6">
+                                        <TextBlock Text="{Binding}" FontSize="15" Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <Button Grid.Column="1" Classes="action subtle"
+                                                Command="{Binding $parent[UserControl].((vm:LibraryViewModel)DataContext).RescanCommand}"
+                                                CommandParameter="{Binding}">
+                                            <TextBlock Text="Rescan" FontSize="14" />
+                                        </Button>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <TextBlock FontSize="13" Foreground="{StaticResource OmTextDim}" TextWrapping="Wrap"
+                           Text="Recognised: NES, SNES, N64, Game Boy / Color / Advance, Genesis, TurboGrafx-16, Atari 2600, plus .zip files containing those. Not read yet: .7z and .rar archives, and disc images (.cue/.chd/.iso)." />
+            </StackPanel>
+
+            <!-- Remix disc -->
+            <Border Grid.Column="2" Background="{StaticResource OmSurface}" CornerRadius="16" Padding="28,24" VerticalAlignment="Top"
+                    BorderBrush="{StaticResource OmStroke}" BorderThickness="1">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Disc in the Remix" FontSize="24" FontWeight="Bold" />
+                    <TextBlock Text="{Binding DiscText}" FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                    <Button Classes="action" Command="{Binding AddDiscCommand}" IsEnabled="{Binding CanAddDisc}" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Classes="glyph"><TextBlock Text="Y" /></Border>
+                            <TextBlock Text="Add this disc to my library" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Supported for detection: PlayStation, Saturn, Sega CD. The disc is listed as a physical game; nothing is copied."
+                               FontSize="13" Foreground="{StaticResource OmTextDim}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Choose folder" />
+                <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Add Remix disc" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>
