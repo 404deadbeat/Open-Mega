@@ -34,6 +34,7 @@ public sealed class RemixPadSource
         if (s.A) b |= GamepadInput.Buttons.A;
         if (s.B) b |= GamepadInput.Buttons.B;
         if (s.Z) b |= GamepadInput.Buttons.Y;
+        if (s.CLeft) b |= GamepadInput.Buttons.X; // C-Left sits where X does on a modern pad
         if (s.Start) b |= GamepadInput.Buttons.Start;
         if (s.L) b |= GamepadInput.Buttons.LB;
         if (s.R) b |= GamepadInput.Buttons.RB;

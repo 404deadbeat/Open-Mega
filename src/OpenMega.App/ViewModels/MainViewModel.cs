@@ -73,6 +73,8 @@ public partial class MainViewModel : ViewModelBase
             },
         };
         Settings.RemixLinkChanged += _ => monitor?.ScanNow();
+        var art = new OpenMega.Core.Artwork.GameArt(Path.Combine(dataRoot, "Artwork")) { AllowDownload = () => Settings.ArtOn };
+        dashboard.Art = () => art;
         CurrentPage = dashboard;
 
         // Emulators: on first run, add RetroArch's cores if RetroArch is on this PC.
@@ -117,6 +119,10 @@ public partial class MainViewModel : ViewModelBase
         if (remix != null && OperatingSystem.IsWindows())
         {
             var cart = new CartridgeViewModel(remix.Link, Launcher, library, settings, dataRoot, () => Dashboard.ProfileId);
+            // The dashboard names the cartridge, shows its picture and plays it with A.
+            Dashboard.IdentifyCartridge = cart.Identify;
+            Dashboard.PlayCartridge = cart.PlayNow;
+            Dashboard.SaveCartridge = cart.SaveNow;
             cart.BackRequested += () => CurrentPage = Dashboard;
             cart.LibraryChanged += Dashboard.ReloadLibrary;
             Cartridge = cart;

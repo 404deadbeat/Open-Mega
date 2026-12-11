@@ -118,7 +118,7 @@ public partial class LibraryViewModel(ILibraryRepository library) : ViewModelBas
             case InputAction.Confirm:
                 _ = ChooseFolder();
                 break;
-            case InputAction.Favorite:
+            case InputAction.Favorite or InputAction.Save:
                 AddDisc();
                 break;
         }

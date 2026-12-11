@@ -26,6 +26,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         (InputAction.NextSection, "Next section (RB)"),
         (InputAction.Menu, "Hardware Center (Start)"),
         (InputAction.AddGames, "Add Games (View)"),
+        (InputAction.Save, "Save cart / disc to this PC (X)"),
         (InputAction.GameMenu, "In-game menu (Right + A)"),
     ];
 
@@ -42,6 +43,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         [InputAction.NextSection] = [Key.E, Key.PageDown, Key.Tab],
         [InputAction.Menu] = [Key.M, Key.F1],
         [InputAction.AddGames] = [Key.G, Key.F2],
+        [InputAction.Save] = [Key.X],
         [InputAction.GameMenu] = [Key.F10],
     };
 

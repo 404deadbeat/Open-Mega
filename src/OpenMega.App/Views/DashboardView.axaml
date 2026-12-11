@@ -58,8 +58,22 @@
             <Button Classes="bare" Command="{Binding PlayRemixCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                 <Border Classes="hero" Classes.focused="{Binding IsHeroFocused}" Background="{Binding HeroBrush}">
                     <Grid>
+                        <!-- picture of the game in the Remix, faded into the hero colour on the left -->
+                        <Image Source="{Binding HeroArt}" Stretch="UniformToFill" IsVisible="{Binding HeroArt, Converter={x:Static ObjectConverters.IsNotNull}}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Width="760"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        <Border IsVisible="{Binding HeroArt, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                    <GradientStop Offset="0.35" Color="#F0101217" />
+                                    <GradientStop Offset="0.62" Color="#90101217" />
+                                    <GradientStop Offset="1" Color="#10101217" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
                         <!-- big faint mark on the right -->
                         <Image Source="{x:Static c:OpenMegaMark.Bitmap}" Width="300" Height="300" Opacity="0.07"
+                               IsVisible="{Binding HeroArt, Converter={x:Static ObjectConverters.IsNull}}"
                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <StackPanel VerticalAlignment="Bottom" Margin="44,0,44,34" Spacing="10">
@@ -75,7 +89,9 @@
                             <TextBlock Text="{Binding HeroSubtitle}" FontSize="17" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HeroHasGame}" Margin="0,6,0,0">
                                 <Border Classes="glyph"><TextBlock Text="A" /></Border>
-                                <TextBlock Text="Play from the Remix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding HeroPlayText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Classes="glyph" Margin="28,0,0,0"><TextBlock Text="X" /></Border>
+                                <TextBlock Text="{Binding HeroSaveText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>

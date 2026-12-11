@@ -90,6 +90,94 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
         UpdateRows();
     }
 
+    /// <summary>Reads the cartridge's label for the dashboard: its name and game code.</summary>
+    public async Task<(string Title, string? Code)?> Identify(CancellationToken ct)
+    {
+        for (var i = 0; i < 150 && !(_link.IsOpen && _link.ModuleType != null && _link.CartridgeInserted); i++)
+            await Task.Delay(100, ct);
+        var bytes = await Task.Run(() => _link.ReadCartridgeHeader(ct), ct);
+        if (N64Rom.TryParse(bytes) is not { } h) return null;
+        _header = h;
+        Title = NiceTitle(h.Title);
+        return (Title, h.GameCode);
+    }
+
+    /// <summary>
+    /// Plays the cartridge straight from the dashboard. If this PC already has a copy of this exact
+    /// cartridge it starts at once; otherwise it reads the cartridge first (~10 s).
+    /// Returns null when the game started, or what went wrong.
+    /// </summary>
+    public async Task<string?> PlayNow(Action<string> progress, CancellationToken ct)
+    {
+        try
+        {
+            if (_header is null) { progress("Reading the label…"); await Identify(ct); }
+            if (_header is not { } h) return "The cartridge didn't read cleanly. Reseat it in the module and try again.";
+
+            // The saved copy is the same game if its header checksums match the cartridge's.
+            if (File.Exists(SavedPath) && N64Rom.TryParse(ReadStart(SavedPath)) is { } saved && saved.Crc1 == h.Crc1 && saved.Crc2 == h.Crc2)
+            {
+                var game = _library.GetLibrary(_profileId()).FirstOrDefault(e => string.Equals(e.Game.FilePath, SavedPath, StringComparison.OrdinalIgnoreCase));
+                return _launcher.Play(SavedPath, "n64", Title, game?.Game.Id, _profileId());
+            }
+
+            var rom = await Task.Run(() => _link.ReadCartridge((done, total) =>
+                Dispatcher.UIThread.Post(() => progress($"Reading the cartridge… {100 * done / total}%")), ct), ct);
+            if (N64Rom.VerifyChecksum(rom) == false)
+                return "The copy doesn't match the cartridge's checksum. Clean the contacts, reseat it and try again.";
+            var folder = Path.Combine(_dataRoot, "Cache", "Cartridge");
+            Directory.CreateDirectory(folder);
+            foreach (var old in Directory.GetFiles(folder)) TryDelete(old);
+            var path = Path.Combine(folder, FileName);
+            await File.WriteAllBytesAsync(path, rom, ct);
+            return _launcher.Play(path, "n64", Title, null, _profileId());
+        }
+        catch (OperationCanceledException) { return "Stopped."; }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or TimeoutException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Saves the cartridge to this PC straight from the dashboard and adds it to the library.
+    /// Returns a message to show: where it went, or what went wrong.
+    /// </summary>
+    public async Task<string> SaveNow(Action<string> progress, CancellationToken ct)
+    {
+        try
+        {
+            if (_header is null) { progress("Reading the label…"); await Identify(ct); }
+            if (_header is not { } h) return "The cartridge didn't read cleanly. Reseat it in the module and try again.";
+            if (File.Exists(SavedPath) && N64Rom.TryParse(ReadStart(SavedPath)) is { } saved && saved.Crc1 == h.Crc1 && saved.Crc2 == h.Crc2)
+                return $"{Title} is already saved on this PC.";
+
+            var rom = await Task.Run(() => _link.ReadCartridge((done, total) =>
+                Dispatcher.UIThread.Post(() => progress($"Saving… {100 * done / total}%")), ct), ct);
+            if (N64Rom.VerifyChecksum(rom) == false)
+                return "The copy doesn't match the cartridge's checksum. Clean the contacts, reseat it and try again.";
+            Directory.CreateDirectory(SystemFolder);
+            await File.WriteAllBytesAsync(SavedPath, rom, ct);
+            if (!_library.GetLibrary(_profileId()).Any(e => string.Equals(e.Game.FilePath, SavedPath, StringComparison.OrdinalIgnoreCase)))
+                _library.AddGame(new Game { Title = Title, SystemId = "n64", FilePath = SavedPath });
+            LibraryChanged?.Invoke();
+            return $"Saved {Title} to this PC. It's in your library under Nintendo 64.";
+        }
+        catch (OperationCanceledException) { return "Stopped."; }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException or TimeoutException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+    }
+
+    private static byte[] ReadStart(string path)
+    {
+        using var f = File.OpenRead(path);
+        var b = new byte[4096];
+        f.ReadExactly(b, 0, (int)Math.Min(b.Length, f.Length));
+        return b;
+    }
+
     private string FileName => _header is { } h ? $"{Safe(NiceTitle(h.Title))} ({h.GameCode}).z64" : "cartridge.z64";
     private string SavedPath => Path.Combine(SystemFolder, FileName);
 

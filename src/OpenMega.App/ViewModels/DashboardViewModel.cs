@@ -161,6 +161,19 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [ObservableProperty] public partial string HeroSubtitle { get; set; } = "";
     [ObservableProperty] public partial IBrush HeroBrush { get; set; } = new SolidColorBrush(Color.Parse("#101217"));
     [ObservableProperty] public partial bool HeroHasGame { get; set; }
+    /// <summary>The hero's button text: "Play from Cart", "Play from Disc", or progress while starting.</summary>
+    [ObservableProperty] public partial string HeroPlayText { get; set; } = "Play from Cart";
+    [ObservableProperty] public partial string HeroSaveText { get; set; } = "Save Cart";
+    /// <summary>A picture of the game in the Remix, shown behind the hero text.</summary>
+    [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? HeroArt { get; set; }
+
+    /// <summary>Reads the name and game code of the cartridge in the module (set on Windows with the Remix).</summary>
+    public Func<CancellationToken, Task<(string Title, string? Code)?>>? IdentifyCartridge { get; set; }
+    /// <summary>Finds pictures of games; null when picture downloads are off.</summary>
+    public Func<OpenMega.Core.Artwork.GameArt?>? Art { get; set; }
+    private (string Title, string? Code)? _cartGame;
+    private string? _artFor;
+    private CancellationTokenSource? _identifyCts;
     [ObservableProperty] public partial IBrush RemixDotBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
     [ObservableProperty] public partial string RemixText { get; set; } = "Remix: checking…";
 
@@ -312,11 +325,102 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
         RemixText = _remixConnected ? "Remix connected" : "Remix not connected";
         RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
+        if (_cart is not { CartridgeInserted: true }) { _cartGame = null; _identifyCts?.Cancel(); }
+        else if (oldCart is not { CartridgeInserted: true } || _cart.ModuleType != oldCart.ModuleType) _ = IdentifyAsync(_cart);
         ApplyHero();
+    }
+
+    /// <summary>Saves the cartridge to this PC: (progress, cancel) → the message to show.</summary>
+    public Func<Action<string>, CancellationToken, Task<string>>? SaveCartridge { get; set; }
+
+    /// <summary>X on the hero: save the cartridge (or disc) to this PC, showing progress in it.</summary>
+    private async Task SaveRemix()
+    {
+        if (_disc != null) { ShowStatus("Saving discs to this PC isn't ready yet. Cartridges in the N64 module can be saved now."); return; }
+        if (_cart is not { CartridgeInserted: true } || SaveCartridge is null || _startingCart) return;
+        _startingCart = true;
+        _identifyCts?.Cancel();
+        HeroSaveText = "Saving…";
+        try { ShowStatus(await SaveCartridge(p => HeroSaveText = p, CancellationToken.None)); }
+        finally
+        {
+            _startingCart = false;
+            ApplyHero();
+        }
+    }
+
+    /// <summary>Starts the cartridge straight from the hero, showing progress in it.</summary>
+    private async Task StartCartridge()
+    {
+        if (_startingCart) return;
+        _startingCart = true;
+        _identifyCts?.Cancel(); // the play step reads the label itself
+        HeroPlayText = "Starting…";
+        try
+        {
+            var error = await PlayCartridge!(p => HeroPlayText = p, CancellationToken.None);
+            if (error != null) ShowStatus(error);
+        }
+        finally
+        {
+            _startingCart = false;
+            ApplyHero();
+        }
+    }
+
+    /// <summary>Reads which game the cartridge is (its header), then shows its name and picture.</summary>
+    private async Task IdentifyAsync(CartridgeInfo cart)
+    {
+        if (IdentifyCartridge is not { } identify) return;
+        _identifyCts?.Cancel();
+        var cts = _identifyCts = new CancellationTokenSource();
+        try
+        {
+            var game = await identify(cts.Token);
+            if (cts.IsCancellationRequested || _cart is not { CartridgeInserted: true }) return;
+            _cartGame = game;
+            if (game is { } g) ShowStatus($"Cartridge: {g.Title}");
+            ApplyHero();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or TimeoutException)
+        {
+            // Couldn't read it now; the hero keeps the plain "cartridge" text.
+        }
+    }
+
+    /// <summary>Shows a picture of the game behind the hero text (found or downloaded in the background).</summary>
+    private void ShowArt(string? systemId, string? title, string? region)
+    {
+        var key = systemId != null && title != null ? $"{systemId}|{title}|{region}" : null;
+        if (key == _artFor) return;
+        _artFor = key;
+        var old = HeroArt;
+        HeroArt = null;
+        old?.Dispose();
+        if (key is null || Art?.Invoke() is not { } art) return;
+        _ = Task.Run(async () =>
+        {
+            var path = await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Titles)
+                       ?? await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Snaps);
+            if (path is null) return;
+            Avalonia.Media.Imaging.Bitmap? bmp = null;
+            try { bmp = new Avalonia.Media.Imaging.Bitmap(path); } catch (Exception) { return; }
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (_artFor == key) HeroArt = bmp;
+                else bmp.Dispose();
+            });
+        });
     }
 
     private void ApplyHero()
     {
+        if (!_startingCart)
+        {
+            HeroPlayText = _disc != null ? "Play from Disc" : "Play from Cart";
+            HeroSaveText = _disc != null ? "Save CD" : "Save Cart";
+        }
         if (_disc is { } d)
         {
             var sys = d.SystemId != null ? KnownSystems.Get(d.SystemId) : null;
@@ -329,6 +433,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
+            ShowArt(sys?.Id, d.Title, null);
         }
         else if (_cart is { } c)
         {
@@ -342,19 +447,25 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroHasGame = false;
             if (c.CartridgeInserted)
             {
-                HeroTitle = $"{sys?.Name ?? c.ModuleType} cartridge";
-                HeroSubtitle = $"In the {module}. Press A to play it, or save it to this PC to play without the cartridge.";
+                HeroTitle = _cartGame?.Title ?? $"{sys?.Name ?? c.ModuleType} cartridge";
+                HeroSubtitle = _cartGame != null
+                    ? $"{sys?.Name ?? c.ModuleType} cartridge{(_cartGame.Value.Code is { } code ? " · " + code : "")}"
+                    : $"In the {module}.";
                 HeroHasGame = true;
+                if (_cartGame is { } g && sys != null) ShowArt(sys.Id, g.Title, OpenMega.Core.Artwork.GameArt.N64Region(g.Code));
+                else ShowArt(null, null, null);
             }
             else
             {
                 HeroTitle = "Insert a cartridge";
+                ShowArt(null, null, null);
                 HeroSubtitle = $"The {module} is ready. Put a cartridge in it, or a disc in the drive.";
             }
         }
         else
         {
             HeroLabel = "IN THE REMIX";
+            ShowArt(null, null, null);
             HasHeroTag = false;
             HeroHasGame = false;
             HeroBrush = new SolidColorBrush(Color.Parse("#101217"));
@@ -420,10 +531,19 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     public long ProfileId => _profile.Id;
 
+    /// <summary>Plays the cartridge in the module: (progress, cancel) → null when it started, or what went wrong.</summary>
+    public Func<Action<string>, CancellationToken, Task<string?>>? PlayCartridge { get; set; }
+    private bool _startingCart;
+
     [RelayCommand]
     public void PlayRemix()
     {
-        if (_cart is { CartridgeInserted: true }) { OpenScreenRequested?.Invoke("cartridge"); return; }
+        if (_cart is { CartridgeInserted: true })
+        {
+            if (PlayCartridge is null) { OpenScreenRequested?.Invoke("cartridge"); return; }
+            _ = StartCartridge();
+            return;
+        }
         if (_disc is null) { ShowStatus(HeroTitle); return; }
         ShowStatus("Playing discs from the Remix drive isn't ready yet. Cartridges in the N64 module work now.");
     }
@@ -457,7 +577,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
             SelectMenu(sections[(i + sections.Count) % sections.Count]);
         }
-        if (action == InputAction.Favorite) ToggleFavorite();
+        if (action is InputAction.Favorite or InputAction.Save && Focus != DashboardFocus.Hero) ToggleFavorite();
     }
 
     private void MenuInput(InputAction action)
@@ -502,6 +622,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case InputAction.Down or InputAction.Back: Focus = DashboardFocus.Grid; break;
             case InputAction.Left: Focus = DashboardFocus.Menu; break;
             case InputAction.Confirm: PlayRemix(); break;
+            case InputAction.Save: _ = SaveRemix(); break;
         }
     }
 

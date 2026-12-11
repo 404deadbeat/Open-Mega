@@ -56,4 +56,6 @@ public enum InputAction
     PreviousSection, NextSection,
     /// <summary>Right + A together: the in-game menu.</summary>
     GameMenu,
+    /// <summary>X: save the cartridge or disc to this PC (favourite in the game grid).</summary>
+    Save,
 }

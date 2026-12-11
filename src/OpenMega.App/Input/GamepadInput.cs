@@ -132,7 +132,7 @@ public sealed class GamepadInput : IDisposable
         if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
         if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);
         if ((pressed & Y) != 0) Fire(InputAction.Favorite);
-        if ((pressed & X) != 0) Fire(InputAction.Favorite);
+        if ((pressed & X) != 0) Fire(InputAction.Save);
         if ((pressed & LB) != 0) Fire(InputAction.PreviousSection);
         if ((pressed & RB) != 0) Fire(InputAction.NextSection);
         if ((pressed & Start) != 0) Fire(InputAction.Menu);
