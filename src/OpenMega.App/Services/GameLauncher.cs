@@ -50,7 +50,13 @@ public sealed class GameLauncher : IDisposable
         _settings = settings;
         _dataRoot = dataRoot;
         _remix = remix;
-        if (remix != null && OperatingSystem.IsWindows()) remix.PadState += ForwardPad;
+        if (remix != null && OperatingSystem.IsWindows())
+        {
+            remix.PadState += ForwardPad;
+            // A controller plugged or unplugged, or the link turned off: let go of every Remix player,
+            // so nothing is left held (a stuck stick would fight the PC's own controllers).
+            remix.Changed += ReleaseRemixPlayers;
+        }
     }
 
     public GameSession? Session { get; private set; }
@@ -306,7 +312,11 @@ public sealed class GameLauncher : IDisposable
             ["savestate_thumbnail_enable"] = "true",
             ["state_slot"] = (loadSlot ?? 1).ToString(),
         };
-        for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = "true";
+        // Remix controllers come in through RetroArch's network remote, one player each. Only the
+        // players that have one listen to it; the rest are left to the PC's own controllers.
+        _remixPlayers = _remix is { IsOpen: true } ? Math.Min(4, _remix.ConnectedPorts.Count) : 0;
+        o["network_remote_enable"] = _remixPlayers > 0 ? "true" : "false";
+        for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = p <= _remixPlayers ? "true" : "false";
         foreach (var kv in DisplayOptions.Load(_settings, systemId).RetroArchSettings()) o[kv.Key] = kv.Value;
 
         var lines = File.Exists(source) ? File.ReadAllLines(source).ToList() : [];
@@ -335,12 +345,23 @@ public sealed class GameLauncher : IDisposable
 
     // ───────────── Remix controllers → RetroArch ─────────────
 
+    /// <summary>How many players the running game takes from the Remix (set when it starts).</summary>
+    private int _remixPlayers;
+
+    private void ReleaseRemixPlayers()
+    {
+        if (_remote is null) return;
+        for (var p = 0; p < 4; p++) _remote.Clear(p);
+    }
+
     /// <summary>Remix module controller → RetroPad, laid out like an N64 controller in RetroArch's N64 cores.</summary>
     [SupportedOSPlatform("windows")]
     private void ForwardPad(RemixPadState s)
     {
         if (_remote is null || !IsPlaying || _remix is null) return;
-        var player = Math.Max(0, _remix.ConnectedPorts.ToList().IndexOf(s.Port));
+        var player = _remix.ConnectedPorts.ToList().IndexOf(s.Port);
+        // A reading for a port with nothing in it (just unplugged) belongs to no player.
+        if (player < 0 || player >= _remixPlayers) return;
         if (MenuOpen) { _remote.Update(player, 0, [0, 0, 0, 0]); return; }
 
         ushort b = 0;
