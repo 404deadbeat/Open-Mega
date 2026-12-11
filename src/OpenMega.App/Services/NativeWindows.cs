@@ -94,6 +94,9 @@ internal static partial class NativeWindows
 
     public static bool Exists(nint window) => window != 0 && IsWindow(window);
 
+    /// <summary>Asks a window to close, like its close button: the program saves and exits.</summary>
+    public static bool Close(nint window) => window != 0 && IsWindow(window) && PostMessage(window, 0x0010 /* WM_CLOSE */, 0, 0);
+
     /// <summary>A plain child window to hold the emulator's window.</summary>
     public static nint CreateHost(nint parent) =>
         CreateWindowExW(0, "STATIC", "", (uint)(WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN), 0, 0, 1, 1, parent, 0, 0, 0);
@@ -119,6 +122,7 @@ internal static partial class NativeWindows
     [LibraryImport("user32.dll")] private static partial nint SetParent(nint child, nint parent);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
     [LibraryImport("user32.dll")] private static partial nint SetFocus(nint hwnd);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PostMessage(nint hwnd, uint msg, nint wParam, nint lParam);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool DestroyWindow(nint hwnd);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint CreateWindowExW(uint exStyle, string className, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);

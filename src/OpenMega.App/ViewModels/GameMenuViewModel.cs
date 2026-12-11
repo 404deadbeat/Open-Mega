@@ -155,8 +155,11 @@ public partial class GameMenuViewModel : ViewModelBase
                 await Close();
                 break;
             case "reset":
-                _launcher.Reset();
-                await Close();
+                _busy = true;
+                Message = "Starting the game over…";
+                CloseRequested?.Invoke();
+                if (await _launcher.Reset() is { } error) Message = error;
+                _busy = false;
                 break;
             case "exit":
                 _busy = true;

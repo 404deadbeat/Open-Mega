@@ -203,21 +203,45 @@ public sealed class GameLauncher : IDisposable
     }
 
     public void Screenshot() => Session?.Commands?.Send("SCREENSHOT");
-    public void Reset() => Session?.Commands?.Send("RESET");
+    /// <summary>
+    /// Starts the game over. Newer RetroArch takes a RESET command; older ones (1.9.x) ignore
+    /// commands, so then the game is closed (writing its save) and started again.
+    /// </summary>
+    public async Task<string?> Reset()
+    {
+        if (Session is not { } s) return null;
+        if (s.Commands is { } cmd && await Task.Run(() => cmd.Status() != null))
+        {
+            cmd.Send("RESET");
+            return null;
+        }
+        s.Ending = true;
+        await Exit();
+        for (var i = 0; i < 50 && Session == s; i++) await Task.Delay(100);
+        return Play(s.RomPath, s.SystemId, s.Title, s.GameId, _profileId);
+    }
 
-    /// <summary>Closes the game the way the emulator expects, so its save files are written.</summary>
+    /// <summary>
+    /// Closes the game the way the emulator expects, so its save files are written:
+    /// RetroArch's QUIT command where it listens, and closing its window (like its close button),
+    /// which works on every version. If it still runs after that, it is stopped.
+    /// </summary>
     public async Task Exit()
     {
-        if (Session is not { } s) return;
-        if (s.Commands is { } cmd)
-        {
-            cmd.Send("QUIT");
-            await Task.Delay(400);
-            if (!s.Process.HasExited) cmd.Send("QUIT"); // "press twice to quit"
-        }
-        else s.Process.CloseMainWindow();
-        for (var i = 0; i < 50 && !s.Process.HasExited; i++) await Task.Delay(100);
-        if (!s.Process.HasExited) s.Process.CloseMainWindow();
+        if (Session is not { } s || s.Process.HasExited) return;
+        s.Commands?.Send("QUIT");
+        await Task.Delay(250);
+        if (!s.Process.HasExited) CloseWindow(s);
+        for (var i = 0; i < 60 && !s.Process.HasExited; i++) await Task.Delay(100);
+        if (!s.Process.HasExited)
+            try { s.Process.Kill(); } catch (InvalidOperationException) { }
+    }
+
+    /// <summary>The game's window lives inside OpenMega's, so it is closed by its own handle.</summary>
+    private static void CloseWindow(GameSession s)
+    {
+        if (!NativeWindows.Close(s.Window) && !NativeWindows.Close(NativeWindows.FindProcessWindow(s.Process.Id)))
+            s.Process.CloseMainWindow();
     }
 
     /// <summary>
@@ -347,8 +371,8 @@ public sealed class GameLauncher : IDisposable
         {
             s.Ending = true;
             s.Commands?.Send("QUIT");
-            if (s.Commands is null) s.Process.CloseMainWindow();
-            if (!s.Process.WaitForExit(4000))
+            CloseWindow(s);
+            if (!s.Process.WaitForExit(5000))
                 try { s.Process.Kill(); } catch (InvalidOperationException) { }
         }
         _remote?.Dispose();
