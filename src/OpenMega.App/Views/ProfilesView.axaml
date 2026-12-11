@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             x:Class="OpenMega.App.Views.ProfilesView"
+             x:DataType="vm:ProfilesViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Width" Value="220" />
+            <Setter Property="Height" Value="270" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Background" Value="#161920" />
+            <Setter Property="BorderThickness" Value="3" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.card.focused">
+            <Setter Property="BorderBrush" Value="White" />
+            <Setter Property="Background" Value="#1E222B" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+        <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
+
+        <StackPanel Grid.Row="1" Margin="0,30,0,24" Spacing="6">
+            <TextBlock Text="{Binding EditTitle}" IsVisible="{Binding IsEditing}" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Players" IsVisible="{Binding !IsEditing}" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Each player has their own favourites, play history and settings. Everyone shares the games."
+                       FontSize="15" Foreground="{StaticResource OmTextMuted}" />
+        </StackPanel>
+
+        <!-- Player cards -->
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Cards}" IsVisible="{Binding !IsEditing}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ProfileCardViewModel">
+                    <Button Classes="bare" Margin="0,0,22,22"
+                            Command="{Binding $parent[UserControl].((vm:ProfilesViewModel)DataContext).ChooseCommand}"
+                            CommandParameter="{Binding}">
+                        <Border Classes="card" Classes.focused="{Binding IsFocused}">
+                            <StackPanel VerticalAlignment="Center" Spacing="16">
+                                <Grid Width="130" Height="130" HorizontalAlignment="Center">
+                                    <Ellipse Fill="{Binding Brush}" />
+                                    <TextBlock Text="{Binding Initial}" FontSize="56" FontWeight="Bold" Foreground="#0B0C10"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasPhoto}" />
+                                    <Ellipse IsVisible="{Binding HasPhoto}">
+                                        <Ellipse.Fill><ImageBrush Source="{Binding Photo}" Stretch="UniformToFill" /></Ellipse.Fill>
+                                    </Ellipse>
+                                </Grid>
+                                <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                                <TextBlock Text="Playing now" FontSize="13" Foreground="{StaticResource OmAccent}"
+                                           HorizontalAlignment="Center" IsVisible="{Binding IsCurrent}" />
+                            </StackPanel>
+                        </Border>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Edit one player -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*" IsVisible="{Binding IsEditing}">
+            <Grid Width="200" Height="200" VerticalAlignment="Top" Margin="0,0,48,0">
+                <Ellipse Fill="{Binding EditBrush}" />
+                <TextBlock Text="{Binding EditInitial}" FontSize="84" FontWeight="Bold" Foreground="#0B0C10"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasEditPhoto}" />
+                <Ellipse IsVisible="{Binding HasEditPhoto}">
+                    <Ellipse.Fill><ImageBrush Source="{Binding EditPhoto}" Stretch="UniformToFill" /></Ellipse.Fill>
+                </Ellipse>
+            </Grid>
+            <StackPanel Grid.Column="1" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
+                <TextBox x:Name="NameBox" Text="{Binding EditName}" FontSize="22" MaxLength="32" Width="760"
+                         HorizontalAlignment="Left" Watermark="Name" />
+                <ItemsControl ItemsSource="{Binding EditRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ProfileEditRowViewModel">
+                            <Button Classes="bare" Margin="0,0,0,10"
+                                    Command="{Binding $parent[UserControl].((vm:ProfilesViewModel)DataContext).ActivateRowCommand}"
+                                    CommandParameter="{Binding}">
+                                <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="760">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="16" Foreground="{StaticResource OmTextMuted}" />
+                                    </Grid>
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Grid>
+
+        <!-- Footer -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Height="64">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding !IsEditing}">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border>
+                <TextBlock Text="Switch player" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Border Classes="glyph"><TextBlock Text="Y" /></Border>
+                <TextBlock Text="Edit" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border>
+                <TextBlock Text="Back" FontSize="16" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsEditing}">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border>
+                <TextBlock Text="Choose" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border>
+                <TextBlock Text="Done" FontSize="16" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="15" Foreground="{StaticResource OmAccent}" VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
+</UserControl>

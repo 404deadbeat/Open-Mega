@@ -192,7 +192,7 @@ public sealed class SqliteProfileRepository(OpenMegaDatabase db) : IProfileRepos
     {
         using var c = db.Open();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT id, name, avatar_color, created_at, last_used_at FROM profiles ORDER BY COALESCE(last_used_at, created_at) DESC;";
+        cmd.CommandText = "SELECT id, name, avatar_color, created_at, last_used_at, avatar_path FROM profiles ORDER BY COALESCE(last_used_at, created_at) DESC;";
         using var r = cmd.ExecuteReader();
         var list = new List<UserProfile>();
         while (r.Read())
@@ -203,6 +203,7 @@ public sealed class SqliteProfileRepository(OpenMegaDatabase db) : IProfileRepos
                 AvatarColor = r.GetString(2),
                 CreatedAt = FromDb(r.GetString(3)),
                 LastUsedAt = r.IsDBNull(4) ? null : FromDb(r.GetString(4)),
+                AvatarPath = r.IsDBNull(5) ? null : r.GetString(5),
             });
         return list;
     }
@@ -229,6 +230,52 @@ public sealed class SqliteProfileRepository(OpenMegaDatabase db) : IProfileRepos
         cmd.CommandText = "UPDATE profiles SET last_used_at = $t WHERE id = $id;";
         cmd.Parameters.AddWithValue("$t", ToDb(DateTime.UtcNow));
         cmd.Parameters.AddWithValue("$id", profileId);
+        cmd.ExecuteNonQuery();
+    }
+    public void Rename(long profileId, string name)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > 32) throw new ArgumentException("Names are 1–32 characters.", nameof(name));
+        if (GetAll().Any(p => p.Id != profileId && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException($"There's already a player called {name}.", nameof(name));
+        Exec("UPDATE profiles SET name = $v WHERE id = $id;", profileId, name);
+    }
+
+    public void SetColor(long profileId, string avatarColor) =>
+        Exec("UPDATE profiles SET avatar_color = $v WHERE id = $id;", profileId, avatarColor);
+
+    public void SetAvatar(long profileId, string? avatarPath) =>
+        Exec("UPDATE profiles SET avatar_path = $v WHERE id = $id;", profileId, avatarPath);
+
+    public void Delete(long profileId)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        foreach (var sql in new[]
+        {
+            "DELETE FROM collection_games WHERE collection_id IN (SELECT id FROM collections WHERE profile_id = $id);",
+            "DELETE FROM collections WHERE profile_id = $id;",
+            "DELETE FROM profile_games WHERE profile_id = $id;",
+            "DELETE FROM settings WHERE scope = 'profile:' || $id;",
+            "DELETE FROM profiles WHERE id = $id;",
+        })
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            cmd.Parameters.AddWithValue("$id", profileId);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
+    private void Exec(string sql, long profileId, string? value)
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("$id", profileId);
+        cmd.Parameters.AddWithValue("$v", (object?)value ?? DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 }

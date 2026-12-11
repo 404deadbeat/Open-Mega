@@ -78,6 +78,10 @@ public sealed class OpenMegaDatabase
             path TEXT NOT NULL UNIQUE,
             system_id TEXT);
         """,
+        // v2 — profile photos
+        """
+        ALTER TABLE profiles ADD COLUMN avatar_path TEXT;
+        """,
     ];
 
     private void Migrate()

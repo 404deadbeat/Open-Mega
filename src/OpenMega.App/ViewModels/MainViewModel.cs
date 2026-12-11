@@ -27,6 +27,7 @@ public partial class MainViewModel : ViewModelBase
     public Func<int> RemixPadCount { get; } = () => 0;
 
     public EmulatorsViewModel Emulators { get; }
+    public ProfilesViewModel? Profiles { get; }
     public GameLauncher Launcher { get; }
     /// <summary>The cartridge screen (Windows, with the Remix extension).</summary>
     public ViewModelBase? Cartridge { get; }
@@ -50,9 +51,21 @@ public partial class MainViewModel : ViewModelBase
     public partial ViewModelBase CurrentPage { get; set; }
 
     public MainViewModel(DashboardViewModel dashboard, ILibraryRepository library, ISettingsStore settings,
-        string dataRoot, HardwareMonitor? monitor = null, RemixExtension? remix = null)
+        string dataRoot, HardwareMonitor? monitor = null, RemixExtension? remix = null, IProfileRepository? profiles = null)
     {
         Dashboard = dashboard;
+        if (profiles != null)
+        {
+            var players = new ProfilesViewModel(profiles, id => Path.Combine(dataRoot, "Profiles", id.ToString()));
+            players.BackRequested += () => CurrentPage = Dashboard;
+            players.ProfileChosen += p =>
+            {
+                var switched = p.Id != Dashboard.ProfileId;
+                Dashboard.SetProfile(p);
+                if (switched) CurrentPage = Dashboard; // picked a player: back to their games
+            };
+            Profiles = players;
+        }
         Library = new LibraryViewModel(library);
         Keys = new KeyBindings(settings);
         Gamepad = new GamepadInput(settings);
@@ -179,6 +192,7 @@ public partial class MainViewModel : ViewModelBase
             case "settings": Settings.Refresh(); CurrentPage = Settings; break;
             case "controls": Controls.Refresh(); CurrentPage = Controls; break;
             case "emulators": Emulators.Refresh(); CurrentPage = Emulators; break;
+            case "profiles" when Profiles is ProfilesViewModel pv: pv.Refresh(Dashboard.ProfileId); CurrentPage = pv; break;
             case "cartridge" when Cartridge is CartridgeViewModel c && OperatingSystem.IsWindows():
                 CurrentPage = c;
                 _ = c.Open();

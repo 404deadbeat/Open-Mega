@@ -38,14 +38,26 @@
                         <Ellipse Width="9" Height="9" Fill="{Binding RemixDotBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding RemixText}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
                     </StackPanel>
-                    <Grid ColumnDefinitions="Auto,*,Auto">
-                        <Border Width="34" Height="34" CornerRadius="17" Background="{Binding ProfileBrush}">
-                            <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="15" Foreground="#0B0C10"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding ProfileName}" FontSize="16" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{Binding Clock}" FontSize="20" FontWeight="Light" VerticalAlignment="Center" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <!-- The player: Down from the menu, A opens Players (switch, add, name, photo) -->
+                        <Button Classes="bare" Command="{Binding OpenProfilesCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <Border CornerRadius="22" Padding="4,4,14,4" BorderThickness="2" Margin="-6,0,8,0"
+                                    Classes.profilefocus="{Binding IsProfileFocused}">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Grid Width="34" Height="34">
+                                        <Ellipse Fill="{Binding ProfileBrush}" />
+                                        <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="15" Foreground="#0B0C10"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasProfilePhoto}" />
+                                        <Ellipse IsVisible="{Binding HasProfilePhoto}">
+                                            <Ellipse.Fill><ImageBrush Source="{Binding ProfilePhoto}" Stretch="UniformToFill" /></Ellipse.Fill>
+                                        </Ellipse>
+                                    </Grid>
+                                    <TextBlock Grid.Column="1" Text="{Binding ProfileName}" FontSize="16" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="{Binding Clock}" FontSize="20" FontWeight="Light" VerticalAlignment="Center" />
                     </Grid>
                 </StackPanel>
             </Grid>

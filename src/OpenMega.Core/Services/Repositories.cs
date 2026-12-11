@@ -22,6 +22,11 @@ public interface IProfileRepository
     IReadOnlyList<UserProfile> GetAll();
     UserProfile Create(string name, string avatarColor);
     void MarkUsed(long profileId);
+    void Rename(long profileId, string name);
+    void SetColor(long profileId, string avatarColor);
+    void SetAvatar(long profileId, string? avatarPath);
+    /// <summary>Removes the player and their favourites, play history and settings (not the games).</summary>
+    void Delete(long profileId);
 }
 
 /// <summary>Key/value settings. Scope is "global" or "profile:{id}".</summary>

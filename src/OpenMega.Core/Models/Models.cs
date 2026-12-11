@@ -41,6 +41,8 @@ public sealed class UserProfile
     public long Id { get; set; }
     public required string Name { get; set; }
     public string AvatarColor { get; set; } = "#22D3C5";
+    /// <summary>The player's photo (a PNG in their profile folder), or null for the coloured initial.</summary>
+    public string? AvatarPath { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastUsedAt { get; set; }
 }

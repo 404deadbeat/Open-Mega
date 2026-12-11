@@ -11,7 +11,7 @@ using OpenMega.Core.Systems;
 namespace OpenMega.App.ViewModels;
 
 /// <summary>Where the controller focus is on the dashboard.</summary>
-public enum DashboardFocus { Menu, Hero, Grid }
+public enum DashboardFocus { Menu, Hero, Grid, Profile }
 
 public partial class MenuItemViewModel(string key, string title, bool isAction = false) : ObservableObject
 {
@@ -133,8 +133,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     private readonly ILibraryRepository _library;
     private readonly ISettingsStore _settings;
-    private readonly UserProfile _profile;
-    private readonly string _scope;
+    private UserProfile _profile;
+    private string _scope;
     private readonly DispatcherTimer _statusTimer;
     private List<LibraryEntry> _entries = [];
     private string? _openSystem; // My Games: null = system grid, else that system's games
@@ -253,6 +253,29 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     public string ProfileName => _profile.Name;
     public string ProfileInitial => _profile.Name[..1].ToUpperInvariant();
     public IBrush ProfileBrush => new SolidColorBrush(Color.Parse(_profile.AvatarColor));
+    [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? ProfilePhoto { get; set; }
+    public bool HasProfilePhoto => ProfilePhoto != null;
+    partial void OnProfilePhotoChanged(Avalonia.Media.Imaging.Bitmap? value) => OnPropertyChanged(nameof(HasProfilePhoto));
+    [ObservableProperty] public partial bool IsProfileFocused { get; set; }
+
+    /// <summary>Switches player: their favourites, history and dashboard settings.</summary>
+    public void SetProfile(UserProfile profile)
+    {
+        var same = profile.Id == _profile.Id;
+        _profile = profile;
+        _scope = ISettingsStore.ProfileScope(profile.Id);
+        var old = ProfilePhoto;
+        ProfilePhoto = ProfilesViewModel.LoadPhoto(profile.AvatarPath, 96);
+        old?.Dispose();
+        OnPropertyChanged(nameof(ProfileName));
+        OnPropertyChanged(nameof(ProfileInitial));
+        OnPropertyChanged(nameof(ProfileBrush));
+        if (!same) { ReloadLibrary(); ShowStatus($"Playing as {profile.Name}"); }
+    }
+
+    /// <summary>A on the player row: open the Players screen.</summary>
+    [RelayCommand]
+    private void OpenProfiles() => OpenScreenRequested?.Invoke("profiles");
     public string VersionText => "OpenMega 0.1.0 beta 1";
 
     private MenuItemViewModel CurrentMenu => Menu.First(m => m.IsSelected);
@@ -263,6 +286,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         _settings = settings;
         _profile = profile;
         _scope = ISettingsStore.ProfileScope(profile.Id);
+        ProfilePhoto = ProfilesViewModel.LoadPhoto(profile.AvatarPath, 96);
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _statusTimer.Tick += (_, _) => { StatusMessage = null; _statusTimer.Stop(); };
@@ -368,6 +392,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         IsGridFocused = Focus == DashboardFocus.Grid;
         IsHeroFocused = Focus == DashboardFocus.Hero;
         IsMenuFocused = Focus == DashboardFocus.Menu;
+        IsProfileFocused = Focus == DashboardFocus.Profile;
         foreach (var m in Menu) m.IsFocused = IsMenuFocused && m.IsSelected;
     }
 
@@ -733,6 +758,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             case DashboardFocus.Menu: MenuInput(action); break;
             case DashboardFocus.Hero: HeroInput(action); break;
+            case DashboardFocus.Profile: ProfileInput(action); break;
             default: GridInput(action); break;
         }
 
@@ -756,6 +782,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case InputAction.Down when i < Menu.Count - 1:
                 MoveMenu(i + 1);
                 break;
+            case InputAction.Down:
+                Focus = DashboardFocus.Profile; // down past the menu: the player
+                break;
             case InputAction.Right or InputAction.Back:
                 Focus = DashboardFocus.Grid;
                 break;
@@ -778,6 +807,16 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             RefreshTiles();
         }
         UpdateFocusFlags();
+    }
+
+    private void ProfileInput(InputAction action)
+    {
+        switch (action)
+        {
+            case InputAction.Up or InputAction.Back: Focus = DashboardFocus.Menu; break;
+            case InputAction.Right: Focus = DashboardFocus.Grid; break;
+            case InputAction.Confirm: OpenProfiles(); break;
+        }
     }
 
     private void HeroInput(InputAction action)
