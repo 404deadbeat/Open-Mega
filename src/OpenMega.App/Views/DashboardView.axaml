@@ -19,6 +19,13 @@
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="22" VerticalAlignment="Center">
                 <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="14" Padding="12,5" VerticalAlignment="Center"
+                        ToolTip.Tip="Press M to open the Hardware Center">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse Width="8" Height="8" Fill="{Binding RemixBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding RemixText}" FontSize="13" Foreground="{StaticResource OmTextMuted}" />
+                    </StackPanel>
+                </Border>
+                <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="14" Padding="12,5" VerticalAlignment="Center"
                         ToolTip.Tip="OpenMega works fully offline">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <Ellipse Width="8" Height="8" Fill="{StaticResource OmAccent}" VerticalAlignment="Center" />
@@ -146,7 +153,7 @@
                     <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Favorite" />
                     <Border Classes="glyph"><TextBlock Text="LB/RB" /></Border><TextBlock Classes="hint" Text="Section" />
                     <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Systems / Games" />
-                    <Border Classes="glyph"><TextBlock Text="≡" /></Border><TextBlock Classes="hint" Text="Menu" />
+                    <Border Classes="glyph"><TextBlock Text="≡" /></Border><TextBlock Classes="hint" Text="Hardware" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15"
                            Text="{Binding StatusMessage, FallbackValue=''}" Foreground="{StaticResource OmAccent}" />

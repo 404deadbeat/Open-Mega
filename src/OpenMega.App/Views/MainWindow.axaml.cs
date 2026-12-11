@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             Key.Up or Key.W => InputAction.Up,
             Key.Down or Key.S => InputAction.Down,
             Key.Enter or Key.Space => InputAction.Confirm,
-            Key.Escape or Key.Back => InputAction.Back,
+            Key.Escape or Key.Back or Key.B => InputAction.Back,
             Key.F or Key.Y => InputAction.Favorite,
             Key.Q or Key.PageUp => InputAction.PreviousSection,
             Key.E or Key.PageDown or Key.Tab => InputAction.NextSection,

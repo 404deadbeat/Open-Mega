@@ -118,6 +118,22 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [ObservableProperty] public partial string EmptyText { get; set; } = "";
     [ObservableProperty] public partial string CountText { get; set; } = "";
 
+    [ObservableProperty] public partial string RemixText { get; set; } = "Remix: checking…";
+    [ObservableProperty] public partial IBrush RemixBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
+
+    public void UpdateHardware(IReadOnlyList<OpenMega.Core.Hardware.HardwareSnapshot> snaps)
+    {
+        var remix = snaps.FirstOrDefault(s => s.ExtensionId == "remix");
+        if (remix is null) return;
+        var was = RemixText;
+        RemixText = remix.IsConnected
+            ? remix.Disc is { } d ? $"Remix · {d.Title ?? d.SystemName}" : "Remix connected"
+            : "Remix not connected";
+        RemixBrush = new SolidColorBrush(Color.Parse(remix.IsConnected ? "#22D3C5" : "#5C6272"));
+        if (was.StartsWith("Remix connected") && !remix.IsConnected) ShowStatus("Remix disconnected");
+        else if (was == "Remix not connected" && remix.IsConnected) ShowStatus("Remix connected");
+    }
+
     public string ProfileName => _profile.Name;
     public string ProfileInitial => _profile.Name[..1].ToUpperInvariant();
     public IBrush ProfileBrush => new SolidColorBrush(Color.Parse(_profile.AvatarColor));
@@ -292,9 +308,6 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
                 break;
             case InputAction.Favorite:
                 ToggleFavorite();
-                break;
-            case InputAction.Menu:
-                ShowStatus("Settings menu arrives in the next beta.");
                 break;
         }
     }

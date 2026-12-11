@@ -32,5 +32,6 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenMega.Core\OpenMega.Core.csproj" />
     <ProjectReference Include="..\OpenMega.Data\OpenMega.Data.csproj" />
+    <ProjectReference Include="..\OpenMega.Hardware\OpenMega.Hardware.csproj" />
   </ItemGroup>
 </Project>

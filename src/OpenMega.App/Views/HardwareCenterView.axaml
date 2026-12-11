@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             x:Class="OpenMega.App.Views.HardwareCenterView"
+             x:DataType="vm:HardwareCenterViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+
+        <Grid ColumnDefinitions="Auto,*">
+            <c:OpenMegaLogo Height="64" />
+        </Grid>
+
+        <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
+            <TextBlock Text="Hardware Center" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Connected consoles, drives and modules. OpenMega only watches the device list here and doesn't send anything to your hardware."
+                       FontSize="16" Foreground="{StaticResource OmTextMuted}" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2">
+            <StackPanel Spacing="18">
+                <TextBlock Text="Looking for hardware…" FontSize="18" Foreground="{StaticResource OmTextMuted}" IsVisible="{Binding IsScanning}" />
+                <ItemsControl ItemsSource="{Binding Cards}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HardwareCardViewModel">
+                            <Border Background="{StaticResource OmSurface}" CornerRadius="16" Padding="28,24"
+                                    BorderBrush="{StaticResource OmStroke}" BorderThickness="1" Margin="0,0,0,18">
+                                <Grid ColumnDefinitions="*,40,420">
+                                    <StackPanel Spacing="18">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Orientation="Horizontal" Spacing="14">
+                                                <Ellipse Width="14" Height="14" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="26" FontWeight="Bold" />
+                                                <TextBlock Text="{Binding Summary}" FontSize="18" Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding UpdatedText}" FontSize="13" Foreground="{StaticResource OmTextDim}" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Components}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:HardwareComponentViewModel">
+                                                    <Grid ColumnDefinitions="22,260,*,Auto" Margin="0,7">
+                                                        <Ellipse Width="9" Height="9" Fill="{Binding Dot}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding State}" FontSize="12" FontWeight="Bold" LetterSpacing="1.2"
+                                                                   Foreground="{Binding Dot}" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <!-- Disc panel -->
+                                    <Border Grid.Column="2" Background="{StaticResource OmSurfaceRaised}" CornerRadius="12" Padding="22" VerticalAlignment="Top">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="DISC IN DRIVE" FontSize="12" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource OmTextDim}" />
+                                            <StackPanel IsVisible="{Binding HasDisc}" Spacing="6">
+                                                <TextBlock Text="{Binding DiscTitle}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding DiscLine}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" />
+                                                <TextBlock Text="Playing discs straight from the drive comes with emulator integration." FontSize="13"
+                                                           Foreground="{StaticResource OmTextDim}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            </StackPanel>
+                                            <TextBlock IsVisible="{Binding !HasDisc}" Text="No disc. Insert a game disc and it shows up here."
+                                                       FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Rescan" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

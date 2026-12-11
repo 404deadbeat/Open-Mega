@@ -29,7 +29,12 @@ public partial class App : Application
             paths.ProfileFolder(profile.Id);
             DemoLibrarySeeder.SeedIfEmpty(library, profile.Id);
 
-            var main = new MainViewModel(new DashboardViewModel(library, settings, profile));
+            var hardware = OperatingSystem.IsWindows()
+                ? new OpenMega.Hardware.HardwareMonitor([new OpenMega.Hardware.RemixExtension()], TimeSpan.FromSeconds(3))
+                : null;
+            desktop.Exit += (_, _) => hardware?.Dispose();
+
+            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), hardware);
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

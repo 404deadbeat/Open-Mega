@@ -3,5 +3,9 @@
     <Project Path="src/OpenMega.App/OpenMega.App.csproj" />
     <Project Path="src/OpenMega.Core/OpenMega.Core.csproj" />
     <Project Path="src/OpenMega.Data/OpenMega.Data.csproj" />
+    <Project Path="src/OpenMega.Hardware/OpenMega.Hardware.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenMega.Tests/OpenMega.Tests.csproj" />
   </Folder>
 </Solution>
