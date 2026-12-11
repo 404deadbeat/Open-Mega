@@ -1,0 +1,137 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenMega.Core.Models;
+using OpenMega.Core.Services;
+
+namespace OpenMega.App.ViewModels;
+
+public partial class SettingRowViewModel(string section, string title, string description, Action activate) : ObservableObject
+{
+    public string Section { get; } = section;
+    public string Title { get; } = title;
+    public string Description { get; } = description;
+    public Action Activate { get; } = activate;
+    public bool HasSection => Section.Length > 0;
+    [ObservableProperty] public partial string Value { get; set; } = "";
+    [ObservableProperty] public partial bool IsFocused { get; set; }
+}
+
+public partial class SettingsViewModel : ViewModelBase, IInputHandler
+{
+    public const string FullscreenKey = "video.fullscreen";
+    public const string Clock24Key = "ui.clock24";
+
+    private readonly ISettingsStore _settings;
+    private readonly ILibraryRepository _library;
+    private readonly string _dataRoot;
+    private readonly SettingRowViewModel _controls, _fullscreen, _clock, _folders, _demo, _data;
+
+    public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
+    [ObservableProperty] public partial int FocusIndex { get; set; }
+    [ObservableProperty] public partial string? Message { get; set; }
+
+    public string AboutText { get; }
+
+    public event Action? BackRequested;
+    public event Action<bool>? FullscreenChanged;
+    public event Action<bool>? ClockFormatChanged;
+    public event Action? LibraryChanged;
+    public event Action<string>? OpenScreenRequested;
+
+    public SettingsViewModel(ISettingsStore settings, ILibraryRepository library, string dataRoot)
+    {
+        _settings = settings;
+        _library = library;
+        _dataRoot = dataRoot;
+
+        _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
+        _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
+        _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
+        _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
+        _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
+        _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
+        foreach (var r in new[] { _controls, _fullscreen, _clock, _folders, _demo, _data }) Rows.Add(r);
+
+        var version = typeof(SettingsViewModel).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion?.Split('+')[0] ?? "0.1.0";
+        AboutText = $"OpenMega {version}  ·  Works fully offline  ·  Polymega Remix support: detection and discs";
+        Refresh();
+    }
+
+    public bool Clock24 => _settings.Get(ISettingsStore.GlobalScope, Clock24Key) == "true";
+    private bool Fullscreen => _settings.Get(ISettingsStore.GlobalScope, FullscreenKey) == "true";
+
+    /// <summary>Supplies the "N controllers connected" text for the Controls row.</summary>
+    public Func<string>? ControlsSummary { get; set; }
+
+    public void Refresh()
+    {
+        _controls.Value = ControlsSummary?.Invoke() ?? "";
+        _fullscreen.Value = Fullscreen ? "On" : "Off";
+        _clock.Value = Clock24 ? "On" : "Off";
+        _folders.Value = _library.GetLibraryFolders().Count is var n and > 0 ? $"{n} folder{(n == 1 ? "" : "s")}" : "None yet";
+        var demos = _library.GetLibrary(0).Count(e => e.Game.IsDemo);
+        _demo.Value = demos > 0 ? $"{demos} demo games" : "None left";
+        _data.Value = _dataRoot;
+        Message = null;
+        UpdateFocus();
+    }
+
+    partial void OnFocusIndexChanged(int value) => UpdateFocus();
+
+    private void UpdateFocus()
+    {
+        for (var i = 0; i < Rows.Count; i++) Rows[i].IsFocused = i == FocusIndex;
+    }
+
+    [RelayCommand]
+    private void ActivateRow(SettingRowViewModel row)
+    {
+        FocusIndex = Rows.IndexOf(row);
+        row.Activate();
+    }
+
+    private void ToggleFullscreen()
+    {
+        var on = !Fullscreen;
+        _settings.Set(ISettingsStore.GlobalScope, FullscreenKey, on ? "true" : "false");
+        _fullscreen.Value = on ? "On" : "Off";
+        FullscreenChanged?.Invoke(on);
+    }
+
+    private void ToggleClock()
+    {
+        var on = !Clock24;
+        _settings.Set(ISettingsStore.GlobalScope, Clock24Key, on ? "true" : "false");
+        _clock.Value = on ? "On" : "Off";
+        ClockFormatChanged?.Invoke(on);
+    }
+
+    private void RemoveDemo()
+    {
+        var n = _library.RemoveDemoGames();
+        _demo.Value = "None left";
+        Message = n > 0 ? $"Removed {n} demo games." : "There are no demo games to remove.";
+        if (n > 0) LibraryChanged?.Invoke();
+    }
+
+    private void OpenDataFolder()
+    {
+        try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_dataRoot}\"") { UseShellExecute = true }); }
+        catch (Exception ex) { Message = "Couldn't open the folder: " + ex.Message; }
+    }
+
+    public void HandleInput(InputAction action)
+    {
+        switch (action)
+        {
+            case InputAction.Up when FocusIndex > 0: FocusIndex--; break;
+            case InputAction.Down when FocusIndex < Rows.Count - 1: FocusIndex++; break;
+            case InputAction.Confirm: Rows[FocusIndex].Activate(); break;
+            case InputAction.Back or InputAction.Left: BackRequested?.Invoke(); break;
+        }
+    }
+}

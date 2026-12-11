@@ -39,34 +39,37 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.F11)
         {
-            var full = WindowState != WindowState.FullScreen;
-            WindowState = full ? WindowState.FullScreen : WindowState.Normal;
-            _settings?.Set(ISettingsStore.GlobalScope, "video.fullscreen", full ? "true" : "false");
+            SetFullscreen(WindowState != WindowState.FullScreen);
+            e.Handled = true;
+            return;
+        }
+        if (DataContext is not MainViewModel vm) return;
+
+        // Rebinding a key on the Controls screen: hand it the raw key.
+        if (vm.CurrentPage is ControlsViewModel { IsCapturing: true } controls)
+        {
+            controls.CaptureKey(e.Key);
             e.Handled = true;
             return;
         }
 
-        InputAction? action = e.Key switch
-        {
-            Key.Left or Key.A => InputAction.Left,
-            Key.Right or Key.D => InputAction.Right,
-            Key.Up or Key.W => InputAction.Up,
-            Key.Down or Key.S => InputAction.Down,
-            Key.Enter or Key.Space => InputAction.Confirm,
-            Key.Escape or Key.Back or Key.B => InputAction.Back,
-            Key.F or Key.Y => InputAction.Favorite,
-            Key.Q or Key.PageUp => InputAction.PreviousSection,
-            Key.E or Key.PageDown or Key.Tab => InputAction.NextSection,
-            Key.M or Key.F1 => InputAction.Menu,
-            Key.G or Key.F2 => InputAction.AddGames,
-            _ => null,
-        };
-
-        if (action is { } a && DataContext is MainViewModel vm)
+        if (vm.Keys.Lookup(e.Key) is { } a)
         {
             vm.HandleInput(a);
             e.Handled = true;
         }
+    }
+
+    private void SetFullscreen(bool full)
+    {
+        WindowState = full ? WindowState.FullScreen : WindowState.Normal;
+        _settings?.Set(ISettingsStore.GlobalScope, SettingsViewModel.FullscreenKey, full ? "true" : "false");
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainViewModel vm) vm.FullscreenChanged += SetFullscreen;
     }
 
     private async Task TakeScreenshotAndExit(string path)

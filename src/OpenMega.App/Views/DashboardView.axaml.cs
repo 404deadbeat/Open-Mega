@@ -1,24 +1,31 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
+using OpenMega.App.ViewModels;
 
 namespace OpenMega.App.Views;
 
 public partial class DashboardView : UserControl
 {
+    /// <summary>Tile width including its margin; must match Border.tile in OpenMegaStyles.axaml.</summary>
+    private const double TileSlot = 220;
+
     public DashboardView()
     {
         InitializeComponent();
-        Carousel.SelectionChanged += (_, _) =>
+
+        TileList.SizeChanged += (_, e) => UpdateColumns(e.NewSize.Width);
+        TileList.SelectionChanged += (_, _) =>
         {
-            var i = Carousel.SelectedIndex;
+            var i = TileList.SelectedIndex;
             if (i < 0) return;
-            // Keep a couple of neighbours visible so the selection never hugs the screen edge.
-            Dispatcher.UIThread.Post(() =>
-            {
-                Carousel.ScrollIntoView(Math.Min(i + 2, Carousel.ItemCount - 1));
-                Carousel.ScrollIntoView(Math.Max(i - 2, 0));
-                Carousel.ScrollIntoView(i);
-            }, DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(() => TileList.ScrollIntoView(i), DispatcherPriority.Background);
         };
+    }
+
+    private void UpdateColumns(double width)
+    {
+        if (DataContext is not DashboardViewModel vm) return;
+        var usable = width - TileList.Padding.Left - TileList.Padding.Right;
+        vm.Columns = Math.Max(1, (int)(usable / TileSlot));
     }
 }

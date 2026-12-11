@@ -4,163 +4,168 @@
              xmlns:c="using:OpenMega.App.Controls"
              x:Class="OpenMega.App.Views.DashboardView"
              x:DataType="vm:DashboardViewModel"
-             Background="{StaticResource OmBackdrop}">
+             Background="{StaticResource OmBackground}">
 
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="56,28,56,0">
+    <Grid ColumnDefinitions="340,*">
 
-        <!-- Top bar: logo · profile · clock -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto">
-            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                <c:OpenMegaLogo Height="64" />
-                <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" VerticalAlignment="Center" Margin="4,4,0,0">
-                    <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
-                </Border>
-            </StackPanel>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="22" VerticalAlignment="Center">
-                <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="14" Padding="12,5" VerticalAlignment="Center"
-                        ToolTip.Tip="Press M to open the Hardware Center">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Ellipse Width="8" Height="8" Fill="{Binding RemixBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding RemixText}" FontSize="13" Foreground="{StaticResource OmTextMuted}" />
-                    </StackPanel>
-                </Border>
-                <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="14" Padding="12,5" VerticalAlignment="Center"
-                        ToolTip.Tip="OpenMega works fully offline">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <Ellipse Width="8" Height="8" Fill="{StaticResource OmAccent}" VerticalAlignment="Center" />
-                        <TextBlock Text="Offline ready" FontSize="13" Foreground="{StaticResource OmTextMuted}" />
-                    </StackPanel>
-                </Border>
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <Border Width="36" Height="36" CornerRadius="18" Background="{Binding ProfileBrush}">
-                        <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="16" Foreground="#0B0C10"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <!-- ═════════ Sidebar ═════════ -->
+        <Border Background="#0E0F13" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,0,1,0">
+            <Grid RowDefinitions="Auto,*,Auto" Margin="40,34,28,28">
+                <StackPanel Spacing="10">
+                    <c:OpenMegaLogo Height="54" HorizontalAlignment="Left" />
+                    <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left">
+                        <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
                     </Border>
-                    <TextBlock Text="{Binding ProfileName}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock Text="{Binding Clock}" FontSize="22" FontWeight="Light" VerticalAlignment="Center" />
-            </StackPanel>
-        </Grid>
 
-        <!-- Section tabs -->
-        <Grid Grid.Row="1" Margin="0,34,0,0" ColumnDefinitions="Auto,Auto,*,Auto">
-            <Border Classes="glyph" VerticalAlignment="Center" Margin="0,0,10,0"><TextBlock Text="LB" /></Border>
-            <ItemsControl Grid.Column="1" ItemsSource="{Binding Sections}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SectionViewModel">
-                        <Button Classes="bare"
-                                Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectSectionCommand}"
-                                CommandParameter="{Binding}">
-                            <Border Classes="tab" Classes.selected="{Binding IsSelected}">
-                                <TextBlock Text="{Binding Title}" />
-                            </Border>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Border Grid.Column="2" Classes="glyph" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="10,0,0,0"><TextBlock Text="RB" /></Border>
-            <TextBlock Grid.Column="3" Text="{Binding CountText}" Foreground="{StaticResource OmTextMuted}" FontSize="15" VerticalAlignment="Center" />
-        </Grid>
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding Menu}" VerticalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MenuItemViewModel">
+                            <Button Classes="bare"
+                                    Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectMenuCommand}"
+                                    CommandParameter="{Binding}">
+                                <Border Classes="menu" Classes.selected="{Binding IsSelected}" Classes.focused="{Binding IsFocused}"
+                                        Classes.action="{Binding IsAction}">
+                                    <TextBlock Text="{Binding Title}" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
-        <!-- System filter chips -->
-        <ScrollViewer Grid.Row="2" Margin="0,20,0,0" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Filters}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SystemFilterViewModel">
-                        <Button Classes="bare"
-                                Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectFilterCommand}"
-                                CommandParameter="{Binding}">
-                            <Border Classes="chip" Classes.selected="{Binding IsSelected}" Classes.focused="{Binding IsFocused}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Ellipse Width="8" Height="8" Fill="{Binding Accent}" VerticalAlignment="Center" IsVisible="{Binding IsSelected}" />
-                                    <TextBlock Text="{Binding Label}" />
-                                </StackPanel>
-                            </Border>
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
-
-        <!-- Game carousel -->
-        <Grid Grid.Row="3" Margin="-56,0">
-            <ListBox x:Name="Carousel" Classes="carousel"
-                     ItemsSource="{Binding Games}"
-                     SelectedIndex="{Binding SelectedIndex}"
-                     Focusable="False"
-                     ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     VerticalAlignment="Center"
-                     Padding="56,0">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:GameTileViewModel">
-                        <Border Classes="cover" Background="{Binding CoverBrush}">
-                            <Grid RowDefinitions="Auto,*,Auto">
-                                <Grid Margin="12" ColumnDefinitions="Auto,*,Auto">
-                                    <Border Background="#66000000" CornerRadius="5" Padding="7,2">
-                                        <TextBlock Text="{Binding SystemShortName}" FontSize="12" FontWeight="Bold" LetterSpacing="1" />
-                                    </Border>
-                                    <TextBlock Grid.Column="2" Text="★" FontSize="20" Foreground="{StaticResource OmFavorite}" IsVisible="{Binding IsFavorite}" />
-                                </Grid>
-                                <Image Grid.Row="1" Width="72" Height="72" Opacity="0.2"
-                                       Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                                <StackPanel Grid.Row="2" Margin="14,0,14,16" Spacing="4">
-                                    <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
-                                    <TextBlock Text="DEMO ENTRY" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
-                                </StackPanel>
-                            </Grid>
+                <StackPanel Grid.Row="2" Spacing="16">
+                    <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="Press M for the Hardware Center">
+                        <Ellipse Width="9" Height="9" Fill="{Binding RemixDotBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding RemixText}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Width="34" Height="34" CornerRadius="17" Background="{Binding ProfileBrush}">
+                            <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="15" Foreground="#0B0C10"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
-                <Image Width="96" Height="96" Opacity="0.4"
-                       Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                <TextBlock Text="{Binding EmptyText}" FontSize="20" Foreground="{StaticResource OmTextMuted}" HorizontalAlignment="Center" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Selected game details -->
-        <Grid Grid.Row="4" MinHeight="150" Margin="0,0,0,18" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsEmpty}">
-            <StackPanel Spacing="8" MaxWidth="1100" HorizontalAlignment="Left">
-                <StackPanel Orientation="Horizontal" Spacing="14">
-                    <TextBlock Text="{Binding SelectedGame.Title, FallbackValue=''}" FontSize="38" FontWeight="Bold" />
-                    <TextBlock Text="★" FontSize="30" Foreground="{StaticResource OmFavorite}" VerticalAlignment="Center"
-                               IsVisible="{Binding SelectedGame.IsFavorite, FallbackValue=False}" />
+                        <TextBlock Grid.Column="1" Text="{Binding ProfileName}" FontSize="16" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Clock}" FontSize="20" FontWeight="Light" VerticalAlignment="Center" />
+                    </Grid>
                 </StackPanel>
-                <TextBlock Text="{Binding SelectedGame.MetaLine, FallbackValue=''}" FontSize="17" Foreground="{StaticResource OmAccent}" />
-                <TextBlock Text="{Binding SelectedGame.Description, FallbackValue=''}" FontSize="17" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding SelectedGame.PlayLine, FallbackValue=''}" FontSize="14" Foreground="{StaticResource OmTextDim}" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Hint bar -->
-        <Border Grid.Row="5" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal">
-                    <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Play" />
-                    <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Favorite" />
-                    <Border Classes="glyph"><TextBlock Text="LB/RB" /></Border><TextBlock Classes="hint" Text="Section" />
-                    <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Systems / Games" />
-                    <Border Classes="glyph"><TextBlock Text="≡" /></Border><TextBlock Classes="hint" Text="Hardware" />
-                    <Border Classes="glyph"><TextBlock Text="G" /></Border><TextBlock Classes="hint" Text="Add Games" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15"
-                           Text="{Binding StatusMessage, FallbackValue=''}" Foreground="{StaticResource OmAccent}" />
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{Binding VersionText}"
-                           Foreground="{StaticResource OmTextDim}" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNull}}" />
             </Grid>
         </Border>
+
+        <!-- ═════════ Main pane ═════════ -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
+
+            <!-- Hero: what's in the Remix -->
+            <Button Classes="bare" Command="{Binding PlayRemixCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Border Classes="hero" Classes.focused="{Binding IsHeroFocused}" Background="{Binding HeroBrush}">
+                    <Grid>
+                        <!-- big faint mark on the right -->
+                        <Image Source="{x:Static c:OpenMegaMark.Bitmap}" Width="300" Height="300" Opacity="0.07"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0"
+                               RenderOptions.BitmapInterpolationMode="HighQuality" />
+                        <StackPanel VerticalAlignment="Bottom" Margin="44,0,44,34" Spacing="10">
+                            <TextBlock Text="{Binding HeroLabel}" FontSize="13" FontWeight="Bold" LetterSpacing="2"
+                                       Foreground="{StaticResource OmTextMuted}" />
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <Border Background="{Binding HeroTagBrush}" CornerRadius="3" Padding="10,3" VerticalAlignment="Center"
+                                        IsVisible="{Binding HasHeroTag}">
+                                    <TextBlock Text="{Binding HeroTag}" FontSize="18" FontWeight="Bold" LetterSpacing="1" Foreground="White" />
+                                </Border>
+                                <TextBlock Text="{Binding HeroTitle}" FontSize="40" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding HeroSubtitle}" FontSize="17" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HeroHasGame}" Margin="0,6,0,0">
+                                <Border Classes="glyph"><TextBlock Text="A" /></Border>
+                                <TextBlock Text="Play from the Remix" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Button>
+
+            <!-- Grid header -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="44,24,44,4">
+                <TextBlock Text="{Binding GridTitle}" FontSize="28" FontWeight="SemiBold" VerticalAlignment="Bottom" />
+                <TextBlock Grid.Column="1" Text="{Binding GridSubtitle}" FontSize="15" Foreground="{StaticResource OmTextMuted}"
+                           VerticalAlignment="Bottom" Margin="16,0,0,4" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Bottom" Margin="0,0,0,4">
+                    <Border Classes="glyph"><TextBlock Text="LB" /></Border>
+                    <Border Classes="glyph"><TextBlock Text="RB" /></Border>
+                </StackPanel>
+            </Grid>
+
+            <!-- Tiles: vertical scrolling grid -->
+            <Grid Grid.Row="2">
+                <ListBox x:Name="TileList" Classes="tiles" Classes.dimmed="{Binding !IsGridFocused}"
+                         ItemsSource="{Binding Tiles}"
+                         SelectedIndex="{Binding SelectedIndex}"
+                         Focusable="False"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                         Padding="34,6,34,24">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.DataTemplates>
+                        <!-- System tile -->
+                        <DataTemplate DataType="vm:SystemTileViewModel">
+                            <Border Classes="tile system" Background="{Binding CoverBrush}">
+                                <Grid RowDefinitions="*,Auto">
+                                    <TextBlock Text="{Binding Title}" FontSize="46" FontWeight="Black" LetterSpacing="2"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" />
+                                    <Border Grid.Row="1" Background="#99000000" Padding="14,9">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding SystemName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Caption}" FontSize="13" Foreground="{StaticResource OmTextMuted}" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                        <!-- Game tile -->
+                        <DataTemplate DataType="vm:GameTileViewModel">
+                            <Border Classes="tile game" Background="{Binding CoverBrush}">
+                                <Grid RowDefinitions="Auto,*,Auto">
+                                    <Grid Margin="10" ColumnDefinitions="Auto,*,Auto">
+                                        <Border Background="#66000000" CornerRadius="4" Padding="6,2">
+                                            <TextBlock Text="{Binding SystemShortName}" FontSize="11" FontWeight="Bold" LetterSpacing="1" />
+                                        </Border>
+                                        <TextBlock Grid.Column="2" Text="★" FontSize="18" Foreground="{StaticResource OmFavorite}" IsVisible="{Binding IsFavorite}" />
+                                    </Grid>
+                                    <Image Grid.Row="1" Width="56" Height="56" Opacity="0.18"
+                                           Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                    <StackPanel Grid.Row="2" Margin="12,0,12,12" Spacing="3">
+                                        <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="DEMO" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.DataTemplates>
+                </ListBox>
+
+                <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16">
+                    <Image Width="84" Height="84" Opacity="0.4"
+                           Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                    <TextBlock Text="{Binding EmptyText}" FontSize="19" Foreground="{StaticResource OmTextMuted}" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Hint bar -->
+            <Border Grid.Row="3" Padding="44,14" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Select" />
+                        <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+                        <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Favorite" />
+                        <Border Classes="glyph"><TextBlock Text="✥" /></Border><TextBlock Classes="hint" Text="Move" />
+                        <Border Classes="glyph"><TextBlock Text="G" /></Border><TextBlock Classes="hint" Text="Add Games" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15"
+                               Text="{Binding StatusMessage, FallbackValue=''}" Foreground="{StaticResource OmAccent}" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{Binding VersionText}"
+                               Foreground="{StaticResource OmTextDim}" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNull}}" />
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

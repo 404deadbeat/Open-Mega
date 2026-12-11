@@ -32,9 +32,8 @@ public partial class App : Application
             var hardware = OperatingSystem.IsWindows()
                 ? new OpenMega.Hardware.HardwareMonitor([new OpenMega.Hardware.RemixExtension()], TimeSpan.FromSeconds(3))
                 : null;
-            desktop.Exit += (_, _) => hardware?.Dispose();
-
-            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, hardware);
+            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware);
+            desktop.Exit += (_, _) => { hardware?.Dispose(); main.Gamepad.Dispose(); };
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

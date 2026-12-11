@@ -1,0 +1,139 @@
+using System.Runtime.InteropServices;
+using Avalonia.Threading;
+using OpenMega.Core.Models;
+using OpenMega.Core.Services;
+
+namespace OpenMega.App.Input;
+
+/// <summary>
+/// Controller support through Windows XInput (Xbox controllers and pads in XInput / "X" mode).
+/// Polls on the UI thread; held directions repeat like a keyboard.
+/// </summary>
+public sealed class GamepadInput : IDisposable
+{
+    public const string SwapABKey = "input.swapab";
+
+    private const ushort DpadUp = 0x0001, DpadDown = 0x0002, DpadLeft = 0x0004, DpadRight = 0x0008,
+        Start = 0x0010, View = 0x0020, LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
+    private const short StickThreshold = 16000;
+    private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(380);
+    private static readonly TimeSpan RepeatRate = TimeSpan.FromMilliseconds(110);
+
+    private readonly ISettingsStore _settings;
+    private readonly DispatcherTimer _timer;
+    private readonly ushort[] _previous = new ushort[4];
+    private readonly bool[] _connected = new bool[4];
+    private readonly Dictionary<InputAction, DateTime> _nextRepeat = [];
+    private DateTime _nextProbe = DateTime.MinValue;
+    private bool _available = OperatingSystem.IsWindows();
+
+    public event Action<InputAction>? Input;
+    /// <summary>Raised when a controller connects or disconnects; the argument is how many are connected.</summary>
+    public event Action<int>? ConnectionChanged;
+
+    public int ConnectedCount => _connected.Count(c => c);
+    public bool SwapAB => _settings.Get(ISettingsStore.GlobalScope, SwapABKey) == "true";
+    private bool _swap;
+    private bool _announced;
+
+    public GamepadInput(ISettingsStore settings)
+    {
+        _settings = settings;
+        _swap = SwapAB;
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => Poll());
+        if (_available) _timer.Start();
+    }
+
+    public void SetSwapAB(bool swap)
+    {
+        _settings.Set(ISettingsStore.GlobalScope, SwapABKey, swap ? "true" : "false");
+        _swap = swap;
+    }
+
+    private void Poll()
+    {
+        var now = DateTime.UtcNow;
+        // XInputGetState on an empty slot is slow, so empty slots are only probed every 2 s.
+        var probe = now >= _nextProbe;
+        if (probe) _nextProbe = now.AddSeconds(2);
+        var before = ConnectedCount;
+
+        ushort combined = 0;
+        for (uint i = 0; i < 4; i++)
+        {
+            if (!_connected[i] && !probe) continue;
+            XInputState s;
+            uint r;
+            try { r = XInputGetState(i, out s); }
+            catch (DllNotFoundException) { _available = false; _timer.Stop(); return; }
+            catch (EntryPointNotFoundException) { _available = false; _timer.Stop(); return; }
+
+            if (r != 0) { _connected[i] = false; _previous[i] = 0; continue; }
+            _connected[i] = true;
+
+            var buttons = s.Gamepad.Buttons;
+            // Left stick acts as a d-pad.
+            if (s.Gamepad.ThumbLY > StickThreshold) buttons |= DpadUp;
+            if (s.Gamepad.ThumbLY < -StickThreshold) buttons |= DpadDown;
+            if (s.Gamepad.ThumbLX < -StickThreshold) buttons |= DpadLeft;
+            if (s.Gamepad.ThumbLX > StickThreshold) buttons |= DpadRight;
+
+            var pressed = (ushort)(buttons & ~_previous[i]);
+            _previous[i] = buttons;
+            combined |= buttons;
+
+            if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
+            if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);
+            if ((pressed & Y) != 0) Fire(InputAction.Favorite);
+            if ((pressed & X) != 0) Fire(InputAction.Favorite);
+            if ((pressed & LB) != 0) Fire(InputAction.PreviousSection);
+            if ((pressed & RB) != 0) Fire(InputAction.NextSection);
+            if ((pressed & Start) != 0) Fire(InputAction.Menu);
+            if ((pressed & View) != 0) Fire(InputAction.AddGames);
+            foreach (var (bit, action) in Directions)
+                if ((pressed & bit) != 0) { Fire(action); _nextRepeat[action] = now + RepeatDelay; }
+        }
+
+        // Held directions repeat.
+        foreach (var (bit, action) in Directions)
+        {
+            if ((combined & bit) == 0) { _nextRepeat.Remove(action); continue; }
+            if (_nextRepeat.TryGetValue(action, out var t) && now >= t)
+            {
+                Fire(action);
+                _nextRepeat[action] = now + RepeatRate;
+            }
+        }
+
+        // The first probe just finds what was already plugged in; only later changes are announced.
+        if (ConnectedCount != before && _announced) ConnectionChanged?.Invoke(ConnectedCount);
+        if (probe) _announced = true;
+    }
+
+    private static readonly (ushort Bit, InputAction Action)[] Directions =
+    [
+        (DpadUp, InputAction.Up), (DpadDown, InputAction.Down), (DpadLeft, InputAction.Left), (DpadRight, InputAction.Right),
+    ];
+
+    private void Fire(InputAction a) => Input?.Invoke(a);
+
+    public void Dispose() => _timer.Stop();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputGamepad
+    {
+        public ushort Buttons;
+        public byte LeftTrigger, RightTrigger;
+        public short ThumbLX, ThumbLY, ThumbRX, ThumbRY;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputState
+    {
+        public uint PacketNumber;
+        public XInputGamepad Gamepad;
+    }
+
+    [DllImport("xinput1_4.dll")]
+    private static extern uint XInputGetState(uint userIndex, out XInputState state);
+}

@@ -110,6 +110,113 @@
         <Setter Property="Opacity" Value="1" />
     </Style>
 
+    <!-- ═════ Sidebar menu (dashboard) ═════ -->
+    <Style Selector="Border.menu">
+        <Setter Property="Padding" Value="18,0" />
+        <Setter Property="Height" Value="58" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.menu TextBlock">
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="Foreground" Value="{StaticResource OmTextDim}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Transitions">
+            <Transitions><DoubleTransition Property="FontSize" Duration="0:0:0.12" /></Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.menu.action TextBlock">
+        <Setter Property="FontSize" Value="19" />
+    </Style>
+    <Style Selector="Border.menu.selected TextBlock">
+        <Setter Property="FontSize" Value="34" />
+        <Setter Property="Foreground" Value="{StaticResource OmText}" />
+    </Style>
+    <Style Selector="Border.menu.action.selected TextBlock">
+        <Setter Property="FontSize" Value="24" />
+    </Style>
+    <Style Selector="Border.menu.focused">
+        <Setter Property="Background" Value="{StaticResource OmSurfaceRaised}" />
+        <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+        <Setter Property="BorderThickness" Value="4,0,0,0" />
+    </Style>
+    <Style Selector="Border.menu:pointerover TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource OmText}" />
+    </Style>
+
+    <!-- ═════ Hero banner ═════ -->
+    <Style Selector="Border.hero">
+        <Setter Property="Height" Value="290" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BorderThickness" Value="0,0,0,3" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.hero.focused">
+        <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+    </Style>
+
+    <!-- ═════ Tile grid ═════ -->
+    <Style Selector="ListBox.tiles">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem:pointerover /template/ ContentPresenter, ListBox.tiles ListBoxItem:selected /template/ ContentPresenter, ListBox.tiles ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.tiles ListBoxItem:selected:focus /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.tiles ListBoxItem /template/ Rectangle">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- Slot = Width 196 + Margin 12+12 = 220 (DashboardView.TileSlot) -->
+    <Style Selector="Border.tile">
+        <Setter Property="Width" Value="196" />
+        <Setter Property="Margin" Value="12" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Opacity" Value="0.8" />
+        <Setter Property="BoxShadow" Value="0 6 18 0 #80000000" />
+        <Setter Property="Transitions">
+            <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.tile.system">
+        <Setter Property="Height" Value="150" />
+    </Style>
+    <Style Selector="Border.tile.game">
+        <Setter Property="Height" Value="262" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.tile">
+        <Setter Property="Opacity" Value="1" />
+        <Setter Property="BorderBrush" Value="{StaticResource OmText}" />
+    </Style>
+    <Style Selector="ListBox.tiles.dimmed ListBoxItem:selected Border.tile">
+        <Setter Property="BorderBrush" Value="#55FFFFFF" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Border.tile">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <!-- ═════ Settings rows ═════ -->
+    <Style Selector="Border.setting">
+        <Setter Property="Padding" Value="24,16" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Background" Value="{StaticResource OmSurface}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.setting.focused">
+        <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+        <Setter Property="Background" Value="{StaticResource OmSurfaceRaised}" />
+    </Style>
+
     <!-- Button glyphs in the hint bar -->
     <Style Selector="Border.glyph">
         <Setter Property="MinWidth" Value="28" />

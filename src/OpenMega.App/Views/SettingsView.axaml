@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             x:Class="OpenMega.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+        <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
+
+        <StackPanel Grid.Row="1" Margin="0,30,0,18" Spacing="6">
+            <TextBlock Text="Settings" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="{Binding AboutText}" FontSize="15" Foreground="{StaticResource OmTextMuted}" />
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Hidden">
+            <StackPanel MaxWidth="1100" HorizontalAlignment="Left" Spacing="10" Margin="0,0,0,24">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingRowViewModel">
+                            <StackPanel Spacing="8" Margin="0,0,0,10">
+                                <TextBlock Text="{Binding Section}" IsVisible="{Binding HasSection}" Margin="4,14,0,2"
+                                           FontSize="13" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                                <Button Classes="bare"
+                                        Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ActivateRowCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="1000">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding Title}" FontSize="20" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Description}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="17" Foreground="{StaticResource OmAccent}"
+                                                       VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis" Margin="20,0,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Message}" FontSize="16" Foreground="{StaticResource OmAccent}"
+                           IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Change" />
+                <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Move" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

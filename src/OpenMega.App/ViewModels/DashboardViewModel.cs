@@ -3,76 +3,60 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenMega.Core.Hardware;
 using OpenMega.Core.Models;
 using OpenMega.Core.Services;
 using OpenMega.Core.Systems;
 
 namespace OpenMega.App.ViewModels;
 
-public enum DashboardFocus { Filters, Games }
+/// <summary>Where the controller focus is on the dashboard.</summary>
+public enum DashboardFocus { Menu, Hero, Grid }
 
-public partial class SectionViewModel(string key, string title) : ObservableObject
+public partial class MenuItemViewModel(string key, string title, bool isAction = false) : ObservableObject
 {
     public string Key { get; } = key;
     public string Title { get; } = title;
-    [ObservableProperty] public partial bool IsSelected { get; set; }
-}
-
-public partial class SystemFilterViewModel(string? systemId, string label, IBrush accent) : ObservableObject
-{
-    public string? SystemId { get; } = systemId;
-    public string Label { get; } = label;
-    public IBrush Accent { get; } = accent;
+    /// <summary>Opens another screen instead of filling the grid.</summary>
+    public bool IsAction { get; } = isAction;
     [ObservableProperty] public partial bool IsSelected { get; set; }
     [ObservableProperty] public partial bool IsFocused { get; set; }
 }
 
-public partial class GameTileViewModel : ObservableObject
+/// <summary>Anything shown in the dashboard grid: a system or a game.</summary>
+public abstract partial class TileViewModel : ObservableObject
 {
-    public GameTileViewModel(LibraryEntry entry)
-    {
-        Entry = entry;
-        var sys = KnownSystems.Get(entry.Game.SystemId);
-        System = sys;
-        var c = Color.Parse(sys.AccentColor);
-        CoverBrush = new LinearGradientBrush
-        {
-            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
-            EndPoint = new Avalonia.RelativePoint(1, 1, Avalonia.RelativeUnit.Relative),
-            GradientStops =
-            {
-                new GradientStop(c, 0),
-                new GradientStop(Color.FromRgb((byte)(c.R * 0.25), (byte)(c.G * 0.25), (byte)(c.B * 0.25)), 1),
-            },
-        };
-        AccentBrush = new SolidColorBrush(c);
-        IsFavorite = entry.Stats.IsFavorite;
-    }
-
-    public LibraryEntry Entry { get; }
-    public GameSystem System { get; }
-    public long Id => Entry.Game.Id;
-    public string Title => Entry.Game.Title;
+    public abstract string Title { get; }
+    public abstract string Caption { get; }
+    public abstract GameSystem System { get; }
+    public IBrush CoverBrush => SystemBrushes.Cover(System);
+    public IBrush AccentBrush => SystemBrushes.Accent(System);
     public string SystemShortName => System.ShortName;
     public string SystemName => System.Name;
-    public IBrush CoverBrush { get; }
-    public IBrush AccentBrush { get; }
-    public bool IsDemo => Entry.Game.IsDemo;
-    public string Description => Entry.Game.Description ?? "No description yet.";
+}
 
-    public string MetaLine => string.Join("  ·  ", new[]
-    {
-        System.Name,
-        Entry.Game.Year?.ToString(),
-        Entry.Game.Publisher,
-        Entry.Game.Genre,
-    }.Where(s => !string.IsNullOrWhiteSpace(s)));
+public sealed class SystemTileViewModel(GameSystem system, int count) : TileViewModel
+{
+    public override GameSystem System { get; } = system;
+    public override string Title => System.ShortName;
+    public override string Caption => $"{count:N0} game{(count == 1 ? "" : "s")}";
+    public string Maker => System.Manufacturer;
+}
+
+public partial class GameTileViewModel(LibraryEntry entry) : TileViewModel
+{
+    public LibraryEntry Entry { get; } = entry;
+    public override GameSystem System { get; } = KnownSystems.Get(entry.Game.SystemId);
+    public long Id => Entry.Game.Id;
+    public override string Title => Entry.Game.Title;
+    public override string Caption => System.Name;
+    public bool IsDemo => Entry.Game.IsDemo;
+
+    [ObservableProperty] public partial bool IsFavorite { get; set; } = entry.Stats.IsFavorite;
 
     public string PlayLine => Entry.Stats.LastPlayed is { } lp
-        ? $"Last played {Humanize(lp)}  ·  {Entry.Stats.PlayCount} session{(Entry.Stats.PlayCount == 1 ? "" : "s")}  ·  {(int)Entry.Stats.PlayTime.TotalHours}h {Entry.Stats.PlayTime.Minutes}m"
-        : $"Never played  ·  Added {Humanize(Entry.Game.AddedAt)}";
-
-    [ObservableProperty] public partial bool IsFavorite { get; set; }
+        ? $"Last played {Humanize(lp)} · {Entry.Stats.PlayCount} session{(Entry.Stats.PlayCount == 1 ? "" : "s")}"
+        : $"Never played · added {Humanize(Entry.Game.AddedAt)}";
 
     private static string Humanize(DateTime utc)
     {
@@ -86,62 +70,102 @@ public partial class GameTileViewModel : ObservableObject
     }
 }
 
+internal static class SystemBrushes
+{
+    private static readonly Dictionary<string, (IBrush Cover, IBrush Accent, IBrush Hero)> Cache = [];
+
+    public static IBrush Cover(GameSystem s) => Get(s).Cover;
+    public static IBrush Accent(GameSystem s) => Get(s).Accent;
+    public static IBrush Hero(GameSystem s) => Get(s).Hero;
+
+    private static (IBrush Cover, IBrush Accent, IBrush Hero) Get(GameSystem s)
+    {
+        if (Cache.TryGetValue(s.Id, out var b)) return b;
+        var c = Color.Parse(s.AccentColor);
+        Color Dim(double f) => Color.FromRgb((byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f));
+        var cover = new LinearGradientBrush
+        {
+            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
+            EndPoint = new Avalonia.RelativePoint(1, 1, Avalonia.RelativeUnit.Relative),
+            GradientStops = { new GradientStop(c, 0), new GradientStop(Dim(0.22), 1) },
+        };
+        var hero = new LinearGradientBrush
+        {
+            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
+            EndPoint = new Avalonia.RelativePoint(1, 0, Avalonia.RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.Parse("#08090C"), 0.35), new GradientStop(Dim(0.55), 1) },
+        };
+        b = (cover, new SolidColorBrush(c), hero);
+        Cache[s.Id] = b;
+        return b;
+    }
+}
+
 public partial class DashboardViewModel : ViewModelBase, IInputHandler
 {
-    private const string SectionSettingKey = "dashboard.section";
-    private const string FilterSettingKey = "dashboard.system";
+    private const string MenuSettingKey = "dashboard.menu";
+    private const string SystemSettingKey = "dashboard.system";
 
     private readonly ILibraryRepository _library;
     private readonly ISettingsStore _settings;
     private readonly UserProfile _profile;
     private readonly string _scope;
-    private List<LibraryEntry> _entries = [];
     private readonly DispatcherTimer _statusTimer;
+    private List<LibraryEntry> _entries = [];
+    private string? _openSystem; // My Games: null = system grid, else that system's games
+    private bool _remixConnected;
+    private DiscInfo? _disc;
 
-    public ObservableCollection<SectionViewModel> Sections { get; } =
+    public ObservableCollection<MenuItemViewModel> Menu { get; } =
     [
-        new("recent", "Recently Played"),
+        new("mygames", "My Games"),
         new("favorites", "Favorites"),
+        new("recent", "Recently Played"),
         new("added", "Recently Added"),
-        new("all", "All Games"),
+        new("addgames", "Add Games", isAction: true),
+        new("hardware", "Hardware", isAction: true),
+        new("settings", "Settings", isAction: true),
     ];
 
-    public ObservableCollection<SystemFilterViewModel> Filters { get; } = [];
-    public ObservableCollection<GameTileViewModel> Games { get; } = [];
+    public ObservableCollection<TileViewModel> Tiles { get; } = [];
 
-    [ObservableProperty] public partial GameTileViewModel? SelectedGame { get; set; }
+    /// <summary>Raised when a menu entry that opens another screen is chosen (Add Games, Hardware).</summary>
+    public event Action<string>? OpenScreenRequested;
+
     [ObservableProperty] public partial int SelectedIndex { get; set; } = -1;
-    [ObservableProperty] public partial DashboardFocus Focus { get; set; } = DashboardFocus.Games;
-    [ObservableProperty] public partial string Clock { get; set; } = "";
-    [ObservableProperty] public partial string? StatusMessage { get; set; }
+    [ObservableProperty] public partial TileViewModel? SelectedTile { get; set; }
+    [ObservableProperty] public partial DashboardFocus Focus { get; set; } = DashboardFocus.Grid;
+    [ObservableProperty] public partial bool IsGridFocused { get; set; } = true;
+    [ObservableProperty] public partial bool IsHeroFocused { get; set; }
+    [ObservableProperty] public partial bool IsMenuFocused { get; set; }
+    /// <summary>Tiles per row; set by the view from its width.</summary>
+    [ObservableProperty] public partial int Columns { get; set; } = 5;
+
+    [ObservableProperty] public partial string GridTitle { get; set; } = "";
+    [ObservableProperty] public partial string GridSubtitle { get; set; } = "";
     [ObservableProperty] public partial bool IsEmpty { get; set; }
     [ObservableProperty] public partial string EmptyText { get; set; } = "";
-    [ObservableProperty] public partial string CountText { get; set; } = "";
+    [ObservableProperty] public partial string Clock { get; set; } = "";
+    [ObservableProperty] public partial string? StatusMessage { get; set; }
 
+    // Hero banner: what's in the Remix
+    [ObservableProperty] public partial string HeroLabel { get; set; } = "IN THE REMIX";
+    [ObservableProperty] public partial string HeroTag { get; set; } = "";
+    [ObservableProperty] public partial bool HasHeroTag { get; set; }
+    [ObservableProperty] public partial IBrush HeroTagBrush { get; set; } = Brushes.Transparent;
+    [ObservableProperty] public partial string HeroTitle { get; set; } = "Checking the Remix…";
+    [ObservableProperty] public partial string HeroSubtitle { get; set; } = "";
+    [ObservableProperty] public partial IBrush HeroBrush { get; set; } = new SolidColorBrush(Color.Parse("#101217"));
+    [ObservableProperty] public partial bool HeroHasGame { get; set; }
+    [ObservableProperty] public partial IBrush RemixDotBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
     [ObservableProperty] public partial string RemixText { get; set; } = "Remix: checking…";
-    [ObservableProperty] public partial IBrush RemixBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
-
-    public void UpdateHardware(IReadOnlyList<OpenMega.Core.Hardware.HardwareSnapshot> snaps)
-    {
-        var remix = snaps.FirstOrDefault(s => s.ExtensionId == "remix");
-        if (remix is null) return;
-        var was = RemixText;
-        RemixText = remix.IsConnected
-            ? remix.Disc is { } d ? $"Remix · {d.Title ?? d.SystemName}" : "Remix connected"
-            : "Remix not connected";
-        RemixBrush = new SolidColorBrush(Color.Parse(remix.IsConnected ? "#22D3C5" : "#5C6272"));
-        if (was.StartsWith("Remix connected") && !remix.IsConnected) ShowStatus("Remix disconnected");
-        else if (was == "Remix not connected" && remix.IsConnected) ShowStatus("Remix connected");
-    }
 
     public string ProfileName => _profile.Name;
     public string ProfileInitial => _profile.Name[..1].ToUpperInvariant();
     public IBrush ProfileBrush => new SolidColorBrush(Color.Parse(_profile.AvatarColor));
-    public bool HasDemoGames => _entries.Any(e => e.Game.IsDemo);
     public string VersionText => "OpenMega 0.1.0 beta 1";
 
-    private SectionViewModel CurrentSection => Sections.First(s => s.IsSelected);
-    private SystemFilterViewModel? CurrentFilter => Filters.FirstOrDefault(f => f.IsSelected);
+    private MenuItemViewModel CurrentMenu => Menu.First(m => m.IsSelected);
 
     public DashboardViewModel(ILibraryRepository library, ISettingsStore settings, UserProfile profile)
     {
@@ -152,85 +176,31 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _statusTimer.Tick += (_, _) => { StatusMessage = null; _statusTimer.Stop(); };
-
-        UpdateClock();
+        RefreshClock();
         var clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         clockTimer.Tick += (_, _) => UpdateClock();
         clockTimer.Start();
 
-        LoadLibrary();
-
-        var savedSection = _settings.Get(_scope, SectionSettingKey);
-        var section = Sections.FirstOrDefault(s => s.Key == savedSection)
-                      ?? (_entries.Any(e => e.Stats.LastPlayed != null) ? Sections[0] : Sections[3]);
-        section.IsSelected = true;
-
-        var savedFilter = _settings.Get(_scope, FilterSettingKey);
-        (Filters.FirstOrDefault(f => f.SystemId == savedFilter) ?? Filters[0]).IsSelected = true;
-
-        RefreshGames();
-    }
-
-    private void UpdateClock() => Clock = DateTime.Now.ToString("h:mm tt");
-
-    /// <summary>Reloads the library after games were added.</summary>
-    public void ReloadLibrary()
-    {
-        LoadLibrary();
-        if (!Filters.Any(f => f.IsSelected)) Filters[0].IsSelected = true;
-        RefreshGames();
-    }
-
-    private void LoadLibrary()
-    {
         _entries = _library.GetLibrary(_profile.Id).ToList();
-        var selectedId = CurrentFilter?.SystemId;
-        Filters.Clear();
-        Filters.Add(new SystemFilterViewModel(null, "All Systems", Brushes.White));
-        foreach (var sys in KnownSystems.All.Where(s => _entries.Any(e => e.Game.SystemId == s.Id)))
-            Filters.Add(new SystemFilterViewModel(sys.Id, sys.ShortName, new SolidColorBrush(Color.Parse(sys.AccentColor))));
-        if (selectedId != null)
-            (Filters.FirstOrDefault(f => f.SystemId == selectedId) ?? Filters[0]).IsSelected = true;
-        OnPropertyChanged(nameof(HasDemoGames));
+        var saved = _settings.Get(_scope, MenuSettingKey);
+        (Menu.FirstOrDefault(m => m.Key == saved && !m.IsAction) ?? Menu[0]).IsSelected = true;
+        var savedSystem = _settings.Get(_scope, SystemSettingKey);
+        if (CurrentMenu.Key == "mygames" && !string.IsNullOrEmpty(savedSystem) && _entries.Any(e => e.Game.SystemId == savedSystem))
+            _openSystem = savedSystem;
+        RefreshTiles();
+        UpdateFocusFlags();
+        ApplyHero();
     }
 
-    private void RefreshGames(long? keepGameId = null)
+    private bool _clock24;
+
+    public void RefreshClock()
     {
-        keepGameId ??= SelectedGame?.Id;
-        IEnumerable<LibraryEntry> q = _entries;
-        if (CurrentFilter?.SystemId is { } sys) q = q.Where(e => e.Game.SystemId == sys);
-
-        q = CurrentSection.Key switch
-        {
-            "recent" => q.Where(e => e.Stats.LastPlayed != null).OrderByDescending(e => e.Stats.LastPlayed),
-            "favorites" => q.Where(e => e.Stats.IsFavorite).OrderBy(e => e.Game.Title),
-            "added" => q.OrderByDescending(e => e.Game.AddedAt).Take(50),
-            _ => q.OrderBy(e => e.Game.Title, StringComparer.CurrentCultureIgnoreCase),
-        };
-
-        Games.Clear();
-        foreach (var e in q) Games.Add(new GameTileViewModel(e));
-
-        IsEmpty = Games.Count == 0;
-        EmptyText = CurrentSection.Key switch
-        {
-            "recent" => "Nothing played yet. Games you play will show up here.",
-            "favorites" => "No favorites yet. Press Y (or F) on a game to add it.",
-            _ => "No games found for this system.",
-        };
-        CountText = $"{Games.Count} game{(Games.Count == 1 ? "" : "s")}";
-
-        var idx = keepGameId is { } id ? Games.ToList().FindIndex(g => g.Id == id) : -1;
-        SelectedIndex = Games.Count == 0 ? -1 : Math.Max(0, idx);
+        _clock24 = _settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.Clock24Key) == "true";
+        UpdateClock();
     }
 
-    partial void OnSelectedIndexChanged(int value) =>
-        SelectedGame = value >= 0 && value < Games.Count ? Games[value] : null;
-
-    partial void OnFocusChanged(DashboardFocus value)
-    {
-        foreach (var f in Filters) f.IsFocused = value == DashboardFocus.Filters && f.IsSelected;
-    }
+    private void UpdateClock() => Clock = DateTime.Now.ToString(_clock24 ? "HH:mm" : "h:mm tt");
 
     public void ShowStatus(string message)
     {
@@ -239,83 +209,284 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         _statusTimer.Start();
     }
 
-    [RelayCommand]
-    public void SelectSection(SectionViewModel section)
+    // ───────────── library / grid ─────────────
+
+    public void ReloadLibrary()
     {
-        foreach (var s in Sections) s.IsSelected = s == section;
-        _settings.Set(_scope, SectionSettingKey, section.Key);
-        RefreshGames();
+        _entries = _library.GetLibrary(_profile.Id).ToList();
+        if (_openSystem != null && !_entries.Any(e => e.Game.SystemId == _openSystem)) _openSystem = null;
+        RefreshTiles();
+    }
+
+    private void RefreshTiles(object? keep = null)
+    {
+        keep ??= SelectedTile switch { GameTileViewModel g => g.Id, SystemTileViewModel s => s.System.Id, _ => null };
+        Tiles.Clear();
+        var key = CurrentMenu.Key;
+
+        if (key == "mygames" && _openSystem is null)
+        {
+            foreach (var g in _entries.GroupBy(e => e.Game.SystemId)
+                         .OrderBy(g => KnownSystems.All.ToList().FindIndex(s => s.Id == g.Key) is var i && i < 0 ? 999 : i))
+                Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
+            GridTitle = "My Games";
+            GridSubtitle = $"{_entries.Count:N0} games on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}";
+            EmptyText = "No games yet. Choose Add Games (or press G) to scan a folder.";
+        }
+        else
+        {
+            IEnumerable<LibraryEntry> q = _entries;
+            if (key == "mygames") q = q.Where(e => e.Game.SystemId == _openSystem);
+            q = key switch
+            {
+                "favorites" => q.Where(e => e.Stats.IsFavorite).OrderBy(e => e.Game.Title, StringComparer.CurrentCultureIgnoreCase),
+                "recent" => q.Where(e => e.Stats.LastPlayed != null).OrderByDescending(e => e.Stats.LastPlayed),
+                "added" => q.OrderByDescending(e => e.Game.AddedAt).ThenBy(e => e.Game.Title).Take(60),
+                _ => q.OrderBy(e => e.Game.Title, StringComparer.CurrentCultureIgnoreCase),
+            };
+            foreach (var e in q) Tiles.Add(new GameTileViewModel(e));
+
+            GridTitle = key == "mygames" ? KnownSystems.Get(_openSystem!).Name : CurrentMenu.Title;
+            GridSubtitle = $"{Tiles.Count:N0} game{(Tiles.Count == 1 ? "" : "s")}" + (key == "mygames" ? " · B to go back to systems" : "");
+            EmptyText = key switch
+            {
+                "favorites" => "No favorites yet. Press Y (or F) on a game to add it.",
+                "recent" => "Nothing played yet. Games you play show up here.",
+                _ => "No games here yet.",
+            };
+        }
+
+        IsEmpty = Tiles.Count == 0;
+        var idx = keep switch
+        {
+            long id => Tiles.ToList().FindIndex(t => t is GameTileViewModel g && g.Id == id),
+            string sys => Tiles.ToList().FindIndex(t => t is SystemTileViewModel s && s.System.Id == sys),
+            _ => -1,
+        };
+        SelectedIndex = -1;
+        SelectedIndex = Tiles.Count == 0 ? -1 : Math.Max(0, idx);
+    }
+
+    partial void OnSelectedIndexChanged(int value) =>
+        SelectedTile = value >= 0 && value < Tiles.Count ? Tiles[value] : null;
+
+    partial void OnFocusChanged(DashboardFocus value) => UpdateFocusFlags();
+
+    private void UpdateFocusFlags()
+    {
+        IsGridFocused = Focus == DashboardFocus.Grid;
+        IsHeroFocused = Focus == DashboardFocus.Hero;
+        IsMenuFocused = Focus == DashboardFocus.Menu;
+        foreach (var m in Menu) m.IsFocused = IsMenuFocused && m.IsSelected;
+    }
+
+    // ───────────── Remix hero ─────────────
+
+    public void UpdateHardware(IReadOnlyList<HardwareSnapshot> snaps)
+    {
+        var remix = snaps.FirstOrDefault(s => s.ExtensionId == "remix");
+        if (remix is null) return;
+
+        var wasConnected = _remixConnected;
+        var oldDisc = _disc;
+        _remixConnected = remix.IsConnected;
+        _disc = remix.Disc;
+
+        if (wasConnected != _remixConnected && RemixText != "Remix: checking…")
+            ShowStatus(_remixConnected ? "Remix connected" : "Remix disconnected");
+        if (_disc != null && (oldDisc is null || oldDisc.Title != _disc.Title))
+            ShowStatus($"Disc inserted: {_disc.Title ?? _disc.SystemName}");
+
+        RemixText = _remixConnected ? "Remix connected" : "Remix not connected";
+        RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
+        ApplyHero();
+    }
+
+    private void ApplyHero()
+    {
+        if (_disc is { } d)
+        {
+            var sys = d.SystemId != null ? KnownSystems.Get(d.SystemId) : null;
+            HeroLabel = "IN THE REMIX · DISC";
+            HasHeroTag = sys != null;
+            HeroTag = sys?.ShortName ?? "";
+            HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
+            HeroTitle = d.Title ?? d.VolumeLabel ?? "Unknown disc";
+            HeroSubtitle = string.Join("  ·  ", new[] { d.SystemName, d.ProductCode, "Drive " + d.Drive.TrimEnd('\\') }
+                .Where(s => !string.IsNullOrWhiteSpace(s)));
+            HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
+            HeroHasGame = sys != null;
+        }
+        else
+        {
+            HeroLabel = "IN THE REMIX";
+            HasHeroTag = false;
+            HeroHasGame = false;
+            HeroBrush = new SolidColorBrush(Color.Parse("#101217"));
+            if (_remixConnected)
+            {
+                HeroTitle = "Insert a game";
+                HeroSubtitle = "Put a disc in the Remix drive and it appears here. Cartridges in Element Modules can't be read yet.";
+            }
+            else
+            {
+                HeroTitle = "Remix not connected";
+                HeroSubtitle = "Connect the Polymega Remix over USB to play games from it.";
+            }
+        }
+    }
+
+    // ───────────── actions ─────────────
+
+    [RelayCommand]
+    public void SelectMenu(MenuItemViewModel item)
+    {
+        if (item.IsAction)
+        {
+            OpenScreenRequested?.Invoke(item.Key);
+            return;
+        }
+        var changed = !item.IsSelected;
+        foreach (var m in Menu) m.IsSelected = m == item;
+        UpdateFocusFlags();
+        _settings.Set(_scope, MenuSettingKey, item.Key);
+        if (changed || item.Key == "mygames") { if (item.Key == "mygames") SetOpenSystem(null); else RefreshTiles(); }
+    }
+
+    private void SetOpenSystem(string? systemId)
+    {
+        var previous = _openSystem;
+        _openSystem = systemId;
+        _settings.Set(_scope, SystemSettingKey, systemId ?? "");
+        RefreshTiles(systemId is null ? previous : null);
     }
 
     [RelayCommand]
-    public void SelectFilter(SystemFilterViewModel filter)
+    public void ActivateTile(TileViewModel? tile)
     {
-        foreach (var f in Filters)
+        tile ??= SelectedTile;
+        switch (tile)
         {
-            f.IsSelected = f == filter;
-            f.IsFocused = f.IsSelected && Focus == DashboardFocus.Filters;
+            case SystemTileViewModel s:
+                SetOpenSystem(s.System.Id);
+                break;
+            case GameTileViewModel g:
+                ShowStatus(g.IsDemo
+                    ? $"“{g.Title}” is a demo entry. Launching games arrives with emulator integration."
+                    : "Launching games arrives with emulator integration in a later beta.");
+                break;
         }
-        _settings.Set(_scope, FilterSettingKey, filter.SystemId ?? "");
-        RefreshGames();
+    }
+
+    [RelayCommand]
+    public void PlayRemix()
+    {
+        if (_disc is null) { ShowStatus(HeroTitle); return; }
+        ShowStatus("Playing discs from the Remix arrives with emulator integration.");
     }
 
     [RelayCommand]
     public void ToggleFavorite()
     {
-        if (SelectedGame is not { } g) return;
+        if (SelectedTile is not GameTileViewModel g) return;
         var fav = !g.IsFavorite;
         _library.SetFavorite(_profile.Id, g.Id, fav);
         g.IsFavorite = fav;
         g.Entry.Stats.IsFavorite = fav;
         ShowStatus(fav ? $"Added “{g.Title}” to Favorites" : $"Removed “{g.Title}” from Favorites");
-        if (CurrentSection.Key == "favorites") RefreshGames();
+        if (CurrentMenu.Key == "favorites") RefreshTiles();
     }
 
-    [RelayCommand]
-    public void Launch()
-    {
-        if (SelectedGame is not { } g) return;
-        if (g.IsDemo)
-        {
-            ShowStatus($"“{g.Title}” is a demo entry. Game launching arrives with emulator integration.");
-            return;
-        }
-        ShowStatus("Emulator integration arrives in a later beta.");
-    }
+    // ───────────── controller / keyboard ─────────────
 
     public void HandleInput(InputAction action)
     {
+        switch (Focus)
+        {
+            case DashboardFocus.Menu: MenuInput(action); break;
+            case DashboardFocus.Hero: HeroInput(action); break;
+            default: GridInput(action); break;
+        }
+
+        if (action is InputAction.PreviousSection or InputAction.NextSection)
+        {
+            var sections = Menu.Where(m => !m.IsAction).ToList();
+            var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
+            SelectMenu(sections[(i + sections.Count) % sections.Count]);
+        }
+        if (action == InputAction.Favorite) ToggleFavorite();
+    }
+
+    private void MenuInput(InputAction action)
+    {
+        var i = Menu.IndexOf(CurrentMenu);
         switch (action)
         {
-            case InputAction.Left when Focus == DashboardFocus.Games:
-                if (SelectedIndex > 0) SelectedIndex--;
+            case InputAction.Up when i > 0:
+                MoveMenu(i - 1);
                 break;
-            case InputAction.Right when Focus == DashboardFocus.Games:
-                if (SelectedIndex < Games.Count - 1) SelectedIndex++;
+            case InputAction.Down when i < Menu.Count - 1:
+                MoveMenu(i + 1);
                 break;
-            case InputAction.Left or InputAction.Right when Focus == DashboardFocus.Filters:
-                var i = Filters.IndexOf(CurrentFilter!) + (action == InputAction.Right ? 1 : -1);
-                if (i >= 0 && i < Filters.Count) SelectFilter(Filters[i]);
-                break;
-            case InputAction.Up:
-                Focus = DashboardFocus.Filters;
-                break;
-            case InputAction.Down:
-                Focus = DashboardFocus.Games;
-                break;
-            case InputAction.PreviousSection or InputAction.NextSection:
-                var s = Sections.IndexOf(CurrentSection) + (action == InputAction.NextSection ? 1 : -1);
-                SelectSection(Sections[(s + Sections.Count) % Sections.Count]);
+            case InputAction.Right or InputAction.Back:
+                Focus = DashboardFocus.Grid;
                 break;
             case InputAction.Confirm:
-                if (Focus == DashboardFocus.Filters) Focus = DashboardFocus.Games;
-                else Launch();
+                if (CurrentMenu.IsAction) OpenScreenRequested?.Invoke(CurrentMenu.Key);
+                else Focus = DashboardFocus.Grid;
+                break;
+        }
+    }
+
+    // Moving through the menu previews each section; action entries are only highlighted.
+    private void MoveMenu(int index)
+    {
+        var item = Menu[index];
+        foreach (var m in Menu) m.IsSelected = m == item;
+        if (!item.IsAction)
+        {
+            _settings.Set(_scope, MenuSettingKey, item.Key);
+            if (item.Key == "mygames") _openSystem = null;
+            RefreshTiles();
+        }
+        UpdateFocusFlags();
+    }
+
+    private void HeroInput(InputAction action)
+    {
+        switch (action)
+        {
+            case InputAction.Down or InputAction.Back: Focus = DashboardFocus.Grid; break;
+            case InputAction.Left: Focus = DashboardFocus.Menu; break;
+            case InputAction.Confirm: PlayRemix(); break;
+        }
+    }
+
+    private void GridInput(InputAction action)
+    {
+        var cols = Math.Max(1, Columns);
+        var i = SelectedIndex;
+        switch (action)
+        {
+            case InputAction.Left:
+                if (i % cols == 0 || i < 0) Focus = DashboardFocus.Menu; else SelectedIndex = i - 1;
+                break;
+            case InputAction.Right:
+                if (i >= 0 && i < Tiles.Count - 1 && (i + 1) % cols != 0) SelectedIndex = i + 1;
+                break;
+            case InputAction.Up:
+                if (i - cols >= 0) SelectedIndex = i - cols; else Focus = DashboardFocus.Hero;
+                break;
+            case InputAction.Down:
+                if (i + cols < Tiles.Count) SelectedIndex = i + cols;
+                else if (i / cols < (Tiles.Count - 1) / cols) SelectedIndex = Tiles.Count - 1; // short last row
+                break;
+            case InputAction.Confirm:
+                ActivateTile(null);
                 break;
             case InputAction.Back:
-                Focus = DashboardFocus.Games;
-                break;
-            case InputAction.Favorite:
-                ToggleFavorite();
+                if (CurrentMenu.Key == "mygames" && _openSystem != null) SetOpenSystem(null);
+                else Focus = DashboardFocus.Menu;
                 break;
         }
     }
