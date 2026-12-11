@@ -30,9 +30,15 @@ public abstract partial class TileViewModel : ObservableObject
     public abstract string Caption { get; }
     public abstract GameSystem System { get; }
     public IBrush CoverBrush => SystemBrushes.Cover(System);
+    public IBrush StageBrush => SystemBrushes.Stage(System);
     public IBrush AccentBrush => SystemBrushes.Accent(System);
     public string SystemShortName => System.ShortName;
     public string SystemName => System.Name;
+
+    /// <summary>The console photo (system tiles) or box art (game tiles), once loaded.</summary>
+    [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? Picture { get; set; }
+    public bool HasPicture => Picture != null;
+    partial void OnPictureChanged(Avalonia.Media.Imaging.Bitmap? value) => OnPropertyChanged(nameof(HasPicture));
 }
 
 public sealed class SystemTileViewModel(GameSystem system, int count) : TileViewModel
@@ -77,6 +83,25 @@ internal static class SystemBrushes
     public static IBrush Cover(GameSystem s) => Get(s).Cover;
     public static IBrush Accent(GameSystem s) => Get(s).Accent;
     public static IBrush Hero(GameSystem s) => Get(s).Hero;
+
+    /// <summary>A dark stage with a soft glow in the system's colour, for console photos.</summary>
+    public static IBrush Stage(GameSystem s)
+    {
+        if (StageCache.TryGetValue(s.Id, out var b)) return b;
+        var c = Color.Parse(s.AccentColor);
+        b = new RadialGradientBrush
+        {
+            Center = new Avalonia.RelativePoint(0.5, 0.62, Avalonia.RelativeUnit.Relative),
+            GradientOrigin = new Avalonia.RelativePoint(0.5, 0.62, Avalonia.RelativeUnit.Relative),
+            RadiusX = new Avalonia.RelativeScalar(0.75, Avalonia.RelativeUnit.Relative),
+            RadiusY = new Avalonia.RelativeScalar(0.75, Avalonia.RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.FromArgb(0x70, c.R, c.G, c.B), 0), new GradientStop(Color.Parse("#14161C"), 1) },
+        };
+        StageCache[s.Id] = b;
+        return b;
+    }
+
+    private static readonly Dictionary<string, IBrush> StageCache = [];
 
     private static (IBrush Cover, IBrush Accent, IBrush Hero) Get(GameSystem s)
     {
@@ -247,7 +272,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
                          .OrderBy(g => KnownSystems.All.ToList().FindIndex(s => s.Id == g.Key) is var i && i < 0 ? 999 : i))
                 Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
             GridTitle = "My Games";
-            GridSubtitle = $"{_entries.Count:N0} games on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}";
+            GridSubtitle = $"{_entries.Count:N0} game{(_entries.Count == 1 ? "" : "s")} on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}";
             EmptyText = "No games yet. Choose Add Games (or press G) to scan a folder.";
         }
         else
@@ -273,6 +298,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             };
         }
 
+        LoadTilePictures();
         IsEmpty = Tiles.Count == 0;
         var idx = keep switch
         {
@@ -298,6 +324,36 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     }
 
     // ───────────── Remix hero ─────────────
+
+    /// <summary>Loads console photos and box art for the tiles (set by the main view model).</summary>
+    public OpenMega.App.Services.TileArt? TileArt
+    {
+        get => _tileArt;
+        set { _tileArt = value; LoadTilePictures(); }
+    }
+    private OpenMega.App.Services.TileArt? _tileArt;
+
+    /// <summary>Fills in each tile's picture in the background; tiles without one keep their coloured look.</summary>
+    private void LoadTilePictures()
+    {
+        if (TileArt is not { } art) return;
+        foreach (var tile in Tiles.ToList())
+        {
+            var load = tile switch
+            {
+                SystemTileViewModel s => art.Console(s.System.Id),
+                GameTileViewModel g => art.BoxArt(g.System.Id, g.Title),
+                _ => null,
+            };
+            if (load is null) continue;
+            if (load.IsCompletedSuccessfully) { tile.Picture = load.Result; continue; }
+            load.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully && t.Result is { } bmp)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => tile.Picture = bmp);
+            }, TaskScheduler.Default);
+        }
+    }
 
     /// <summary>Testing: show a cartridge on the banner without the Remix.</summary>
     private bool _fakeCart;
@@ -441,11 +497,11 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroTag = sys?.ShortName ?? "";
             HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
             HeroTitle = d.Title ?? d.VolumeLabel ?? "Unknown disc";
-            HeroSubtitle = string.Join("  ·  ", new[] { d.SystemName, d.ProductCode, "Drive " + d.Drive.TrimEnd('\\') }
+            HeroSubtitle = string.Join("  ·  ", new[] { d.SystemName, d.ProductCode, OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode), "Drive " + d.Drive.TrimEnd('\\') }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
-            ShowArt(sys?.Id, d.Title, null);
+            ShowArt(sys?.Id, d.Title, OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode));
         }
         else if (_cart is { } c)
         {
@@ -461,7 +517,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             {
                 HeroTitle = _cartGame?.Title ?? $"{sys?.Name ?? c.ModuleType} cartridge";
                 HeroSubtitle = _cartGame != null
-                    ? $"{sys?.Name ?? c.ModuleType} cartridge{(_cartGame.Value.Code is { } code ? " · " + code : "")}"
+                    ? $"{sys?.Name ?? c.ModuleType} cartridge{(_cartGame.Value.Code is { } code ? " · " + code : "")}{(OpenMega.Core.Artwork.GameArt.N64Region(_cartGame.Value.Code) is { } rg ? " · " + rg : "")}"
                     : $"In the {module}.";
                 HeroHasGame = true;
                 if (_cartGame is { } g && sys != null) ShowArt(sys.Id, g.Title, OpenMega.Core.Artwork.GameArt.N64Region(g.Code));

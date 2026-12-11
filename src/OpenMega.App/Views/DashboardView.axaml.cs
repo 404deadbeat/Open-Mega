@@ -6,8 +6,8 @@ namespace OpenMega.App.Views;
 
 public partial class DashboardView : UserControl
 {
-    /// <summary>Tile width including its margin; must match Border.tile in OpenMegaStyles.axaml.</summary>
-    private const double TileSlot = 220;
+    /// <summary>Tile widths including their margins; must match Border.tile in OpenMegaStyles.axaml.</summary>
+    private const double GameSlot = 220, SystemSlot = 324;
 
     public DashboardView()
     {
@@ -22,10 +22,19 @@ public partial class DashboardView : UserControl
         };
     }
 
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        // Console tiles are wider than game tiles: recount the columns whenever the grid changes.
+        if (DataContext is DashboardViewModel vm)
+            vm.Tiles.CollectionChanged += (_, _) => UpdateColumns(TileList.Bounds.Width);
+    }
+
     private void UpdateColumns(double width)
     {
-        if (DataContext is not DashboardViewModel vm) return;
+        if (DataContext is not DashboardViewModel vm || width <= 0) return;
         var usable = width - TileList.Padding.Left - TileList.Padding.Right;
-        vm.Columns = Math.Max(1, (int)(usable / TileSlot));
+        var slot = vm.Tiles.FirstOrDefault() is SystemTileViewModel ? SystemSlot : GameSlot;
+        vm.Columns = Math.Max(1, (int)(usable / slot));
     }
 }

@@ -131,37 +131,54 @@
                         <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                     </ListBox.ItemsPanel>
                     <ListBox.DataTemplates>
-                        <!-- System tile -->
+                        <!-- System tile: the console on a dark stage lit in the system's colour, name underneath -->
                         <DataTemplate DataType="vm:SystemTileViewModel">
-                            <Border Classes="tile system" Background="{Binding CoverBrush}">
+                            <Border Classes="tile system" Background="{Binding StageBrush}">
                                 <Grid RowDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding Title}" FontSize="46" FontWeight="Black" LetterSpacing="2"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" />
-                                    <Border Grid.Row="1" Background="#99000000" Padding="14,9">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="{Binding SystemName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Caption}" FontSize="13" Foreground="{StaticResource OmTextMuted}" Margin="8,0,0,0" />
-                                        </Grid>
-                                    </Border>
+                                    <TextBlock Text="{Binding Title}" FontSize="52" FontWeight="Black" LetterSpacing="2"
+                                               IsVisible="{Binding !HasPicture}" Foreground="{Binding AccentBrush}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="Uniform" Margin="22,16,22,4"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality">
+                                        <Image.Effect><DropShadowEffect BlurRadius="22" OffsetX="0" OffsetY="10" Opacity="0.65" Color="Black" /></Image.Effect>
+                                    </Image>
+                                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="16,4,16,12">
+                                        <Border Width="4" Height="18" CornerRadius="2" Background="{Binding AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding SystemName}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Caption}" FontSize="13" Foreground="{StaticResource OmTextMuted}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
                                 </Grid>
                             </Border>
                         </DataTemplate>
-                        <!-- Game tile -->
+                        <!-- Game tile: its box art (coloured card with the title until it loads) -->
                         <DataTemplate DataType="vm:GameTileViewModel">
                             <Border Classes="tile game" Background="{Binding CoverBrush}">
-                                <Grid RowDefinitions="Auto,*,Auto">
-                                    <Grid Margin="10" ColumnDefinitions="Auto,*,Auto">
-                                        <Border Background="#66000000" CornerRadius="4" Padding="6,2">
-                                            <TextBlock Text="{Binding SystemShortName}" FontSize="11" FontWeight="Bold" LetterSpacing="1" />
+                                <Grid>
+                                    <!-- box art: a blurred wash filling the tile, the whole box on top -->
+                                    <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="UniformToFill" Opacity="0.55"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality">
+                                        <Image.Effect><BlurEffect Radius="24" /></Image.Effect>
+                                    </Image>
+                                    <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="Uniform"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                    <Grid RowDefinitions="Auto,*,Auto">
+                                        <Grid Margin="10" ColumnDefinitions="Auto,*,Auto">
+                                            <Border Background="#99000000" CornerRadius="4" Padding="6,2">
+                                                <TextBlock Text="{Binding SystemShortName}" FontSize="11" FontWeight="Bold" LetterSpacing="1" />
+                                            </Border>
+                                            <TextBlock Grid.Column="2" Text="★" FontSize="18" Foreground="{StaticResource OmFavorite}" IsVisible="{Binding IsFavorite}" />
+                                        </Grid>
+                                        <Image Grid.Row="1" Width="56" Height="56" Opacity="0.18" IsVisible="{Binding !HasPicture}"
+                                               Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                        <StackPanel Grid.Row="2" Margin="12,0,12,12" Spacing="3" IsVisible="{Binding !HasPicture}">
+                                            <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="DEMO" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
+                                        </StackPanel>
+                                        <!-- with box art, the name sits on a dark strip at the bottom -->
+                                        <Border Grid.Row="2" Background="#CC000000" Padding="10,7" IsVisible="{Binding HasPicture}">
+                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         </Border>
-                                        <TextBlock Grid.Column="2" Text="★" FontSize="18" Foreground="{StaticResource OmFavorite}" IsVisible="{Binding IsFavorite}" />
                                     </Grid>
-                                    <Image Grid.Row="1" Width="56" Height="56" Opacity="0.18"
-                                           Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
-                                    <StackPanel Grid.Row="2" Margin="12,0,12,12" Spacing="3">
-                                        <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="DEMO" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
-                                    </StackPanel>
                                 </Grid>
                             </Border>
                         </DataTemplate>

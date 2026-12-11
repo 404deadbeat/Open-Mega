@@ -39,7 +39,8 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
     private static HttpClient CreateHttp()
     {
         var h = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        h.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMega/0.1");
+        // Wikimedia asks programs to name themselves.
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMega/0.1 (retro game frontend)");
         return h;
     }
 
@@ -47,6 +48,78 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
     public Func<bool> AllowDownload { get; init; } = () => true;
 
     private string SystemFolder(string systemId) => Path.Combine(artworkRoot, systemId);
+
+    /// <summary>Public-domain console photos on Wikimedia Commons (Evan-Amos), by system.</summary>
+    public static readonly IReadOnlyDictionary<string, string> ConsolePhotos = new Dictionary<string, string>
+    {
+        ["nes"] = "NES-Console-Set.jpg",
+        ["snes"] = "SNES-Mod1-Console-Set.jpg",
+        ["n64"] = "N64-Console-Set.jpg",
+        ["gb"] = "Game-Boy-FL.jpg",
+        ["gbc"] = "Nintendo-Game-Boy-Color-FL.jpg",
+        ["gba"] = "Nintendo-Game-Boy-Advance-Purple-FL.jpg",
+        ["genesis"] = "Sega-Genesis-Mod1-Set.jpg",
+        ["segacd"] = "Sega-CD-Model1-Set.jpg",
+        ["saturn"] = "Sega-Saturn-Console-Set-Mk1.jpg",
+        ["tg16"] = "TurboGrafx16-Console-Set.jpg",
+        ["tgcd"] = "NEC-TurboGrafx-16-CD-FL.jpg",
+        ["ps1"] = "PSX-Console-wController.jpg",
+        ["neogeo"] = "Neo-Geo-AES-FL.jpg",
+        ["atari2600"] = "Atari-2600-Wood-4Sw-Set.jpg",
+    };
+
+    /// <summary>Where the console's photo (with its white background removed) is kept.</summary>
+    public string ConsolePhotoPath(string systemId) => Path.Combine(SystemFolder(systemId), "console.png");
+
+    /// <summary>
+    /// The console photo as downloaded (white background), or null if there isn't one or no internet.
+    /// The app turns it into <see cref="ConsolePhotoPath"/> with a see-through background.
+    /// </summary>
+    public async Task<byte[]?> DownloadConsolePhotoAsync(string systemId, CancellationToken ct = default)
+    {
+        if (!ConsolePhotos.TryGetValue(systemId, out var file) || !AllowDownload()) return null;
+        try
+        {
+            return await _http.GetByteArrayAsync(
+                $"https://commons.wikimedia.org/wiki/Special:FilePath/{Uri.EscapeDataString(file)}?width=640", ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return null; }
+    }
+
+    /// <summary>
+    /// A library title such as "Super Mario 64 (USA) [!]" split into the name to match and its region.
+    /// </summary>
+    public static (string Title, string? Region) FromFileTitle(string fileTitle)
+    {
+        var region = fileTitle.Contains("(USA") || fileTitle.Contains(", USA") || fileTitle.Contains("(U)") ? "USA"
+            : fileTitle.Contains("(Europe") || fileTitle.Contains("(E)") ? "Europe"
+            : fileTitle.Contains("(Japan") || fileTitle.Contains("(J)") ? "Japan"
+            : fileTitle.Contains("(Australia") ? "Australia"
+            // OpenMega names saved cartridges "Title (NZSE)": the game code's last letter is the region.
+            : N64CodeInName().Match(fileTitle) is { Success: true } m ? N64Region(m.Groups[1].Value)
+            : null;
+        var cut = fileTitle.IndexOfAny(['(', '[']);
+        var title = (cut > 0 ? fileTitle[..cut] : fileTitle).Trim();
+        return (title.Length > 0 ? title : fileTitle, region);
+    }
+
+    [GeneratedRegex(@"\((N[A-Z0-9]{3})\)")]
+    private static partial Regex N64CodeInName();
+
+    /// <summary>Region from a disc's product code (PlayStation and Saturn serials), or null.</summary>
+    public static string? DiscRegion(string? productCode)
+    {
+        if (string.IsNullOrWhiteSpace(productCode)) return null;
+        var c = productCode.ToUpperInvariant().Replace("_", "-");
+        if (c.StartsWith("SLUS") || c.StartsWith("SCUS")) return "USA";
+        if (c.StartsWith("SLES") || c.StartsWith("SCES") || c.StartsWith("SCED")) return "Europe";
+        if (c.StartsWith("SLPS") || c.StartsWith("SCPS") || c.StartsWith("SLPM") || c.StartsWith("SCPM") || c.StartsWith("SIPS")) return "Japan";
+        // Saturn: "T-12345H" / "GS-9001" are Japanese, "MK-81001" and "T-12345-50" are Western.
+        if (c.EndsWith("-50")) return "Europe";
+        if (c.StartsWith("MK-")) return "USA";
+        if (c.StartsWith("GS-") || (c.StartsWith("T-") && c.EndsWith("G"))) return "Japan";
+        return null;
+    }
 
     /// <summary>
     /// The picture's path on this PC, downloading it first if needed. Null if the system isn't
@@ -144,13 +217,18 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
             var matched = want.Count(have.Contains);
             if (matched == 0) continue;
             var score = (double)matched / want.Count - 0.04 * have.Count(w => !want.Contains(w));
-            if (region != null && tags.Contains(region.ToLowerInvariant())) score += 0.1;
+            // The cartridge or disc's own region first; without one, the US release.
+            var wanted = (region ?? "USA").ToLowerInvariant();
+            if (tags.Contains(wanted)) score += region != null ? 0.15 : 0.05;
+            else if (region != null && KnownRegions.Any(r => tags.Contains(r))) score -= 0.05;
             if (OddTags.Any(tags.Contains)) score -= 0.3;
             if (tags.Contains("(rev")) score -= 0.01;
             if (score > bestScore) { bestScore = score; best = name; }
         }
         return bestScore >= 0.6 ? best : null;
     }
+
+    private static readonly string[] KnownRegions = ["usa", "europe", "japan", "australia", "brazil", "korea", "china", "world"];
 
     private static readonly HashSet<string> Filler = ["the", "a", "an", "of", "and"];
 
@@ -175,10 +253,14 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
     /// <summary>Region name in libretro's names, from the last letter of an N64 game code.</summary>
     public static string? N64Region(string? gameCode) => gameCode is { Length: 4 } ? gameCode[3] switch
     {
-        'E' => "USA",
+        'E' or 'N' => "USA",          // N: North America (Canada)
         'J' => "Japan",
-        'P' or 'D' or 'F' or 'S' or 'I' or 'X' or 'Y' => "Europe",
+        'P' or 'D' or 'F' or 'S' or 'I' or 'X' or 'Y' or 'H' or 'W' or 'L' => "Europe",
         'U' => "Australia",
+        'B' => "Brazil",
+        'K' => "Korea",
+        'C' => "China",
+        'A' => "USA",           // "all regions" carts: libretro files them under (Japan, USA)
         _ => null,
     } : null;
 }
