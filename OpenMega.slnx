@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenMega.App/OpenMega.App.csproj" />
+    <Project Path="src/OpenMega.Core/OpenMega.Core.csproj" />
+    <Project Path="src/OpenMega.Data/OpenMega.Data.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,134 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Style Selector="Window">
+        <Setter Property="Background" Value="{StaticResource OmBackground}" />
+        <Setter Property="Foreground" Value="{StaticResource OmText}" />
+    </Style>
+
+    <!-- Click target with no chrome of its own -->
+    <Style Selector="Button.bare">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent" Cursor="Hand" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+
+    <!-- Section tabs (Recently Played / Favorites / ...) -->
+    <Style Selector="Border.tab">
+        <Setter Property="Padding" Value="20,9" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.15" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.tab TextBlock">
+        <Setter Property="FontSize" Value="17" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource OmTextMuted}" />
+    </Style>
+    <Style Selector="Border.tab.selected">
+        <Setter Property="Background" Value="{StaticResource OmText}" />
+    </Style>
+    <Style Selector="Border.tab.selected TextBlock">
+        <Setter Property="Foreground" Value="#0B0C10" />
+    </Style>
+
+    <!-- System filter chips -->
+    <Style Selector="Border.chip">
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Background" Value="{StaticResource OmSurfaceRaised}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.chip TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource OmTextMuted}" />
+    </Style>
+    <Style Selector="Border.chip.selected TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource OmText}" />
+    </Style>
+    <Style Selector="Border.chip.focused">
+        <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+    </Style>
+
+    <!-- Game carousel -->
+    <Style Selector="ListBox.carousel">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.carousel ListBoxItem">
+        <Setter Property="Padding" Value="14,30" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.carousel ListBoxItem:pointerover /template/ ContentPresenter, ListBox.carousel ListBoxItem:selected /template/ ContentPresenter, ListBox.carousel ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.carousel ListBoxItem:selected:focus /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <Style Selector="ListBox.carousel ListBoxItem /template/ Rectangle">
+        <Setter Property="IsVisible" Value="False" />
+    </Style>
+
+    <Style Selector="Border.cover">
+        <Setter Property="Width" Value="210" />
+        <Setter Property="Height" Value="290" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BorderThickness" Value="3" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Opacity" Value="0.55" />
+        <Setter Property="RenderTransform" Value="scale(0.92)" />
+        <Setter Property="BoxShadow" Value="0 8 24 0 #80000000" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18" Easing="CubicEaseOut" />
+                <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.cover">
+        <Setter Property="Opacity" Value="1" />
+        <Setter Property="RenderTransform" Value="scale(1.12)" />
+        <Setter Property="BorderBrush" Value="{StaticResource OmText}" />
+        <Setter Property="BoxShadow" Value="0 0 32 4 #5522D3C5" />
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Border.cover">
+        <Setter Property="Opacity" Value="0.85" />
+    </Style>
+    <Style Selector="ListBoxItem:selected:pointerover Border.cover">
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+
+    <!-- Button glyphs in the hint bar -->
+    <Style Selector="Border.glyph">
+        <Setter Property="MinWidth" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="7,0" />
+        <Setter Property="Background" Value="{StaticResource OmText}" />
+    </Style>
+    <Style Selector="Border.glyph TextBlock">
+        <Setter Property="Foreground" Value="#0B0C10" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+        <Setter Property="Foreground" Value="{StaticResource OmTextMuted}" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Margin" Value="8,0,26,0" />
+    </Style>
+</Styles>

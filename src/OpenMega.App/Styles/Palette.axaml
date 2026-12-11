@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- OpenMega palette (original). Dark console-dashboard look. -->
+    <Color x:Key="OmAccentCyan">#22D3C5</Color>
+    <Color x:Key="OmAccentViolet">#7C5CFF</Color>
+
+    <SolidColorBrush x:Key="OmBackground" Color="#0B0C10" />
+    <SolidColorBrush x:Key="OmSurface" Color="#14161C" />
+    <SolidColorBrush x:Key="OmSurfaceRaised" Color="#1C1F27" />
+    <SolidColorBrush x:Key="OmStroke" Color="#2A2E39" />
+    <SolidColorBrush x:Key="OmText" Color="#F2F4F8" />
+    <SolidColorBrush x:Key="OmTextMuted" Color="#8A90A0" />
+    <SolidColorBrush x:Key="OmTextDim" Color="#5C6272" />
+    <SolidColorBrush x:Key="OmAccent" Color="#22D3C5" />
+    <SolidColorBrush x:Key="OmFavorite" Color="#FFC53D" />
+
+    <LinearGradientBrush x:Key="OmAccentGradient" StartPoint="0%,100%" EndPoint="100%,0%">
+        <GradientStop Offset="0" Color="#22D3C5" />
+        <GradientStop Offset="1" Color="#7C5CFF" />
+    </LinearGradientBrush>
+
+    <RadialGradientBrush x:Key="OmBackdrop" Center="50%,0%" GradientOrigin="50%,0%" RadiusX="90%" RadiusY="80%">
+        <GradientStop Offset="0" Color="#1A1D2B" />
+        <GradientStop Offset="1" Color="#0B0C10" />
+    </RadialGradientBrush>
+</ResourceDictionary>
