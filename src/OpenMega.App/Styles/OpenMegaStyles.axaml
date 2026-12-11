@@ -131,7 +131,7 @@
         <Setter Property="FontSize" Value="19" />
     </Style>
     <Style Selector="Border.menu.selected TextBlock">
-        <Setter Property="FontSize" Value="34" />
+        <Setter Property="FontSize" Value="29" />
         <Setter Property="Foreground" Value="{StaticResource OmText}" />
     </Style>
     <Style Selector="Border.menu.action.selected TextBlock">
