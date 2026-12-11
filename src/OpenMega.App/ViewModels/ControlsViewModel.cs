@@ -23,6 +23,8 @@ public partial class ControlsViewModel : ViewModelBase, IInputHandler
 {
     private readonly KeyBindings _keys;
     private readonly GamepadInput _pad;
+    private readonly Func<int> _remixPads;
+    private readonly ControlRowViewModel _remix;
     private readonly ControlRowViewModel _controller, _swap, _reset;
 
     public ObservableCollection<ControlRowViewModel> Rows { get; } = [];
@@ -33,14 +35,17 @@ public partial class ControlsViewModel : ViewModelBase, IInputHandler
 
     public event Action? BackRequested;
 
-    public ControlsViewModel(KeyBindings keys, GamepadInput pad)
+    public ControlsViewModel(KeyBindings keys, GamepadInput pad, Func<int>? remixPads = null)
     {
         _keys = keys;
         _pad = pad;
 
-        _controller = new("CONTROLLER", "Controllers", "Xbox-style (XInput) controllers work automatically. A select · B back · Y favorite · LB/RB sections · Start hardware · View add games.");
+        _remixPads = remixPads ?? (() => 0);
+        _controller = new("CONTROLLER", "PC controllers", "Xbox-style (XInput) controllers over Bluetooth or USB. A select · B back · Y favorite · LB/RB sections · Start hardware · View add games.");
+        _remix = new("", "Remix module controllers", "Controllers plugged into the Element Module. N64: A select · B back · Z favorite · L/R sections · Start hardware · D-pad or stick to move.");
         _swap = new("", "Swap A and B", "Use Nintendo-style buttons: B selects, A goes back.");
         Rows.Add(_controller);
+        Rows.Add(_remix);
         Rows.Add(_swap);
 
         var first = true;
@@ -60,6 +65,8 @@ public partial class ControlsViewModel : ViewModelBase, IInputHandler
     {
         var n = _pad.ConnectedCount;
         _controller.Value = n == 0 ? "None connected" : $"{n} connected";
+        var rp = _remixPads();
+        _remix.Value = rp == 0 ? "None connected" : $"{rp} connected";
         _swap.Value = _pad.SwapAB ? "On" : "Off";
         foreach (var r in Rows.Where(r => r.Action != null))
             r.Value = KeyBindings.Describe(_keys.KeysFor(r.Action!.Value));

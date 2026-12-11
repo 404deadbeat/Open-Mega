@@ -22,6 +22,8 @@ public partial class MainViewModel : ViewModelBase
     public ControlsViewModel Controls { get; }
     public KeyBindings Keys { get; }
     public GamepadInput Gamepad { get; }
+    /// <summary>Controllers currently plugged into the Remix's Element Module.</summary>
+    public Func<int> RemixPadCount { get; } = () => 0;
 
     /// <summary>The window applies full-screen changes made on the Settings screen.</summary>
     public event Action<bool>? FullscreenChanged;
@@ -30,22 +32,29 @@ public partial class MainViewModel : ViewModelBase
     public partial ViewModelBase CurrentPage { get; set; }
 
     public MainViewModel(DashboardViewModel dashboard, ILibraryRepository library, ISettingsStore settings,
-        string dataRoot, HardwareMonitor? monitor = null)
+        string dataRoot, HardwareMonitor? monitor = null, RemixExtension? remix = null)
     {
         Dashboard = dashboard;
         Library = new LibraryViewModel(library);
         Keys = new KeyBindings(settings);
         Gamepad = new GamepadInput(settings);
-        Controls = new ControlsViewModel(Keys, Gamepad);
+        if (remix != null && OperatingSystem.IsWindows())
+        {
+            var remixPads = new RemixPadSource(remix.Link);
+            Gamepad.ExternalSource = remixPads.Snapshot;
+            RemixPadCount = () => remixPads.Count;
+        }
+        Controls = new ControlsViewModel(Keys, Gamepad, () => RemixPadCount());
         Settings = new SettingsViewModel(settings, library, dataRoot)
         {
-            ControlsSummary = () => Gamepad.ConnectedCount switch
+            ControlsSummary = () => (Gamepad.ConnectedCount + RemixPadCount()) switch
             {
                 0 => "No controller",
                 1 => "1 controller",
                 var n => $"{n} controllers",
             },
         };
+        Settings.RemixLinkChanged += _ => monitor?.ScanNow();
         CurrentPage = dashboard;
 
         Dashboard.OpenScreenRequested += Open;

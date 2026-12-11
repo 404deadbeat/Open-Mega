@@ -33,6 +33,16 @@ public sealed partial class RemixExtension : IHardwareExtension
     public string Id => "remix";
     public string DisplayName => "Polymega Remix";
 
+    private readonly Func<bool> _linkEnabled;
+
+    /// <param name="linkEnabled">Whether OpenMega may talk to the Remix (module detection, controller ports).</param>
+    public RemixExtension(Func<bool>? linkEnabled = null) => _linkEnabled = linkEnabled ?? (() => false);
+
+    /// <summary>The serial link to the Remix; opened by <see cref="Scan"/> when allowed.</summary>
+    public RemixLink Link { get; } = new();
+
+    public static bool PolymegaAppRunning => System.Diagnostics.Process.GetProcessesByName("PolymegaApp").Length > 0;
+
     public HardwareSnapshot Scan()
     {
         var devices = QueryDevices();
@@ -67,6 +77,27 @@ public sealed partial class RemixExtension : IHardwareExtension
 
         var ft232Ports = Ports("6001");
         var ft930Ports = Ports("603A");
+
+        // The link: only while connected, allowed, and the Polymega app isn't using the Remix.
+        var polymega = PolymegaAppRunning;
+        var controlPort = ft232Ports.Split(", ", StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(p => p.StartsWith("COM"));
+        if (connected && controlPort != null && _linkEnabled() && !polymega) Link.Open(controlPort);
+        else if (Link.IsOpen) Link.Close();
+
+        var (moduleSystem, moduleName) = RemixLink.DescribeModule(Link.ModuleType);
+        string linkDetail;
+        bool linkOk = Link.IsOpen && Link.ModuleType != null;
+        if (polymega) linkDetail = "The Polymega app is using the Remix. OpenMega reconnects when it closes.";
+        else if (!_linkEnabled()) linkDetail = "Off. Turn on “Remix link” in Settings to use modules and controller ports.";
+        else if (!connected) linkDetail = "Not connected";
+        else if (Link.ModuleType is { } mt)
+            linkDetail = $"{(moduleName != null ? moduleName + " · " : "")}{mt} module · {(Link.CartridgeInserted ? "cartridge inserted" : "no cartridge")}";
+        else if (Link.IsOpen) linkDetail = "Connecting…";
+        else linkDetail = Link.LastError is { } err ? "Couldn't connect: " + err : "Waiting…";
+
+        var pads = Link.IsOpen && Link.ConnectedPorts.Count > 0
+            ? string.Join(", ", Link.ConnectedPorts.Select(p => $"Port {p}")) + (Link.ConnectedPorts.Count == 1 ? " · controller connected" : " · controllers connected")
+            : Link.IsOpen ? "No controller plugged in" : "—";
         var components = new List<HardwareComponent>
         {
             new("Remix USB hub", remixHub != null ? "Detected" : "Not detected. Check the USB cable and power.", remixHub != null),
@@ -76,22 +107,26 @@ public sealed partial class RemixExtension : IHardwareExtension
             new("Multi-port interface",
                 ft930 != null
                     ? $"FTDI FT930 · {(ft930Ports.Length > 0 ? ft930Ports : "no COM ports")}{(hasDfu ? " · firmware (DFU) interface" : "")}"
-                    : "Not active right now. It has appeared while the Polymega app was running.",
+                    : "Idle. Only used to read cartridges, which OpenMega doesn't do.",
                 ft930 != null),
             new("Optical drive",
                 drive is null ? "Not detected"
                     : $"{drive.Name.Replace(" USB Device", "")} · {drive.Letter ?? "no letter"} · {(drive.MediaLoaded ? "disc inserted" : "empty")}",
                 drive != null),
-            new("Element Modules (cartridges)",
-                "Not available yet. Needs the Remix protocol, which isn't publicly documented.",
-                false, IsPlanned: true),
+            new("Element Module", linkDetail, linkOk),
+            new("Module controller ports", pads, Link.IsOpen && Link.ConnectedPorts.Count > 0),
         };
 
         var summary = connected ? "Connected"
             : remixHub != null ? "Partly detected (drive only)"
             : "Not connected";
 
-        return new HardwareSnapshot(Id, DisplayName, connected, summary, components, disc, DateTime.Now);
+        return new HardwareSnapshot(Id, DisplayName, connected, summary, components, disc, DateTime.Now)
+        {
+            Cartridge = Link.IsOpen && Link.ModuleType is { } type
+                ? new CartridgeInfo(type, moduleName, moduleSystem, Link.CartridgeInserted)
+                : null,
+        };
     }
 
     private sealed record PnpDevice(string Id, string Name);

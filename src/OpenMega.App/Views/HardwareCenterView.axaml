@@ -14,7 +14,7 @@
 
         <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
             <TextBlock Text="Hardware Center" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Connected consoles, drives and modules. OpenMega only watches the device list here and doesn't send anything to your hardware."
+            <TextBlock Text="Connected consoles, drives and modules. OpenMega reads the Remix's module and controller ports, and never sends cartridge or firmware commands."
                        FontSize="16" Foreground="{StaticResource OmTextMuted}" />
         </StackPanel>
 

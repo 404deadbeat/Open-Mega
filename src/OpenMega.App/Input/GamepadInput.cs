@@ -21,7 +21,7 @@ public sealed class GamepadInput : IDisposable
 
     private readonly ISettingsStore _settings;
     private readonly DispatcherTimer _timer;
-    private readonly ushort[] _previous = new ushort[4];
+    private readonly ushort[] _previous = new ushort[16];
     private readonly bool[] _connected = new bool[4];
     private readonly Dictionary<InputAction, DateTime> _nextRepeat = [];
     private DateTime _nextProbe = DateTime.MinValue;
@@ -41,7 +41,7 @@ public sealed class GamepadInput : IDisposable
         _settings = settings;
         _swap = SwapAB;
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => Poll());
-        if (_available) _timer.Start();
+        _timer.Start();
     }
 
     public void SetSwapAB(bool swap)
@@ -59,14 +59,13 @@ public sealed class GamepadInput : IDisposable
         var before = ConnectedCount;
 
         ushort combined = 0;
-        for (uint i = 0; i < 4; i++)
+        for (uint i = 0; i < 4 && _available; i++)
         {
             if (!_connected[i] && !probe) continue;
             XInputState s;
             uint r;
             try { r = XInputGetState(i, out s); }
-            catch (DllNotFoundException) { _available = false; _timer.Stop(); return; }
-            catch (EntryPointNotFoundException) { _available = false; _timer.Stop(); return; }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { _available = false; break; }
 
             if (r != 0) { _connected[i] = false; _previous[i] = 0; continue; }
             _connected[i] = true;
@@ -77,21 +76,20 @@ public sealed class GamepadInput : IDisposable
             if (s.Gamepad.ThumbLY < -StickThreshold) buttons |= DpadDown;
             if (s.Gamepad.ThumbLX < -StickThreshold) buttons |= DpadLeft;
             if (s.Gamepad.ThumbLX > StickThreshold) buttons |= DpadRight;
+            combined |= Handle((int)i, buttons, now);
+        }
 
-            var pressed = (ushort)(buttons & ~_previous[i]);
-            _previous[i] = buttons;
-            combined |= buttons;
-
-            if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
-            if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);
-            if ((pressed & Y) != 0) Fire(InputAction.Favorite);
-            if ((pressed & X) != 0) Fire(InputAction.Favorite);
-            if ((pressed & LB) != 0) Fire(InputAction.PreviousSection);
-            if ((pressed & RB) != 0) Fire(InputAction.NextSection);
-            if ((pressed & Start) != 0) Fire(InputAction.Menu);
-            if ((pressed & View) != 0) Fire(InputAction.AddGames);
-            foreach (var (bit, action) in Directions)
-                if ((pressed & bit) != 0) { Fire(action); _nextRepeat[action] = now + RepeatDelay; }
+        // Controllers from other sources (the Remix's module ports), already in XInput button layout.
+        if (ExternalSource?.Invoke() is { } external)
+        {
+            var seen = new HashSet<int>();
+            foreach (var (slot, buttons) in external)
+            {
+                var idx = 4 + Math.Clamp(slot, 0, 11);
+                seen.Add(idx);
+                combined |= Handle(idx, buttons, now);
+            }
+            for (var idx = 4; idx < _previous.Length; idx++) if (!seen.Contains(idx)) _previous[idx] = 0;
         }
 
         // Held directions repeat.
@@ -114,6 +112,36 @@ public sealed class GamepadInput : IDisposable
     [
         (DpadUp, InputAction.Up), (DpadDown, InputAction.Down), (DpadLeft, InputAction.Left), (DpadRight, InputAction.Right),
     ];
+
+    /// <summary>Fires actions for buttons newly pressed on pad <paramref name="idx"/>; returns its buttons.</summary>
+    private ushort Handle(int idx, ushort buttons, DateTime now)
+    {
+        var pressed = (ushort)(buttons & ~_previous[idx]);
+        _previous[idx] = buttons;
+
+        if ((pressed & A) != 0) Fire(_swap ? InputAction.Back : InputAction.Confirm);
+        if ((pressed & B) != 0) Fire(_swap ? InputAction.Confirm : InputAction.Back);
+        if ((pressed & Y) != 0) Fire(InputAction.Favorite);
+        if ((pressed & X) != 0) Fire(InputAction.Favorite);
+        if ((pressed & LB) != 0) Fire(InputAction.PreviousSection);
+        if ((pressed & RB) != 0) Fire(InputAction.NextSection);
+        if ((pressed & Start) != 0) Fire(InputAction.Menu);
+        if ((pressed & View) != 0) Fire(InputAction.AddGames);
+        foreach (var (bit, action) in Directions)
+            if ((pressed & bit) != 0) { Fire(action); _nextRepeat[action] = now + RepeatDelay; }
+        return buttons;
+    }
+
+    /// <summary>XInput button bits, for sources that translate other controllers into this layout.</summary>
+    public static class Buttons
+    {
+        public const ushort Up = DpadUp, Down = DpadDown, Left = DpadLeft, Right = DpadRight,
+            Start = GamepadInput.Start, View = GamepadInput.View, LB = GamepadInput.LB, RB = GamepadInput.RB,
+            A = GamepadInput.A, B = GamepadInput.B, X = GamepadInput.X, Y = GamepadInput.Y;
+    }
+
+    /// <summary>Extra controllers polled every tick: (slot, XInput-layout buttons).</summary>
+    public Func<IReadOnlyList<(int Slot, ushort Buttons)>>? ExternalSource { get; set; }
 
     private void Fire(InputAction a) => Input?.Invoke(a);
 

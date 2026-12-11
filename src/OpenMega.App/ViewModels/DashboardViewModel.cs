@@ -115,6 +115,10 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private string? _openSystem; // My Games: null = system grid, else that system's games
     private bool _remixConnected;
     private DiscInfo? _disc;
+    private CartridgeInfo? _cart;
+
+    private static bool RemixExtensionPolymegaRunning() =>
+        OperatingSystem.IsWindows() && OpenMega.Hardware.RemixExtension.PolymegaAppRunning;
 
     public ObservableCollection<MenuItemViewModel> Menu { get; } =
     [
@@ -297,6 +301,15 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         if (_disc != null && (oldDisc is null || oldDisc.Title != _disc.Title))
             ShowStatus($"Disc inserted: {_disc.Title ?? _disc.SystemName}");
 
+        var oldCart = _cart;
+        _cart = remix.Cartridge;
+        if (_cart is { } c && (oldCart is null || oldCart.ModuleType != c.ModuleType))
+            ShowStatus($"{c.ModuleName ?? "Element Module"} ({c.ModuleType}) detected");
+        else if (_cart is { CartridgeInserted: true } && oldCart is { CartridgeInserted: false })
+            ShowStatus($"{_cart.ModuleType} cartridge inserted");
+        else if (_cart is { CartridgeInserted: false } && oldCart is { CartridgeInserted: true })
+            ShowStatus($"{_cart.ModuleType} cartridge removed");
+
         RemixText = _remixConnected ? "Remix connected" : "Remix not connected";
         RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
         ApplyHero();
@@ -317,6 +330,27 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
         }
+        else if (_cart is { } c)
+        {
+            var sys = c.SystemId != null ? KnownSystems.Get(c.SystemId) : null;
+            var module = c.ModuleName != null ? $"{c.ModuleName} {c.ModuleType} module" : $"{c.ModuleType} module";
+            HeroLabel = "IN THE REMIX · " + module.ToUpperInvariant();
+            HasHeroTag = sys != null;
+            HeroTag = sys?.ShortName ?? c.ModuleType;
+            HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
+            HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
+            HeroHasGame = false;
+            if (c.CartridgeInserted)
+            {
+                HeroTitle = $"{sys?.Name ?? c.ModuleType} cartridge";
+                HeroSubtitle = $"Cartridge detected in the {module}. Reading its title and playing it come with emulator integration.";
+            }
+            else
+            {
+                HeroTitle = "Insert a cartridge";
+                HeroSubtitle = $"The {module} is ready. Put a cartridge in it, or a disc in the drive.";
+            }
+        }
         else
         {
             HeroLabel = "IN THE REMIX";
@@ -326,7 +360,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             if (_remixConnected)
             {
                 HeroTitle = "Insert a game";
-                HeroSubtitle = "Put a disc in the Remix drive and it appears here. Cartridges in Element Modules can't be read yet.";
+                HeroSubtitle = RemixExtensionPolymegaRunning()
+                    ? "The Polymega app is using the Remix right now. Close it and OpenMega reconnects."
+                    : "Put a disc in the Remix drive or a cartridge in its Element Module and it appears here.";
             }
             else
             {

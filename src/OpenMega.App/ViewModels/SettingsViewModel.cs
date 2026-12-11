@@ -22,11 +22,12 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 {
     public const string FullscreenKey = "video.fullscreen";
     public const string Clock24Key = "ui.clock24";
+    public const string RemixLinkKey = "remix.link";
 
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _fullscreen, _clock, _folders, _demo, _data;
+    private readonly SettingRowViewModel _controls, _remix, _fullscreen, _clock, _folders, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -37,6 +38,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     public event Action? BackRequested;
     public event Action<bool>? FullscreenChanged;
     public event Action<bool>? ClockFormatChanged;
+    public event Action<bool>? RemixLinkChanged;
     public event Action? LibraryChanged;
     public event Action<string>? OpenScreenRequested;
 
@@ -47,21 +49,23 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _dataRoot = dataRoot;
 
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
+        _remix = new("HARDWARE", "Remix link", "Use the Element Module and its controller ports. Pauses while the Polymega app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _fullscreen, _clock, _folders, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _remix, _fullscreen, _clock, _folders, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion?.Split('+')[0] ?? "0.1.0";
-        AboutText = $"OpenMega {version}  ·  Works fully offline  ·  Polymega Remix support: detection and discs";
+        AboutText = $"OpenMega {version}  ·  Works fully offline  ·  Polymega Remix: modules, controller ports and discs";
         Refresh();
     }
 
     public bool Clock24 => _settings.Get(ISettingsStore.GlobalScope, Clock24Key) == "true";
+    private bool RemixLink => _settings.Get(ISettingsStore.GlobalScope, RemixLinkKey) != "false";
     private bool Fullscreen => _settings.Get(ISettingsStore.GlobalScope, FullscreenKey) == "true";
 
     /// <summary>Supplies the "N controllers connected" text for the Controls row.</summary>
@@ -70,6 +74,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     public void Refresh()
     {
         _controls.Value = ControlsSummary?.Invoke() ?? "";
+        _remix.Value = RemixLink ? "On" : "Off";
         _fullscreen.Value = Fullscreen ? "On" : "Off";
         _clock.Value = Clock24 ? "On" : "Off";
         _folders.Value = _library.GetLibraryFolders().Count is var n and > 0 ? $"{n} folder{(n == 1 ? "" : "s")}" : "None yet";
@@ -92,6 +97,15 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     {
         FocusIndex = Rows.IndexOf(row);
         row.Activate();
+    }
+
+    private void ToggleRemix()
+    {
+        var on = !RemixLink;
+        _settings.Set(ISettingsStore.GlobalScope, RemixLinkKey, on ? "true" : "false");
+        _remix.Value = on ? "On" : "Off";
+        Message = on ? "OpenMega will connect to the Remix in a few seconds." : "OpenMega has let go of the Remix.";
+        RemixLinkChanged?.Invoke(on);
     }
 
     private void ToggleFullscreen()

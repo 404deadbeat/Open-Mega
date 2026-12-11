@@ -29,11 +29,17 @@ public partial class App : Application
             paths.ProfileFolder(profile.Id);
             DemoLibrarySeeder.SeedIfEmpty(library, profile.Id);
 
-            var hardware = OperatingSystem.IsWindows()
-                ? new OpenMega.Hardware.HardwareMonitor([new OpenMega.Hardware.RemixExtension()], TimeSpan.FromSeconds(3))
-                : null;
-            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware);
-            desktop.Exit += (_, _) => { hardware?.Dispose(); main.Gamepad.Dispose(); };
+            OpenMega.Hardware.RemixExtension? remix = null;
+            OpenMega.Hardware.HardwareMonitor? hardware = null;
+            if (OperatingSystem.IsWindows())
+            {
+                // The Remix link is on unless turned off in Settings.
+                remix = new OpenMega.Hardware.RemixExtension(() => settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.RemixLinkKey) != "false");
+                hardware = new OpenMega.Hardware.HardwareMonitor([remix], TimeSpan.FromSeconds(3));
+                remix.Link.Changed += hardware.ScanNow; // module/cartridge/controller changes show up at once
+            }
+            var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware, remix);
+            desktop.Exit += (_, _) => { hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); };
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

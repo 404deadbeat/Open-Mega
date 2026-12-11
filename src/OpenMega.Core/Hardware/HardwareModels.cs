@@ -19,7 +19,16 @@ public sealed record HardwareSnapshot(
     string Summary,
     IReadOnlyList<HardwareComponent> Components,
     DiscInfo? Disc,
-    DateTime TakenAt);
+    DateTime TakenAt)
+{
+    /// <summary>The Element Module and cartridge, when the device can report them.</summary>
+    public CartridgeInfo? Cartridge { get; init; }
+}
+
+/// <summary>An Element Module (cartridge slot) and whether a cartridge is in it.</summary>
+/// <param name="ModuleType">What the module calls itself, e.g. "N64".</param>
+/// <param name="SystemId">OpenMega system id, if known.</param>
+public sealed record CartridgeInfo(string ModuleType, string? ModuleName, string? SystemId, bool CartridgeInserted);
 
 /// <summary>
 /// A hardware extension (e.g. Polymega Remix). Extensions only observe devices through
