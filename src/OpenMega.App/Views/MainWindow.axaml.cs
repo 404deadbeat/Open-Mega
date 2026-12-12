@@ -38,6 +38,8 @@ public partial class MainWindow : Window
                     File.WriteAllText(Path.Combine(Path.GetTempPath(), "om-play.txt"), m.Launcher.Play(play.Rom, play.System, Path.GetFileNameWithoutExtension(play.Rom), null, 1) ?? "started");
             };
 
+        if (o.Width is null) Opened += (_, _) => ApplyDisplay();
+
         if (o.ScreenshotPath is { } shot)
             Opened += async (_, _) => await TakeScreenshotAndExit(shot);
     }
@@ -74,6 +76,7 @@ public partial class MainWindow : Window
     {
         WindowState = full ? WindowState.FullScreen : WindowState.Normal;
         _settings?.Set(ISettingsStore.GlobalScope, SettingsViewModel.FullscreenKey, full ? "true" : "false");
+        ApplyDisplay();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -82,6 +85,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             vm.FullscreenChanged += SetFullscreen;
+            vm.Settings.DisplayChanged = ApplyDisplay;
             vm.GameMenuShown += show => ShowGameMenu(vm, show);
             vm.WindowRestoreRequested += () =>
             {
@@ -89,6 +93,59 @@ public partial class MainWindow : Window
                 Activate();
             };
         }
+    }
+
+    /// <summary>
+    /// Puts OpenMega on the chosen screen. In full screen the screen switches to the chosen resolution;
+    /// in a window the window takes that size. Null when it worked, else why not.
+    /// </summary>
+    private string? ApplyDisplay()
+    {
+        if (!OperatingSystem.IsWindows() || _settings is null) return null;
+        var screen = Services.DisplayModes.Find(_settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.ScreenKey));
+        if (screen is null) return null;
+        var mode = Services.DisplayModes.Mode.Parse(_settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.ResolutionKey));
+        var full = WindowState == WindowState.FullScreen;
+
+        // Only the screen OpenMega fills in full screen keeps a changed resolution.
+        foreach (var d in Services.DisplayModes.All())
+            if (d.Device != screen.Device || !full || mode is null) Services.DisplayModes.Restore(d.Device);
+        string? error = null;
+        if (full && mode is { } m && (screen.Width != m.Width || screen.Height != m.Height || screen.Hz != m.Hz))
+            error = Services.DisplayModes.Set(screen.Device, m);
+        screen = Services.DisplayModes.Find(screen.Device)!;
+
+        if (full)
+        {
+            // Leave full screen, move, and fill again: that also picks up a new resolution.
+            WindowState = WindowState.Normal;
+            Position = new PixelPoint(screen.X + 40, screen.Y + 40);
+            WindowState = WindowState.FullScreen;
+        }
+        else
+        {
+            var scale = Screens.ScreenFromPoint(new PixelPoint(screen.X + 1, screen.Y + 1))?.Scaling ?? RenderScaling;
+            var onScreen = OnScreen(screen);
+            if (mode is { } wm)
+            {
+                Width = Math.Min(wm.Width, screen.Width) / scale;
+                Height = Math.Min(wm.Height, screen.Height) / scale;
+            }
+            if (mode is not null || !onScreen)
+            {
+                var w = (int)Math.Min(Width * scale, screen.Width);
+                var h = (int)Math.Min(Height * scale, screen.Height);
+                Position = new PixelPoint(screen.X + (screen.Width - w) / 2, screen.Y + (screen.Height - h) / 2);
+            }
+        }
+        return error;
+    }
+
+    private bool OnScreen(Services.DisplayModes.Display s)
+    {
+        var cx = Position.X + (int)(Bounds.Width * RenderScaling / 2);
+        var cy = Position.Y + (int)(Bounds.Height * RenderScaling / 2);
+        return cx >= s.X && cx < s.X + s.Width && cy >= s.Y && cy < s.Y + s.Height;
     }
 
     private GameMenuWindow? _menu;

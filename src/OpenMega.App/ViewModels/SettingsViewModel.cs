@@ -24,11 +24,13 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     public const string Clock24Key = "ui.clock24";
     public const string RemixLinkKey = "remix.link";
     public const string ArtKey = "art.download";
+    public const string ScreenKey = "video.screen";
+    public const string ResolutionKey = "video.resolution";
 
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _clock, _art, _folders, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _clock, _art, _folders, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -38,6 +40,8 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
     public event Action? BackRequested;
     public event Action<bool>? FullscreenChanged;
+    /// <summary>The screen or resolution setting changed: the window applies it. Returns null, or why it couldn't.</summary>
+    public Func<string?>? DisplayChanged;
     public event Action<bool>? ClockFormatChanged;
     public event Action<bool>? RemixLinkChanged;
     public event Action? LibraryChanged;
@@ -53,12 +57,14 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("HARDWARE", "Remix link", "Use the Element Module and its controller ports. Pauses while the Polymega app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
+        _screen = new("", "Screen", "Which monitor OpenMega shows on.", () => OpenPicker(PickScreen));
+        _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _clock, _art, _folders, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _clock, _art, _folders, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -83,6 +89,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _emulators.Value = EmulatorsSummary?.Invoke() ?? "";
         _remix.Value = RemixLink ? "On" : "Off";
         _fullscreen.Value = Fullscreen ? "On" : "Off";
+        RefreshDisplay();
         _clock.Value = Clock24 ? "On" : "Off";
         _art.Value = ArtOn ? "On" : "Off";
         _folders.Value = _library.GetLibraryFolders().Count is var n and > 0 ? $"{n} folder{(n == 1 ? "" : "s")}" : "None yet";
@@ -156,6 +163,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
     public void HandleInput(InputAction action)
     {
+        if (IsPicking) { PickerInput(action); return; }
         switch (action)
         {
             case InputAction.Up when FocusIndex > 0: FocusIndex--; break;

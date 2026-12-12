@@ -39,7 +39,7 @@ public partial class App : Application
                 remix.Link.Changed += hardware.ScanNow; // module/cartridge/controller changes show up at once
             }
             var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware, remix, profiles);
-            desktop.Exit += (_, _) => { hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); main.Launcher.Dispose(); };
+            desktop.Exit += (_, _) => { if (OperatingSystem.IsWindows()) OpenMega.App.Services.DisplayModes.RestoreAll(); hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); main.Launcher.Dispose(); };
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };
         }
 

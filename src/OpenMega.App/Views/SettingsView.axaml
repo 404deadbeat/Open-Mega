@@ -45,6 +45,38 @@
             </StackPanel>
         </ScrollViewer>
 
+        <!-- Picker: a list to choose from (screen, resolution) -->
+        <Border Grid.RowSpan="4" Margin="-56,-28,-56,0" Background="#B3000000" IsVisible="{Binding IsPicking}">
+            <Border Width="620" MaxHeight="640" Padding="28,24" CornerRadius="16" Background="#15181F"
+                    BorderBrush="{StaticResource OmStroke}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid RowDefinitions="Auto,*,Auto,Auto">
+                    <TextBlock Text="{Binding PickTitle}" FontSize="24" FontWeight="Bold" Margin="4,0,0,16" />
+                    <ScrollViewer Grid.Row="1" Name="PickScroll" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl Name="PickList" ItemsSource="{Binding Choices}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChoiceViewModel">
+                                    <Button Classes="bare" Margin="0,0,0,6"
+                                            Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).PickChoiceCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="540" Padding="18,12">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="14"
+                                                           Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="2" Text="{Binding PickNote}" FontSize="15" Foreground="{StaticResource OmAccent}" Margin="4,12,0,0" TextWrapping="Wrap"
+                               IsVisible="{Binding PickNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Grid.Row="3" Text="A choose · ↑↓ move · B back" FontSize="14" Foreground="{StaticResource OmTextMuted}" Margin="4,14,0,0" />
+                </Grid>
+            </Border>
+        </Border>
+
         <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
             <StackPanel Orientation="Horizontal">
                 <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Change" />
