@@ -58,7 +58,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
         _padMethod = new("", "Remix controllers in games",
-            "Virtual (needs ViGEmBus): your PC controllers take over when Remix pads unplug. Or Network.",
+            "Virtual (needs ViGEmBus) lets your PC controllers take over when Remix pads unplug.",
             TogglePadMethod);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor O-Mega shows on.", () => OpenPicker(PickScreen));
@@ -129,9 +129,9 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
     private void RefreshPadMethod()
     {
-        _padMethod.Value = !VirtualWanted ? "Network"
+        _padMethod.Value = !VirtualWanted ? "Built-in (no driver)"
             : ViGEmInstalled() ? "Virtual controllers"
-            : "Network (ViGEmBus not installed)";
+            : "Built-in (ViGEmBus not installed)";
     }
 
     private void TogglePadMethod()
@@ -139,9 +139,9 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var virtualOn = !VirtualWanted;
         _settings.Set(ISettingsStore.GlobalScope, Services.GameLauncher.PadMethodKey, virtualOn ? "virtual" : "network");
         RefreshPadMethod();
-        Message = !virtualOn ? "Remix controllers will use RetroArch's network messages from the next game."
+        Message = !virtualOn ? "Remix controllers will use the built-in way (no driver) from the next game."
             : ViGEmInstalled() ? "Remix controllers will be virtual Xbox 360 controllers from the next game."
-            : "Virtual controllers need the ViGEmBus driver. Until it's installed, games use network messages. (Installed it just now? Restart O-Mega.)";
+            : "Virtual controllers need the ViGEmBus driver. Until it's installed, games use the built-in way. (Installed it just now? Restart O-Mega.)";
     }
 
     private void ToggleRemix()
