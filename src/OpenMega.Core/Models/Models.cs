@@ -33,6 +33,8 @@ public sealed class ProfileGameStats
     public DateTime? LastPlayed { get; set; }
     public int PlayCount { get; set; }
     public TimeSpan PlayTime { get; set; }
+    /// <summary>The player's own rating, 1–5 stars, or null when not rated.</summary>
+    public int? Rating { get; set; }
 }
 
 /// <summary>A local, offline OpenMega account.</summary>

@@ -25,6 +25,10 @@ public interface ILibraryRepository
     void RestoreFolder(string path);
     int CountGames();
     void SetFavorite(long profileId, long gameId, bool isFavorite);
+    /// <summary>Sets the player's 1–5 star rating; null clears it.</summary>
+    void SetRating(long profileId, long gameId, int? stars);
+    /// <summary>Stores what was found about a game: its description and release year.</summary>
+    void SetGameInfo(long gameId, string? description, int? year);
     void RecordPlay(long profileId, long gameId, TimeSpan duration);
 }
 

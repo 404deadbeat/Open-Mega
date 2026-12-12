@@ -91,6 +91,8 @@ public partial class MainViewModel : ViewModelBase
         dashboard.Art = () => art;
         var tileArt = new TileArt(art);
         dashboard.TileArt = tileArt;
+        dashboard.GameDatabaseFile = f => Launcher.RetroArchDatabase(f);
+        dashboard.AllowLookups = () => Settings.ArtOn;
         Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };
         CurrentPage = dashboard;
         // When the app opens: who's playing? (after the intro), then the dashboard. Not for test runs.
@@ -114,6 +116,7 @@ public partial class MainViewModel : ViewModelBase
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
         if (profiles != null)

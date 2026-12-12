@@ -32,6 +32,7 @@ public partial class DashboardViewModel
         GameOptionsNote = null;
         GameOptions.Clear();
         GameOptions.Add(new ChoiceViewModel(g.IsFavorite ? "Remove from Favorites" : "Add to Favorites", null, () => { CloseGameOptions(); ToggleFavorite(); }));
+        GameOptions.Add(new ChoiceViewModel("Rate this game", g.Entry.Stats.Rating is { } r ? $"Your rating: {new string('\u2605', r)}{new string('\u2606', 5 - r)}" : "1 to 5 stars", () => OpenRating(g)));
         if (TileArt is { } art)
         {
             GameOptions.Add(new ChoiceViewModel("Find box art again", "Looks it up online once more", () => _ = FindArtAgain(g, art)));
@@ -48,6 +49,24 @@ public partial class DashboardViewModel
         GameOptionIndex = -1;
         GameOptionIndex = 0;
         IsGameOptionsOpen = true;
+    }
+
+    /// <summary>The star choices: 5 down to 1, and clearing the rating. B goes back to the game's options.</summary>
+    private void OpenRating(GameTileViewModel g)
+    {
+        _optionsBack = OpenGameOptions;
+        GameOptionsTitle = $"Rate {g.Title}";
+        GameOptionsNote = null;
+        GameOptionsHint = "A choose \u00b7 \u2191\u2193 move \u00b7 B back";
+        GameOptions.Clear();
+        for (var n = 5; n >= 1; n--)
+        {
+            var stars = n;
+            GameOptions.Add(new ChoiceViewModel(new string('\u2605', n) + new string('\u2606', 5 - n), $"{n} star{(n == 1 ? "" : "s")}", () => { CloseGameOptions(); RateGame(stars); }));
+        }
+        if (g.Entry.Stats.Rating != null) GameOptions.Add(new ChoiceViewModel("Clear my rating", null, () => { CloseGameOptions(); RateGame(null); }));
+        GameOptionIndex = -1;
+        GameOptionIndex = Math.Max(0, 5 - (g.Entry.Stats.Rating ?? 3));
     }
 
     private void CloseGameOptions()

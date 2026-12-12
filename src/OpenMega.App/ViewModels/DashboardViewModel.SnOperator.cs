@@ -60,7 +60,7 @@ public partial class DashboardViewModel
     {
         var sys = KnownSystems.Get(sn.SystemId);
         HeroLabel = (_operatorName ?? "Operator").ToUpperInvariant();
-        HasHeroTag = true;
+        HasHeroTag = sn.RomPath != null; // no system tag on "in use" or "reading"
         HeroTag = sys.ShortName;
         HeroTagBrush = SystemBrushes.Accent(sys);
         HeroBrush = SystemBrushes.Hero(sys);

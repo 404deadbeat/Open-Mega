@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text;
 
 namespace OpenMega.Core.Artwork;
@@ -33,6 +34,77 @@ public static class GameDatabase
             }
         }
         return map.GetValueOrDefault(key);
+    }
+
+    private sealed record Known(string Name, int Year, string[] Words);
+    private static readonly Dictionary<string, (Dictionary<string, Known> ByKey, List<Known> All)> Years = [];
+
+    /// <summary>
+    /// A game in the database: its proper name and the year it came out ("releaseyear", 0 when not given).
+    /// Found by the file name ("Super Mario Kart (USA)"), an N64 game code in it ("(NZSE)"), the same words
+    /// in any order, or, for names of two words or more, the shortest database name holding all of them.
+    /// </summary>
+    public static (string Name, int? Year)? Find(string rdbPath, string fileName, string title)
+    {
+        (Dictionary<string, Known> ByKey, List<Known> All) db;
+        lock (Years)
+        {
+            if (!Years.TryGetValue(rdbPath, out db))
+            {
+                try { db = LoadYears(rdbPath); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or EndOfStreamException) { db = ([], []); }
+                Years[rdbPath] = db;
+            }
+        }
+        Known? k = null;
+        if (Regex.Match(fileName, @"\(([A-Z0-9]{4})\)") is { Success: true } code && NameForCode(rdbPath, code.Groups[1].Value) is { } byCode)
+            db.ByKey.TryGetValue(byCode, out k);
+        k ??= db.ByKey.GetValueOrDefault(fileName) ?? db.ByKey.GetValueOrDefault(MatchKey(fileName)) ?? db.ByKey.GetValueOrDefault(MatchKey(title));
+        if (k is null)
+        {
+            var words = Words(title);
+            if (words.Count >= 2)
+                k = db.All.Where(e => words.All(e.Words.Contains)).OrderBy(e => e.Words.Length).ThenBy(e => e.Year == 0).FirstOrDefault();
+        }
+        return k is null ? null : (k.Name, k.Year > 0 ? k.Year : null);
+    }
+
+    /// <summary>
+    /// The words of a game's name without tags, articles and punctuation, sorted, so "Legend of Zelda, The - Oracle of Ages (USA)"
+    /// and "The Legend of Zelda: Oracle of Ages" match, and so do "007 - GoldenEye" and "GoldenEye 007".
+    /// </summary>
+    public static string MatchKey(string name) => string.Join(" ", Words(name).Order(StringComparer.Ordinal));
+
+    /// <summary>The words of a name: lower case, without "(USA)"-style tags or "the", "a", "an".</summary>
+    public static IReadOnlyList<string> Words(string name)
+    {
+        var t = Regex.Replace(name, @"\s*[\(\[].*?[\)\]]", "").ToLowerInvariant().Replace("'", "");
+        return Regex.Split(t, @"[^\p{L}\p{N}]+").Where(w => w.Length > 0 && w is not ("the" or "a" or "an")).ToList();
+    }
+
+    private static (Dictionary<string, Known>, List<Known>) LoadYears(string path)
+    {
+        var map = new Dictionary<string, Known>(StringComparer.OrdinalIgnoreCase);
+        var all = new List<Known>();
+        if (!File.Exists(path)) return (map, all);
+        using var r = new BinaryReader(File.OpenRead(path));
+        if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "RARCHDB\0") throw new InvalidDataException("not a RetroArch database");
+        r.ReadBytes(8);
+        while (r.BaseStream.Position < r.BaseStream.Length)
+        {
+            if (ReadValue(r) is not Dictionary<string, object?> entry) break;
+            if (entry.GetValueOrDefault("name") is not string name) continue;
+            var lower = name.ToLowerInvariant();
+            if (OddTags.Any(lower.Contains)) continue; // betas, demos, hacks
+            var year = entry.GetValueOrDefault("releaseyear") is long y && y is >= 1970 and <= 2100 ? (int)y : 0;
+            var known = new Known(name, year, [.. Words(name)]);
+            all.Add(known);
+            map.TryAdd(name, known);
+            var key = MatchKey(name);
+            // one entry per set of words: the one with a year, the earliest release
+            if (!map.TryGetValue(key, out var old) || old.Year == 0 && year > 0 || year > 0 && year < old.Year) map[key] = known;
+        }
+        return (map, all);
     }
 
     /// <summary>"Legend of Zelda, The - Ocarina of Time (USA)" → "The Legend of Zelda - Ocarina of Time".</summary>

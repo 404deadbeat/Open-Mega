@@ -90,6 +90,10 @@ public sealed class OpenMegaDatabase
         """
         CREATE TABLE excluded_folders(path TEXT PRIMARY KEY COLLATE NOCASE);
         """,
+        // v5 — each player's 1–5 star rating of a game
+        """
+        ALTER TABLE profile_games ADD COLUMN rating INTEGER;
+        """,
     ];
 
     private void Migrate()

@@ -16,6 +16,7 @@ public sealed record SnCart(string Title, string? Region, ushort Checksum, strin
 public sealed class SnOperatorWatcher : IDisposable
 {
     private readonly string _cacheFolder;
+    private readonly string _gbCacheFolder;
     private readonly Func<bool> _paused;
     private readonly CancellationTokenSource _cts = new();
 
@@ -37,6 +38,8 @@ public sealed class SnOperatorWatcher : IDisposable
     {
         _database = database;
         _cacheFolder = Path.Combine(dataRoot, "Cache", "SN Operator");
+        _gbCacheFolder = Path.Combine(dataRoot, "Cache", "GB Operator");
+        MoveOldGameBoyCopies();
         _paused = paused;
         _ = Task.Run(() => Loop(_cts.Token));
     }
@@ -115,6 +118,23 @@ public sealed class SnOperatorWatcher : IDisposable
         Set(new SnCart(shown, shownRegion, status.Checksum, cached, sramPath, null, "snes"));
     }
 
+    /// <summary>Beta 36 kept Game Boy copies under "SN Operator\GB xxxx"; they belong to the GB Operator.</summary>
+    private void MoveOldGameBoyCopies()
+    {
+        try
+        {
+            if (!Directory.Exists(_cacheFolder)) return;
+            foreach (var old in Directory.EnumerateDirectories(_cacheFolder, "GB *"))
+            {
+                var target = Path.Combine(_gbCacheFolder, Path.GetFileName(old)[3..]);
+                if (Directory.Exists(target)) continue;
+                Directory.CreateDirectory(_gbCacheFolder);
+                Directory.Move(old, target);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     /// <summary>The GB Operator: a Game Boy or Game Boy Color cartridge, read the same way.</summary>
     private void CheckGb(string port, CancellationToken ct)
     {
@@ -123,7 +143,7 @@ public sealed class SnOperatorWatcher : IDisposable
         if (Current is { RomPath: not null } c && c.Checksum == status.Id) return; // same cartridge, already read
         if (SnOperator.GbUnsupported(status) is { } why) { Set(new SnCart("Game Boy cartridge", null, status.Id, null, null, why, "gb")); return; }
 
-        var folder = Path.Combine(_cacheFolder, "GB " + status.Id.ToString("X4"));
+        var folder = Path.Combine(_gbCacheFolder, status.Id.ToString("X4"));
         Directory.CreateDirectory(folder);
         var cached = Directory.EnumerateFiles(folder).FirstOrDefault(f => f.EndsWith(".gb", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase));
         if (cached is null)

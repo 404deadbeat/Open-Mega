@@ -14,7 +14,7 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         cmd.CommandText = """
             SELECT g.id, g.title, g.system_id, g.file_path, g.cover_path, g.description, g.year,
                    g.publisher, g.genre, g.added_at, g.is_demo,
-                   COALESCE(pg.is_favorite,0), pg.last_played, COALESCE(pg.play_count,0), COALESCE(pg.play_seconds,0)
+                   COALESCE(pg.is_favorite,0), pg.last_played, COALESCE(pg.play_count,0), COALESCE(pg.play_seconds,0), pg.rating
             FROM games g
             LEFT JOIN profile_games pg ON pg.game_id = g.id AND pg.profile_id = $p
             """;
@@ -43,6 +43,7 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
                 LastPlayed = r.IsDBNull(12) ? null : FromDb(r.GetString(12)),
                 PlayCount = r.GetInt32(13),
                 PlayTime = TimeSpan.FromSeconds(r.GetInt64(14)),
+                Rating = r.IsDBNull(15) ? null : r.GetInt32(15),
             };
             list.Add(new LibraryEntry(game, stats));
         }
@@ -283,6 +284,32 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         cmd.Parameters.AddWithValue("$p", profileId);
         cmd.Parameters.AddWithValue("$g", gameId);
         cmd.Parameters.AddWithValue("$f", isFavorite ? 1 : 0);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void SetRating(long profileId, long gameId, int? stars)
+    {
+        if (stars is < 1 or > 5) throw new ArgumentOutOfRangeException(nameof(stars));
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO profile_games(profile_id, game_id, rating) VALUES($p,$g,$r)
+            ON CONFLICT(profile_id, game_id) DO UPDATE SET rating = excluded.rating;
+            """;
+        cmd.Parameters.AddWithValue("$p", profileId);
+        cmd.Parameters.AddWithValue("$g", gameId);
+        cmd.Parameters.AddWithValue("$r", (object?)stars ?? DBNull.Value);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void SetGameInfo(long gameId, string? description, int? year)
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE games SET description = $d, year = COALESCE($y, year) WHERE id = $g;";
+        cmd.Parameters.AddWithValue("$g", gameId);
+        cmd.Parameters.AddWithValue("$d", (object?)description ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$y", (object?)year ?? DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 
