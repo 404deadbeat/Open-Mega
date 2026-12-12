@@ -67,7 +67,7 @@ public partial class DashboardViewModel
         HeroTitle = sn.Title;
         HeroSubtitle = sn.Note ?? (sn.RomPath is null
             ? "Reading the cartridge…"
-            : string.Join("  ·  ", new[] { $"{sys.Name} cartridge", sn.Region, sn.SramPath != null ? "its save comes along" : null }
+            : string.Join("  ·  ", new[] { $"{sys.Name} cartridge", sn.Region }
                 .Where(s => s != null)));
         HeroHasGame = sn.RomPath != null;
         if (sn.RomPath != null) ShowArt(sn.SystemId, sn.Title, sn.Region);

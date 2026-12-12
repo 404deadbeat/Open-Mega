@@ -60,6 +60,18 @@ public partial class GameTileViewModel(LibraryEntry entry) : TileViewModel
 
     [ObservableProperty] public partial bool IsFavorite { get; set; } = entry.Stats.IsFavorite;
 
+    /// <summary>The player's 1–5 star rating, shown on the tile.</summary>
+    [ObservableProperty] public partial int? Rating { get; set; } = entry.Stats.Rating;
+    public bool HasRating => Rating != null;
+    public string RatingStars => new string('\u2605', Rating ?? 0);
+    public string RatingStarsEmpty => new string('\u2605', 5 - (Rating ?? 0));
+    partial void OnRatingChanged(int? value)
+    {
+        OnPropertyChanged(nameof(HasRating));
+        OnPropertyChanged(nameof(RatingStars));
+        OnPropertyChanged(nameof(RatingStarsEmpty));
+    }
+
     public string PlayLine => Entry.Stats.LastPlayed is { } lp
         ? $"Last played {Humanize(lp)} · {Entry.Stats.PlayCount} session{(Entry.Stats.PlayCount == 1 ? "" : "s")}"
         : $"Never played · added {Humanize(Entry.Game.AddedAt)}";

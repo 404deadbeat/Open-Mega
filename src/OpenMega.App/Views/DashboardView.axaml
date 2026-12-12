@@ -217,11 +217,23 @@
                                                Source="{x:Static c:OpenMegaMark.Bitmap}" RenderOptions.BitmapInterpolationMode="HighQuality" />
                                         <StackPanel Grid.Row="2" Margin="12,0,12,12" Spacing="3" IsVisible="{Binding !HasPicture}">
                                             <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="Bold" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasRating}" Margin="0,2,0,0">
+                                                <TextBlock Text="{Binding RatingStars}" FontSize="14" Foreground="{StaticResource OmFavorite}" />
+                                                <TextBlock Text="{Binding RatingStarsEmpty}" FontSize="14" Foreground="#5A6070" />
+                                            </StackPanel>
+
                                             <TextBlock Text="DEMO" FontSize="10" FontWeight="Bold" LetterSpacing="1.5" Opacity="0.6" IsVisible="{Binding IsDemo}" />
                                         </StackPanel>
                                         <!-- with box art, the name sits on a dark strip at the bottom -->
                                         <Border Grid.Row="2" Background="#CC000000" Padding="10,7" IsVisible="{Binding HasPicture}">
+                                            <StackPanel>
                                             <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" IsVisible="{Binding HasRating}" Margin="0,2,0,0">
+                                                <TextBlock Text="{Binding RatingStars}" FontSize="14" Foreground="{StaticResource OmFavorite}" />
+                                                <TextBlock Text="{Binding RatingStarsEmpty}" FontSize="14" Foreground="#5A6070" />
+                                            </StackPanel>
+
+                                            </StackPanel>
                                         </Border>
                                     </Grid>
                                 </Grid>

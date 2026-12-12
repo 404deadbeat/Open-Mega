@@ -111,6 +111,7 @@ public partial class DashboardViewModel
         if (SelectedTile is not GameTileViewModel g) return;
         _library.SetRating(_profile.Id, g.Id, stars);
         g.Entry.Stats.Rating = stars;
+        g.Rating = stars;
         ShowRating(stars);
         ShowStatus(stars is null ? $"Cleared your rating of “{g.Title}”" : $"Rated “{g.Title}” {stars} star{(stars == 1 ? "" : "s")}");
     }
