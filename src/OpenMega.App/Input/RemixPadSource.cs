@@ -63,6 +63,7 @@ public sealed class RemixPadSource
         Map(SnesButtons.Down, GamepadInput.Buttons.Down);
         Map(SnesButtons.Left, GamepadInput.Buttons.Left);
         Map(SnesButtons.Right, GamepadInput.Buttons.Right);
+        Map(SnesButtons.Polymega, GamepadInput.Buttons.Guide);
         return b;
     }
 

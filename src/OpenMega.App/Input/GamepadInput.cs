@@ -14,7 +14,7 @@ public sealed class GamepadInput : IDisposable
     public const string SwapABKey = "input.swapab";
 
     private const ushort DpadUp = 0x0001, DpadDown = 0x0002, DpadLeft = 0x0004, DpadRight = 0x0008,
-        Start = 0x0010, View = 0x0020, LB = 0x0100, RB = 0x0200, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
+        Start = 0x0010, View = 0x0020, LB = 0x0100, RB = 0x0200, Guide = 0x0400, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
     private const short StickThreshold = 16000;
     private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(380);
     private static readonly TimeSpan RepeatRate = TimeSpan.FromMilliseconds(110);
@@ -128,6 +128,13 @@ public sealed class GamepadInput : IDisposable
         if (pressed != 0 && Environment.GetEnvironmentVariable("OPENMEGA_PADLOG") is { Length: > 0 } padLog)
             File.AppendAllText(padLog, $"{DateTime.Now:HH:mm:ss.fff} pad {idx} pressed {pressed:X4} (now {buttons:X4})\n");
 
+        // A menu button (the Polymega button on Polymega's SNES pad): the in-game menu.
+        if ((pressed & Guide) != 0)
+        {
+            Fire(InputAction.GameMenu);
+            return buttons;
+        }
+
         // D-pad Right + Start together: the in-game menu (instead of their usual actions).
         const ushort combo = DpadRight | Start;
         if ((buttons & combo) == combo && (pressed & combo) != 0)
@@ -153,7 +160,7 @@ public sealed class GamepadInput : IDisposable
     public static class Buttons
     {
         public const ushort Up = DpadUp, Down = DpadDown, Left = DpadLeft, Right = DpadRight,
-            Start = GamepadInput.Start, View = GamepadInput.View, LB = GamepadInput.LB, RB = GamepadInput.RB,
+            Start = GamepadInput.Start, View = GamepadInput.View, LB = GamepadInput.LB, RB = GamepadInput.RB, Guide = GamepadInput.Guide,
             A = GamepadInput.A, B = GamepadInput.B, X = GamepadInput.X, Y = GamepadInput.Y;
     }
 

@@ -39,6 +39,8 @@ public enum SnesButtons : ushort
     B = 1 << 0, Y = 1 << 1, Select = 1 << 2, Start = 1 << 3,
     Up = 1 << 4, Down = 1 << 5, Left = 1 << 6, Right = 1 << 7,
     A = 1 << 8, X = 1 << 9, L = 1 << 10, R = 1 << 11,
+    /// <summary>The Polymega button on Polymega's own SNES pad. The pad reports it as Start + Up in the same reading.</summary>
+    Polymega = 1 << 12,
 }
 
 /// <summary>
@@ -82,6 +84,23 @@ public sealed partial class RemixLink : IDisposable
     private int _snesUnanswered;
     private long _snesPadsOnAt;
     private readonly SnesButtons[] _snesHeld = new SnesButtons[2];
+    private readonly SnesButtons[] _snesRaw = new SnesButtons[2];
+    private readonly bool[] _polymegaHeld = new bool[2];
+
+    /// <summary>
+    /// Polymega's SNES pad sends its Polymega button as Start + Up, both appearing in one reading (seen in every
+    /// press in the beta58 log and the Polymega app recording; a person can't press both within 3 ms). That is
+    /// reported as <see cref="SnesButtons.Polymega"/> instead, until Start or Up is let go.
+    /// </summary>
+    internal SnesButtons PolymegaButton(int port, SnesButtons raw)
+    {
+        const SnesButtons both = SnesButtons.Start | SnesButtons.Up;
+        var before = _snesRaw[port];
+        _snesRaw[port] = raw;
+        if ((raw & both) == both && (before & both) == 0) _polymegaHeld[port] = true;
+        else if ((raw & both) != both) _polymegaHeld[port] = false;
+        return _polymegaHeld[port] ? (raw & ~both) | SnesButtons.Polymega : raw;
+    }
 
     private readonly Lock _gate = new();
     /// <summary>Held by whoever is using the serial port: the poll loop, or a cartridge read.</summary>
@@ -761,7 +780,7 @@ public sealed partial class RemixLink : IDisposable
         foreach (var portNo in _connectedPorts)
         {
             var (hi, lo) = readings[portNo - 1];
-            var held = SnesPressed(hi, lo);
+            var held = PolymegaButton(portNo - 1, SnesPressed(hi, lo));
             // Button changes go in the log by name, to check a pad: "SNES pad 1: A+Right".
             if (_snesHeld[portNo - 1] != held)
             {

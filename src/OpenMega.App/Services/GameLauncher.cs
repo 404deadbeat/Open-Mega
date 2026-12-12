@@ -483,7 +483,8 @@ public sealed class GameLauncher : IDisposable
         if (player < 0 || player >= _remixPlayers) return;
         if (MenuOpen) { _remote.Update(player, 0, [0, 0, 0, 0]); return; }
         // SNES pad (EM02): RetroArch's RetroPad numbers its buttons in the SNES pad's own order.
-        if (s.IsSnes) { _remote.Update(player, (ushort)s.Snes, [0, 0, 0, 0]); return; }
+        // (The Polymega button opens O-Mega's game menu, so the game never sees it.)
+        if (s.IsSnes) { _remote.Update(player, (ushort)(s.Snes & ~SnesButtons.Polymega), [0, 0, 0, 0]); return; }
 
         ushort b = 0;
         void Set(bool on, int id) { if (on) b |= (ushort)(1 << id); }
