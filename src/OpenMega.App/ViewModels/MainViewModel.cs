@@ -123,6 +123,8 @@ public partial class MainViewModel : ViewModelBase
         {
             var game = new GameViewModel();
             Game = game;
+            game.DisplayFor = system => OpenMega.Core.Emulation.DisplayOptions.Load(settings, system);
+            GameMenu.DisplayChanged += game.NotifyLayout;
             // Games play inside OpenMega: the game screen takes the emulator's window in.
             Launcher.Started += session =>
             {

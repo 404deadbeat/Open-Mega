@@ -60,6 +60,9 @@ public partial class GameMenuViewModel : ViewModelBase
     /// <summary>The selected tile in the second row changed (its index): the view scrolls to it.</summary>
     public event Action<int>? SubSelectionChanged;
 
+    /// <summary>Screen shape or pixel-perfect changed: the game is reshaped live.</summary>
+    public event Action? DisplayChanged;
+
     /// <summary>The menu is done: close it and go back to the game.</summary>
     public event Action? CloseRequested;
 
@@ -249,6 +252,8 @@ public partial class GameMenuViewModel : ViewModelBase
             }
             SubTiles.Add(new GameMenuTile { Id = "aspect", Icon = "", Label = "Screen shape", Detail = AspectText() });
             SubTiles.Add(new GameMenuTile { Id = "integer", Icon = "", Label = "Pixel-perfect", Detail = _display.PixelPerfect ? "On" : "Off" });
+            if (CoreOptions.ResolutionNames(s.SystemId).Length > 0)
+                SubTiles.Add(new GameMenuTile { Id = "resolution", Icon = "\uE7B3", Label = "Resolution", Detail = ResolutionText(s.SystemId) });
         }
         HasSubRow = true;
         InSubRow = true;
@@ -258,12 +263,14 @@ public partial class GameMenuViewModel : ViewModelBase
         Select();
     }
 
-    private string AspectText() => _display.Aspect switch
+    private string ResolutionText(string systemId)
     {
-        AspectMode.Original => "Original (4:3)",
-        AspectMode.Widescreen => "Stretched (16:9)",
-        _ => "Emulator's setting",
-    };
+        var names = CoreOptions.ResolutionNames(systemId);
+        var level = _display.Resolution > 0 ? _display.Resolution : (systemId == "n64" ? 3 : 0);
+        return level > 0 && level <= names.Length ? names[level - 1] : "Emulator's setting";
+    }
+
+    private string AspectText() => _display.Aspect == AspectMode.Widescreen ? "Stretched to fill" : "Original shape";
 
     private async Task ChooseSub()
     {
@@ -295,9 +302,20 @@ public partial class GameMenuViewModel : ViewModelBase
                 }
                 else if (tile.Id == "aspect")
                 {
-                    _display.Aspect = (AspectMode)(((int)_display.Aspect + 1) % 3);
+                    _display.Aspect = _display.Aspect == AspectMode.Widescreen ? AspectMode.Original : AspectMode.Widescreen;
                     tile.Detail = AspectText();
                     SaveDisplay();
+                }
+                else if (tile.Id == "resolution" && _launcher.Session is { } rs)
+                {
+                    var count = CoreOptions.ResolutionNames(rs.SystemId).Length;
+                    var now = _display.Resolution > 0 ? _display.Resolution : (rs.SystemId == "n64" ? 3 : 0);
+                    _display.Resolution = now % count + 1;
+                    tile.Detail = ResolutionText(rs.SystemId);
+                    var stored = DisplayOptions.Load(_settings, rs.SystemId);
+                    stored.Resolution = _display.Resolution;
+                    stored.Save(_settings, rs.SystemId);
+                    Message = "The emulator reads this when a game starts: it applies next time (Reset applies it now).";
                 }
                 else if (tile.Id == "integer")
                 {
@@ -316,8 +334,8 @@ public partial class GameMenuViewModel : ViewModelBase
         stored.Aspect = _display.Aspect;
         stored.PixelPerfect = _display.PixelPerfect;
         stored.Save(_settings, s.SystemId);
-        _restartNeeded = true;
-        Message = "Applies when you resume: the game restarts at this exact spot.";
+        DisplayChanged?.Invoke(); // live: no restart
+        Message = "Changed. You can see it behind this menu.";
     }
 
     private void DeleteSlot()

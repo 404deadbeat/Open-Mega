@@ -16,9 +16,19 @@ public partial class GameView : UserControl
     {
         base.OnDataContextChanged(e);
         if (_vm != null) _vm.WindowFound -= Attach;
+        if (_vm != null) _vm.LayoutChanged -= Relayout;
         _vm = DataContext as GameViewModel;
-        if (_vm != null) _vm.WindowFound += Attach;
+        if (_vm != null) { _vm.WindowFound += Attach; _vm.LayoutChanged += Relayout; }
     }
 
-    private void Attach(nint hwnd) => this.FindControl<EmulatorHost>("Host")?.Attach(hwnd);
+    private void Attach(nint hwnd)
+    {
+        if (this.FindControl<EmulatorHost>("Host") is not { } host) return;
+        // RetroArch games: O-Mega shapes the picture (screen shape, pixel-perfect), live.
+        if (_vm is { } vm) host.Layout = vm.Layout;
+        host.Attach(hwnd);
+    }
+
+    /// <summary>The display choices changed: reshape the game now.</summary>
+    private void Relayout() => this.FindControl<EmulatorHost>("Host")?.Relayout();
 }

@@ -90,6 +90,14 @@ public sealed class GameLauncher : IDisposable
         {
             try { (extra, stateFolder) = RetroArchConfig(emu.Program, systemId, loadSlot, profileId); }
             catch (IOException) { /* fall back to RetroArch's own settings */ }
+            // The emulator's own options for this system (resolution; N64 drawn 4:3).
+            if (CoreOptions.CoreFor(systemId) is { } core && emu.Arguments.Contains(core.CoreDll, StringComparison.OrdinalIgnoreCase))
+                try
+                {
+                    var opt = Path.Combine(Path.GetDirectoryName(emu.Program)!, "config", core.OptionsName, core.OptionsName + ".opt");
+                    CoreOptions.Write(opt, CoreOptions.For(systemId, DisplayOptions.Load(_settings, systemId)));
+                }
+                catch (IOException) { }
         }
 
         Process process;
@@ -196,6 +204,9 @@ public sealed class GameLauncher : IDisposable
         await Task.Run(() =>
         {
             cmd.Send($"LOAD_STATE_SLOT {slot}");
+            // Give it time to load before the menu closes and un-pauses.
+            Thread.Sleep(300);
+            for (var i = 0; i < 20 && cmd.Status() is null; i++) Thread.Sleep(150);
         });
     }
 

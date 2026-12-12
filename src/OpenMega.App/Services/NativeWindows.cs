@@ -86,6 +86,10 @@ internal static partial class NativeWindows
     public static void Resize(nint child, int width, int height) =>
         SetWindowPos(child, 0, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 
+    /// <summary>Puts the embedded window at a spot inside its host (the rest of the host shows black).</summary>
+    public static void Place(nint child, int x, int y, int width, int height) =>
+        SetWindowPos(child, 0, x, y, Math.Max(width, 1), Math.Max(height, 1), SWP_NOZORDER | SWP_NOACTIVATE);
+
     /// <summary>Gives keyboard focus to the game window (so keyboard play works too).</summary>
     public static void Focus(nint window)
     {
@@ -98,8 +102,10 @@ internal static partial class NativeWindows
     public static bool Close(nint window) => window != 0 && IsWindow(window) && PostMessage(window, 0x0010 /* WM_CLOSE */, 0, 0);
 
     /// <summary>A plain child window to hold the emulator's window.</summary>
+    private const int SS_BLACKRECT = 0x4; // the host shows black around the game
+
     public static nint CreateHost(nint parent) =>
-        CreateWindowExW(0, "STATIC", "", (uint)(WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN), 0, 0, 1, 1, parent, 0, 0, 0);
+        CreateWindowExW(0, "STATIC", "", (uint)(WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | SS_BLACKRECT), 0, 0, 1, 1, parent, 0, 0, 0);
 
     public static void Destroy(nint window)
     {

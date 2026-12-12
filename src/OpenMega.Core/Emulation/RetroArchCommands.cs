@@ -59,14 +59,33 @@ public sealed class RetroArchCommands(int port = RetroArchCommands.DefaultPort) 
         return false;
     }
 
+    private readonly object _pauseLock = new();
+
     public void Pause()
     {
-        if (Status() == "PLAYING") Send("PAUSE_TOGGLE");
+        lock (_pauseLock)
+            if (Status() == "PLAYING") Send("PAUSE_TOGGLE");
     }
 
+    /// <summary>
+    /// Un-pauses, and keeps checking until the game really runs: right after a state loads,
+    /// RetroArch can be too busy to answer, and a missed answer used to leave the game frozen.
+    /// </summary>
     public void Resume()
     {
-        if (Status() == "PAUSED") Send("PAUSE_TOGGLE");
+        lock (_pauseLock)
+        {
+            var until = Environment.TickCount64 + 4000;
+            while (Environment.TickCount64 < until)
+            {
+                switch (Status())
+                {
+                    case "PLAYING": return;
+                    case "PAUSED": Send("PAUSE_TOGGLE"); Thread.Sleep(200); break;
+                    default: Thread.Sleep(150); break; // busy (loading a state): ask again
+                }
+            }
+        }
     }
 
     public void Dispose() => _udp.Dispose();

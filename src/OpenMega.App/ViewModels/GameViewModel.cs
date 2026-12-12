@@ -19,6 +19,19 @@ public partial class GameViewModel : ViewModelBase
 
     public GameSession? Session { get; private set; }
 
+    /// <summary>The display choices for this system (set by the main view model).</summary>
+    public Func<string, OpenMega.Core.Emulation.DisplayOptions>? DisplayFor { get; set; }
+
+    /// <summary>Where the picture goes in the game spot: RetroArch games get the system's shape; others fill it.</summary>
+    public (int X, int Y, int W, int H) Layout(int width, int height) =>
+        Session is { IsRetroArch: true } s && DisplayFor?.Invoke(s.SystemId) is { } d
+            ? d.Viewport(width, height, s.SystemId)
+            : (0, 0, width, height);
+
+    /// <summary>The screen shape or pixel-perfect changed: the view reshapes the game.</summary>
+    public event Action? LayoutChanged;
+    public void NotifyLayout() => LayoutChanged?.Invoke();
+
     /// <summary>The emulator's window is ready to be shown (UI thread).</summary>
     public event Action<nint>? WindowFound;
 

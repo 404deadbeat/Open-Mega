@@ -6,20 +6,23 @@ namespace OpenMega.Tests;
 public class DisplayOptionsTests
 {
     [Fact]
-    public void Aspect_and_pixel_perfect_become_retroarch_settings()
+    public void RetroArch_fills_its_window_and_OMega_shapes_it()
     {
-        var o = new DisplayOptions { Aspect = AspectMode.Original, PixelPerfect = true };
-        var s = o.RetroArchSettings().ToDictionary(kv => kv.Key, kv => kv.Value);
-        Assert.Equal("true", s["video_aspect_ratio_auto"]);
-        Assert.Equal("true", s["video_scale_integer"]);
-
-        o = new DisplayOptions { Aspect = AspectMode.Widescreen };
-        s = o.RetroArchSettings().ToDictionary(kv => kv.Key, kv => kv.Value);
-        Assert.Equal("1", s["aspect_ratio_index"]);
+        var s = new DisplayOptions { PixelPerfect = true }.RetroArchSettings().ToDictionary(kv => kv.Key, kv => kv.Value);
+        Assert.Equal(DisplayOptions.FullAspectIndex.ToString(), s["aspect_ratio_index"]);
         Assert.Equal("false", s["video_scale_integer"]);
 
-        // "Emulator's setting" leaves the aspect alone.
-        Assert.DoesNotContain(new DisplayOptions().RetroArchSettings(), kv => kv.Key.StartsWith("aspect") || kv.Key == "video_aspect_ratio_auto");
+        // 4:3 in a 1920x1080 spot: 1440 wide, centred.
+        Assert.Equal((240, 0, 1440, 1080), new DisplayOptions().Viewport(1920, 1080, "snes"));
+        // Stretched fills it.
+        Assert.Equal((0, 0, 1920, 1080), new DisplayOptions { Aspect = AspectMode.Widescreen }.Viewport(1920, 1080, "snes"));
+        // Pixel-perfect SNES (224 lines): 4x = 896 tall.
+        var (_, y, w, h) = new DisplayOptions { PixelPerfect = true }.Viewport(1920, 1080, "snes");
+        Assert.Equal(896, h);
+        Assert.Equal(1195, w);
+        Assert.Equal(92, y);
+        // Game Boy Advance is 3:2.
+        Assert.Equal(1620, new DisplayOptions().Viewport(1920, 1080, "gba").W);
     }
 
     [Fact]
