@@ -209,6 +209,30 @@ public partial class MainViewModel : ViewModelBase
                 Avalonia.Threading.Dispatcher.UIThread.Post(Dashboard.OfferControllerDriver);
         }
 
+        // Emulators: on a PC with none set up, offer to download RetroArch and its cores.
+        var setup = new EmulatorSetup(dataRoot, registry);
+        Dashboard.EmulatorDownloadSize = EmulatorSetup.DownloadSize;
+        Dashboard.SetUpEmulators = async (progress, cancel) =>
+        {
+            var error = await setup.Run(progress, cancel);
+            Emulators.Refresh();
+            return error;
+        };
+        Dashboard.UseOwnEmulators = () => Open("emulators");
+        Dashboard.NeverOfferEmulatorSetup = () => settings.Set(ISettingsStore.GlobalScope, EmulatorSetup.OfferKey, "never");
+        Emulators.SetUp = () => { CurrentPage = Dashboard; Dashboard.OfferEmulatorSetup(); };
+        var setupChecked = false;
+        void MaybeOfferSetup()
+        {
+            if (setupChecked || CurrentPage != Dashboard || Launcher.IsPlaying || Dashboard.IsGameOptionsOpen) return;
+            setupChecked = true;
+            var forced = Environment.GetEnvironmentVariable("OPENMEGA_OFFER_SETUP") == "1"; // test mode: show it anyway
+            if (!forced && (settings.Get(ISettingsStore.GlobalScope, EmulatorSetup.OfferKey) == "never" || !setup.NothingSetUp())) return;
+            Dashboard.OfferEmulatorSetup();
+        }
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CurrentPage)) MaybeOfferSetup(); };
+        Avalonia.Threading.Dispatcher.UIThread.Post(MaybeOfferSetup, Avalonia.Threading.DispatcherPriority.Background);
+
         Dashboard.OpenScreenRequested += Open;
         Settings.OpenScreenRequested += Open;
         Hardware.BackRequested += () => CurrentPage = Dashboard;

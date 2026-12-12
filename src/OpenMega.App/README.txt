@@ -10,8 +10,7 @@ This is a beta: expect rough edges, and please report anything odd (see "Reporti
 
 WHAT YOU NEED
 - Windows 10 or 11, 64-bit.
-- RetroArch (free, retroarch.com) with the cores for the systems you play. O-Mega starts
-  your games in it.
+- An internet connection the first time, so O-Mega can download RetroArch (see below).
 - Your own games and, for systems that need them, your own BIOS files. O-Mega doesn't
   include or download any games or BIOS files.
 
@@ -19,7 +18,11 @@ WHAT YOU NEED
 GETTING STARTED
 1. Unzip this folder anywhere (for example Documents\O-Mega) and run OpenMega.exe.
    Nothing is installed; delete the folder to remove the app.
-2. Settings → Emulators → "Find RetroArch". It adds your installed RetroArch cores.
+2. If RetroArch isn't on your PC, O-Mega asks "Set up the emulators?". Choose "Download and set up": it downloads
+   RetroArch and an emulator core for each system (about 235 MB, from libretro, RetroArch's
+   official site) into its own folder. It takes a few minutes; B stops it.
+   Already have RetroArch? Choose "Use my own RetroArch" → "Find RetroArch" instead.
+   Later: Settings → Emulators → "Download RetroArch".
 3. Add Games → pick the folders your games are in.
 4. The beta starts with a few sample titles. Settings → "Remove demo games" clears them.
 5. Systems that need a BIOS: press Y on a system tile → "BIOS files" shows what's
@@ -53,7 +56,7 @@ Close Epilogue's Playback app first. O-Mega only reads cartridges, never writes 
 
 
 WHERE YOUR STUFF IS
-Library, settings, profiles and saves: %LOCALAPPDATA%\OpenMega
+Library, settings, profiles, saves and the downloaded RetroArch: %LOCALAPPDATA%\OpenMega
 (paste that into File Explorer's address bar). Settings → "Data folder" opens it too.
 Deleting that folder resets O-Mega.
 

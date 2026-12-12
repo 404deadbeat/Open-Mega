@@ -11,7 +11,7 @@
     <Product>O-Mega</Product>
     <Version>0.1.0</Version>
     <!-- The beta number: publish with -p:BetaNumber=N. -->
-    <BetaNumber Condition="'$(BetaNumber)' == ''">69</BetaNumber>
+    <BetaNumber Condition="'$(BetaNumber)' == ''">70</BetaNumber>
     <InformationalVersion>0.1.0-beta$(BetaNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('Assets\openmega.ico')">Assets\openmega.ico</ApplicationIcon>
@@ -32,6 +32,7 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
 
   <ItemGroup>

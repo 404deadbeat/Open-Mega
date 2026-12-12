@@ -93,6 +93,7 @@ public partial class DashboardViewModel
             case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = _stickyNote; break;
             case InputAction.Confirm when _askingEject && GameOptions.Count > 0: GameOptions[0].Choose(); break; // A = Yes
             case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
+            case InputAction.Back or InputAction.Favorite when _setupCts != null: StopEmulatorSetup(); break; // downloading: B stops it
             case InputAction.Back when _optionsBack is { } back: back(); break; // a sub-list: back to the Start screen
             case InputAction.Back or InputAction.Favorite: CloseGameOptions(); break;
             case InputAction.PreviousSection: GameOptionIndex = Math.Max(0, GameOptionIndex - 8); break;

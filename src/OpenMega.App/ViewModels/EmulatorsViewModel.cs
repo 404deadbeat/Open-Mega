@@ -55,6 +55,9 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
 
     public EmulatorsViewModel(EmulatorRegistry registry) => _registry = registry;
 
+    /// <summary>Starts the RetroArch download and setup (set by the main view model).</summary>
+    public Action? SetUp { get; set; }
+
     public int Count => _registry.Load().Count;
 
     public void Refresh()
@@ -71,6 +74,12 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
             Title = "Find RetroArch", Detail = "Adds one entry for each RetroArch core you have installed.",
             Action = FindRetroArch,
         });
+        if (SetUp is { } setUp)
+            Rows.Add(new EmulatorRowViewModel
+            {
+                Title = "Download RetroArch", Detail = "Downloads RetroArch and a core for each system from libretro, and adds them here.",
+                Action = setUp,
+            });
         foreach (var e in _list)
         {
             var systems = e.Systems.Count == 0 ? "No systems picked" : string.Join(", ", e.Systems.Select(s => KnownSystems.Get(s).ShortName));
