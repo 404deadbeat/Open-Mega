@@ -146,16 +146,27 @@ public sealed class TileArt(GameArt art)
     {
         var path = art.CompanyLogoPath(company);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using (var bmp = new Bitmap(file)) bmp.Save(path);
+        using var bmp = new Bitmap(file);
+        KeepOldLogo(path);
+        bmp.Save(path);
         _cache.TryRemove("company|" + company, out _);
         return CompanyLogo(company);
     }
 
     public Task<Bitmap?> RemoveCompanyLogo(string company)
     {
-        try { File.Delete(art.CompanyLogoPath(company)); } catch (IOException) { }
+        KeepOldLogo(art.CompanyLogoPath(company));
         _cache.TryRemove("company|" + company, out _);
         return CompanyLogo(company);
+    }
+
+    /// <summary>Moves a logo that's being replaced or deleted to Companies\Old (one copy each), so it can be put back by hand.</summary>
+    private static void KeepOldLogo(string path)
+    {
+        if (!File.Exists(path)) return;
+        var old = Path.Combine(Path.GetDirectoryName(path)!, "Old", Path.GetFileName(path));
+        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+        File.Move(path, old, overwrite: true);
     }
 
     /// <summary>Goes back to the box art found online.</summary>

@@ -16,6 +16,10 @@ public partial class ChoiceViewModel(string label, string? detail, Action choose
     public Action Choose { get; } = choose;
     [ObservableProperty] public partial bool IsFocused { get; set; }
     [ObservableProperty] public partial bool IsCurrent { get; set; }
+
+    /// <summary>A colour shown as a small square before the label (tile colours), or null.</summary>
+    public Avalonia.Media.IBrush? Swatch { get; init; }
+    public bool HasSwatch => Swatch is not null;
 }
 
 /// <summary>Display settings: which screen, and its resolution. Picked from a list (A opens it).</summary>

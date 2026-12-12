@@ -296,9 +296,11 @@
                                         Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).PickGameOptionCommand}"
                                         CommandParameter="{Binding}">
                                     <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="570" Padding="18,12">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="14"
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Border Width="26" Height="26" CornerRadius="6" Margin="0,0,14,0" VerticalAlignment="Center"
+                                                    Background="{Binding Swatch}" IsVisible="{Binding HasSwatch}" BorderBrush="#40FFFFFF" BorderThickness="1" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="14"
                                                        Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />
                                         </Grid>
                                     </Border>

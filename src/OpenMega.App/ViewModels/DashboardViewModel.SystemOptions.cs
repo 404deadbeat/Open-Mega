@@ -37,9 +37,21 @@ public partial class DashboardViewModel
             GameOptions.Add(new ChoiceViewModel("Sort systems", "Now: by company", OpenSortChoice));
             if (TileArt is { } logos)
             {
-                GameOptions.Add(new ChoiceViewModel("Choose logo from a file", "A picture on this PC, shown on this tile", () => _ = ChooseCompanyLogo(c, logos)));
                 if (logos.HasCompanyLogo(c.Company))
-                    GameOptions.Add(new ChoiceViewModel("Remove logo", "Show the name instead", () => _ = SetCompanyLogo(c, logos.RemoveCompanyLogo(c.Company), $"{c.Company}: logo removed")));
+                {
+                    var hidden = LogoHidden(c.Company);
+                    GameOptions.Add(new ChoiceViewModel(hidden ? "Show logo" : "Hide logo",
+                        hidden ? "Now showing the name" : "Show the name; the logo is kept", () =>
+                        {
+                            _settings.Set(_scope, LogoHiddenKey + c.Company, hidden ? "" : "true");
+                            _ = SetCompanyLogo(c, hidden ? logos.CompanyLogo(c.Company) : Task.FromResult<Avalonia.Media.Imaging.Bitmap?>(null),
+                                hidden ? $"{c.Company}: logo shown" : $"{c.Company}: logo hidden");
+                        }));
+                    GameOptions.Add(new ChoiceViewModel("Change logo", "Pick another picture on this PC", () => _ = ChooseCompanyLogo(c, logos)));
+                    GameOptions.Add(new ChoiceViewModel("Delete logo", "Moved to Companies\\Old", () => _ = SetCompanyLogo(c, logos.RemoveCompanyLogo(c.Company), $"{c.Company}: logo deleted")));
+                }
+                else
+                    GameOptions.Add(new ChoiceViewModel("Choose logo from a file", "A picture on this PC, shown on this tile", () => _ = ChooseCompanyLogo(c, logos)));
             }
             GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
             GameOptionIndex = -1;
@@ -75,6 +87,10 @@ public partial class DashboardViewModel
     }
 
     private const string TileColorKey = "dashboard.tileColor.";
+    private const string LogoHiddenKey = "dashboard.logoHidden.";
+
+    /// <summary>The player turned this company's logo off (the file stays): its tile shows the name.</summary>
+    private bool LogoHidden(string company) => _settings.Get(_scope, LogoHiddenKey + company) == "true";
 
     /// <summary>The colours a system or company tile can have (null: its usual one).</summary>
     private static readonly (string Name, string? Hex)[] TileColorChoices =
@@ -106,7 +122,7 @@ public partial class DashboardViewModel
                 tile.CustomColor = hex;
                 _settings.Set(_scope, TileColorKey + key, hex ?? "");
                 OpenTileColors(tile, key, index);
-            }));
+            }) { Swatch = hex is null ? tile.UsualBackground : TileViewModel.BrushFor(hex) });
         }
         GameOptionIndex = -1;
         GameOptionIndex = highlight >= 0 ? highlight
@@ -197,7 +213,12 @@ public partial class DashboardViewModel
     private async Task ChooseCompanyLogo(CompanyTileViewModel c, OpenMega.App.Services.TileArt logos)
     {
         if (PickImage is null || await PickImage() is not { } file) return;
-        try { await SetCompanyLogo(c, logos.UseCompanyLogo(c.Company, file), $"{c.Company}: new logo"); }
+        try
+        {
+            var load = logos.UseCompanyLogo(c.Company, file);
+            _settings.Set(_scope, LogoHiddenKey + c.Company, "");
+            await SetCompanyLogo(c, load, $"{c.Company}: new logo");
+        }
         catch (Exception ex) { GameOptionsNote = "Couldn't use that picture: " + ex.Message; }
     }
 

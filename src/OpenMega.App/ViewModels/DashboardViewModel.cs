@@ -47,9 +47,15 @@ public abstract partial class TileViewModel : ObservableObject
     protected virtual IBrush DefaultBackground => StageBrush;
 
     /// <summary>Behind a system or company tile: the player's colour, or the usual one.</summary>
-    public IBrush TileBackground => CustomColor is { } hex && Color.TryParse(hex, out var c)
+    public IBrush TileBackground => CustomColor is { } hex ? BrushFor(hex) ?? DefaultBackground : DefaultBackground;
+
+    /// <summary>The tile's colour when the player hasn't chosen one.</summary>
+    public IBrush UsualBackground => DefaultBackground;
+
+    /// <summary>A chosen colour as it looks on a tile: the colour, darkening towards the bottom.</summary>
+    public static IBrush? BrushFor(string hex) => Color.TryParse(hex, out var c)
         ? Shade(c, Color.FromRgb((byte)(c.R * 0.6), (byte)(c.G * 0.6), (byte)(c.B * 0.6)))
-        : DefaultBackground;
+        : null;
 
     protected static IBrush Shade(Color from, Color to) => new LinearGradientBrush
     {
@@ -488,7 +494,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             var load = tile switch
             {
                 SystemTileViewModel s => art.Console(s.System.Id),
-                CompanyTileViewModel c => art.CompanyLogo(c.Company),
+                CompanyTileViewModel c => LogoHidden(c.Company) ? Task.FromResult<Avalonia.Media.Imaging.Bitmap?>(null) : art.CompanyLogo(c.Company),
                 GameTileViewModel g => art.BoxArt(g.System.Id, g.Title),
                 _ => null,
             };
