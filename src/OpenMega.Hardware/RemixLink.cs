@@ -160,28 +160,24 @@ public sealed partial class RemixLink : IDisposable
                 if (!_io.Wait(100)) continue;
                 try
                 {
-                    // Only the N64 module answers the controller commands (others reply "Command Error"): with any
-                    // other module, or none, O-Mega sends nothing and just listens. The Remix announces a module put in
-                    // by itself ("Initializing Hardware … EM Type: SNES").
-                    if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (_connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
-                        _misses = 0;
-                        WaitForReply(port, 50); // reads anything it says
-                        continue;
-                    }
+                    // The status check (17 00) goes out whatever module is in, as the Polymega app does: it's also how
+                    // the Remix notices a module put in ("> Initializing Hardware … EM Type: N64"). The N64 module
+                    // answers with its controller ports; other modules answer "Command Error … Ping OK".
+                    var n64 = ModuleType?.Contains("N64", StringComparison.OrdinalIgnoreCase) == true;
+                    if (!n64 && _connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
                     if (DateTime.UtcNow >= nextInfo)
                     {
                         var before = _replies;
+                        var saidBefore = _said;
                         Send(port, InfoCommand);
-                        WaitForReply(port, 40);
+                        WaitForReply(port, n64 ? 40 : 80);
                         // Note when the Remix stops answering and starts again (e.g. while a module is swapped).
-                        var answered = _replies != before;
+                        var answered = _replies != before || !n64 && _said != saidBefore;
                         if (answered != _answering) { _answering = answered; Log(answered ? "answering again" : "stopped answering"); }
-                        // The N64 module says nothing when it's pulled out; it just stops answering. About a second of
+                        // A module says nothing when it's pulled out; it just stops answering. About a second of
                         // silence means it's gone (cartridge reads pause these checks, so they don't count).
                         _misses = answered ? 0 : _misses + 1;
-                        if (_misses == 4)
+                        if (_misses == 4 && ModuleType != null)
                         {
                             Log("module removed");
                             ModuleType = null;
@@ -192,6 +188,8 @@ public sealed partial class RemixLink : IDisposable
                         }
                         nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
                     }
+                    // Controllers are only read through the N64 module; with others, just read what the Remix says.
+                    if (!n64) { WaitForReply(port, 50); continue; }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
                     // (No Sleep here: Windows rounds short sleeps up to ~15.6 ms.)
@@ -216,6 +214,7 @@ public sealed partial class RemixLink : IDisposable
     private int _logPads;
     private bool _answering = true;
     private int _misses;
+    private int _said;
 
     /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
     public static string? LogPath { get; set; }
@@ -226,6 +225,8 @@ public sealed partial class RemixLink : IDisposable
     /// <summary>Notes a message from the Remix; the same message over and over is noted once, with a count.</summary>
     private void LogSaid(string s)
     {
+        // Other modules' everyday answer to the status check; "stopped answering" / "answering again" cover it.
+        if (s.Contains("Command Error", StringComparison.OrdinalIgnoreCase) || s.Trim() == "Ping OK") return;
         if (s == _lastSaid) { _repeats++; return; }
         if (_repeats > 0) Log($"  (said that {_repeats} more time{(_repeats == 1 ? "" : "s")})");
         _lastSaid = s;
@@ -540,6 +541,7 @@ public sealed partial class RemixLink : IDisposable
     private void OnText(string s)
     {
         lock (_textLog) _textLog.Append(s).Append('\n');
+        _said++;
         LogSaid(s); // every message the Remix sends (module swaps, cartridges), to learn how it reports them
         var changed = false;
         // A module was put in (or the Remix restarted): it starts over and then names the new module.
