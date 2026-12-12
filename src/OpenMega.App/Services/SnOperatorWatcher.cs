@@ -21,6 +21,12 @@ public sealed class SnOperatorWatcher : IDisposable
 
     public SnCart? Current { get; private set; }
 
+    /// <summary>The SN Operator's serial port while it's plugged in, else null.</summary>
+    public string? Port { get; private set; }
+
+    /// <summary>Plugged in or unplugged (UI thread).</summary>
+    public event Action<bool>? ConnectedChanged;
+
     /// <summary>The cartridge changed (UI thread). Null: no SN Operator, or no cartridge in it.</summary>
     public event Action<SnCart?>? Changed;
 
@@ -53,7 +59,15 @@ public sealed class SnOperatorWatcher : IDisposable
 
     private void Check(CancellationToken ct)
     {
-        if (SnOperator.FindPort() is not { } port) { Set(null); return; }
+        var port = SnOperator.FindPort();
+        if (port != Port)
+        {
+            var connected = port != null;
+            var changed = (Port != null) != connected;
+            Port = port;
+            if (changed) Dispatcher.UIThread.Post(() => ConnectedChanged?.Invoke(connected));
+        }
+        if (port is null) { Set(null); return; }
         var status = SnOperator.Status(port);
         if (!status.Inserted) { Set(null); return; }
         if (Current is { RomPath: not null } c && c.Checksum == status.Checksum) return; // same cartridge, already read

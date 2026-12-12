@@ -8,6 +8,29 @@ namespace OpenMega.App.ViewModels;
 public partial class DashboardViewModel
 {
     private SnCart? _sno;
+    private bool _snConnected;
+
+    /// <summary>The SN Operator was plugged in or unplugged: it counts as a module, top left.</summary>
+    public void SetSnConnected(bool connected)
+    {
+        if (_snConnected == connected) return;
+        _snConnected = connected;
+        ShowStatus(connected ? "SN Operator module connected" : "SN Operator module disconnected");
+        UpdateModuleText();
+    }
+
+    /// <summary>Top left: which modules are plugged in (the Remix, the SN Operator), lit while any is.</summary>
+    private void UpdateModuleText()
+    {
+        RemixText = (_remixConnected, _snConnected) switch
+        {
+            (true, true) => "2 modules connected",
+            (true, false) => "Module connected",
+            (false, true) => "SN Operator module connected",
+            _ => "Module not connected",
+        };
+        RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected || _snConnected ? "#22D3C5" : "#5C6272"));
+    }
 
     /// <summary>Plays the SN Operator's cartridge: null when it started, or what went wrong (set by the main view model).</summary>
     public Func<SnCart, string?>? PlaySn { get; set; }
@@ -41,7 +64,7 @@ public partial class DashboardViewModel
         HeroBrush = SystemBrushes.Hero(sys);
         HeroTitle = sn.Title;
         HeroSubtitle = sn.Note ?? (sn.RomPath is null
-            ? "Reading the cartridge…"
+            ? "Reading the cartridgeâ¦"
             : string.Join("  ·  ", new[] { "Super Nintendo cartridge", sn.Region, sn.SramPath != null ? "its save comes along" : null }
                 .Where(s => s != null)));
         HeroHasGame = sn.RomPath != null;

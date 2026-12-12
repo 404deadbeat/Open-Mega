@@ -14,8 +14,8 @@
 
         <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
             <TextBlock Text="USB Hardware" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Connected consoles, drives and modules. O-Mega reads the Remix's module and controller ports, and never sends cartridge or firmware commands."
-                       FontSize="16" Foreground="{StaticResource OmTextMuted}" />
+            <TextBlock Text="Connected consoles, drives and modules. O-Mega reads the Remix's module and controller ports and the SN Operator's cartridge, and never writes to a cartridge or touches firmware."
+                       TextWrapping="Wrap" FontSize="16" Foreground="{StaticResource OmTextMuted}" />
         </StackPanel>
 
         <ScrollViewer Grid.Row="2">
@@ -54,14 +54,14 @@
                                     <!-- Disc panel -->
                                     <Border Grid.Column="2" Background="{StaticResource OmSurfaceRaised}" CornerRadius="12" Padding="22" VerticalAlignment="Top">
                                         <StackPanel Spacing="8">
-                                            <TextBlock Text="DISC IN DRIVE" FontSize="12" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource OmTextDim}" />
+                                            <TextBlock Text="{Binding PanelTitle}" FontSize="12" FontWeight="Bold" LetterSpacing="1.5" Foreground="{StaticResource OmTextDim}" />
                                             <StackPanel IsVisible="{Binding HasDisc}" Spacing="6">
                                                 <TextBlock Text="{Binding DiscTitle}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding DiscLine}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" />
-                                                <TextBlock Text="Playing discs straight from the drive comes with emulator integration." FontSize="13"
+                                                <TextBlock Text="{Binding PanelNote}" IsVisible="{Binding HasPanelNote}" FontSize="13"
                                                            Foreground="{StaticResource OmTextDim}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                             </StackPanel>
-                                            <TextBlock IsVisible="{Binding !HasDisc}" Text="No disc. Insert a game disc and it shows up here."
+                                            <TextBlock IsVisible="{Binding !HasDisc}" Text="{Binding EmptyText}"
                                                        FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Border>

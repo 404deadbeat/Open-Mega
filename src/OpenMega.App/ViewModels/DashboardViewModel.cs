@@ -481,8 +481,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             if (_disc != null) _preferDisc = true; // cart out: show the disc
         }
 
-        RemixText = _remixConnected ? "Module connected" : "Module not connected";
-        RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
+        UpdateModuleText();
         if (_cart is not { CartridgeInserted: true }) { _cartGame = null; _identifyCts?.Cancel(); }
         else if (oldCart is not { CartridgeInserted: true } || _cart.ModuleType != oldCart.ModuleType) _ = IdentifyAsync(_cart);
         ApplyHero();

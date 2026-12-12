@@ -36,8 +36,37 @@ public sealed class TileArt(GameArt art)
             }
             finally { _downloads.Release(); }
         }
+        if (File.Exists(path)) FixOldPhoto(path);
         return Open(path, 360);
     }));
+
+    /// <summary>
+    /// Photos cut out before O-Mega cleared white inside cable loops get it cleared now, once;
+    /// the photo as it was is kept next to it (console.before-omega.png), which also marks it done.
+    /// </summary>
+    private static void FixOldPhoto(string path)
+    {
+        var backup = Path.ChangeExtension(path, ".before-omega.png");
+        if (File.Exists(backup)) return;
+        try
+        {
+            WriteableBitmap fixedBmp;
+            using (var decoded = new Bitmap(path)) fixedBmp = Copy(decoded, keepAlpha: true);
+            using (fixedBmp)
+            {
+                using (var fb = fixedBmp.Lock())
+                {
+                    var px = new byte[fb.RowBytes * fb.Size.Height];
+                    Marshal.Copy(fb.Address, px, 0, px.Length);
+                    if (ClearEnclosedWhite(px, fb.Size.Width, fb.Size.Height, fb.RowBytes) == 0) { File.Copy(path, backup); return; }
+                    Marshal.Copy(px, 0, fb.Address, px.Length);
+                }
+                File.Copy(path, backup);
+                fixedBmp.Save(path);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
 
     /// <summary>The game's box art (title screen if there's no box art), or null.</summary>
     public Task<Bitmap?> BoxArt(string systemId, string libraryTitle) => _cache.GetOrAdd($"box|{systemId}|{libraryTitle}", _ => Task.Run(async () =>
@@ -116,20 +145,7 @@ public sealed class TileArt(GameArt art)
         using var input = new MemoryStream(image);
         // A JPEG decodes without a see-through layer, so copy it into a picture that has one.
         using var decoded = new Bitmap(input);
-        var bmp = new WriteableBitmap(decoded.PixelSize, decoded.Dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
-        using (var target = bmp.Lock())
-        {
-            decoded.CopyPixels(new PixelRect(decoded.PixelSize), target.Address, target.RowBytes * target.Size.Height, target.RowBytes);
-            var rgba = decoded.Format == PixelFormat.Rgba8888;
-            var all = new byte[target.RowBytes * target.Size.Height];
-            Marshal.Copy(target.Address, all, 0, all.Length);
-            for (var i = 0; i + 3 < all.Length; i += 4)
-            {
-                if (rgba) (all[i], all[i + 2]) = (all[i + 2], all[i]);
-                all[i + 3] = 255; // the photo starts fully solid
-            }
-            Marshal.Copy(all, 0, target.Address, all.Length);
-        }
+        var bmp = Copy(decoded, keepAlpha: false);
         using var fb = bmp.Lock();
         int w = fb.Size.Width, h = fb.Size.Height, stride = fb.RowBytes;
         var px = new byte[stride * h];
@@ -166,7 +182,88 @@ public sealed class TileArt(GameArt art)
             if (y > 0) Seed(x, y - 1);
             if (y < h - 1) Seed(x, y + 1);
         }
+        ClearEnclosedWhite(px, w, h, stride);
         Marshal.Copy(px, 0, fb.Address, px.Length);
         return bmp;
+    }
+
+    /// <summary>A copy that can be edited (BGRA, premultiplied). keepAlpha: false makes it fully solid (a JPEG has no see-through layer).</summary>
+    private static WriteableBitmap Copy(Bitmap decoded, bool keepAlpha)
+    {
+        var bmp = new WriteableBitmap(decoded.PixelSize, decoded.Dpi, PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using var target = bmp.Lock();
+        decoded.CopyPixels(new PixelRect(decoded.PixelSize), target.Address, target.RowBytes * target.Size.Height, target.RowBytes);
+        var rgba = decoded.Format == PixelFormat.Rgba8888;
+        var all = new byte[target.RowBytes * target.Size.Height];
+        Marshal.Copy(target.Address, all, 0, all.Length);
+        for (var i = 0; i + 3 < all.Length; i += 4)
+        {
+            if (rgba) (all[i], all[i + 2]) = (all[i + 2], all[i]);
+            if (!keepAlpha) all[i + 3] = 255;
+        }
+        Marshal.Copy(all, 0, target.Address, all.Length);
+        return bmp;
+    }
+
+    /// <summary>
+    /// White left inside the console's outline (between a controller's cable and the console, say):
+    /// any patch of near pure white big enough not to be a shine is made see-through, with the same
+    /// soft edge as the background. Returns how many patches were cleared.
+    /// </summary>
+    internal static int ClearEnclosedWhite(byte[] px, int w, int h, int stride)
+    {
+        int Min(int i) => Math.Min(px[i], Math.Min(px[i + 1], px[i + 2]));
+        int Spread(int i) => Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) - Min(i);
+        bool White(int i) => px[i + 3] == 255 && Min(i) >= 236 && Spread(i) < 16;
+        bool Fringe(int i) => px[i + 3] == 255 && Min(i) >= 200 && Spread(i) < 28;
+
+        var seen = new bool[w * h];
+        var minSize = Math.Max(60, w * h / 4000);
+        var cleared = 0;
+        var patch = new List<int>();
+        var queue = new Queue<int>();
+        for (var start = 0; start < w * h; start++)
+        {
+            if (seen[start] || !White((start / w) * stride + (start % w) * 4)) continue;
+            // Gather one patch of white.
+            patch.Clear();
+            seen[start] = true;
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                var p = queue.Dequeue();
+                patch.Add(p);
+                int x = p % w, y = p / w;
+                foreach (var (nx, ny) in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) })
+                {
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    var n = ny * w + nx;
+                    if (!seen[n] && White(ny * stride + nx * 4)) { seen[n] = true; queue.Enqueue(n); }
+                }
+            }
+            if (patch.Count < minSize) continue; // a shine on the plastic
+            cleared++;
+            // Clear it and its light-grey edge, fading like the background cut.
+            var fade = new Queue<int>(patch);
+            var done = new HashSet<int>(patch);
+            while (fade.Count > 0)
+            {
+                var p = fade.Dequeue();
+                int x = p % w, y = p / w, i = y * stride + x * 4;
+                var a = Math.Clamp((245 - Min(i)) * 255 / 45, 0, 255);
+                var scale = a / 255.0;
+                px[i] = (byte)(px[i] * scale);
+                px[i + 1] = (byte)(px[i + 1] * scale);
+                px[i + 2] = (byte)(px[i + 2] * scale);
+                px[i + 3] = (byte)a;
+                foreach (var (nx, ny) in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) })
+                {
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    var n = ny * w + nx;
+                    if (!done.Contains(n) && Fringe(ny * stride + nx * 4)) { done.Add(n); seen[n] = true; fade.Enqueue(n); }
+                }
+            }
+        }
+        return cleared;
     }
 }

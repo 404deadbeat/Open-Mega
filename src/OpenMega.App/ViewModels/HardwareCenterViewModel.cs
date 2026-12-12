@@ -20,14 +20,20 @@ public sealed class HardwareComponentViewModel(HardwareComponent c)
 
 public sealed class HardwareCardViewModel(HardwareSnapshot s)
 {
+    // The panel on the right: the Remix shows its disc drive; the SN Operator its cartridge.
+    public string PanelTitle { get; init; } = "DISC IN DRIVE";
+    public string? PanelNote { get; init; } = "Playing discs straight from the drive comes with emulator integration.";
+    public string EmptyText { get; init; } = "No disc. Insert a game disc and it shows up here.";
+    public bool HasPanelNote => !string.IsNullOrEmpty(PanelNote);
+
     public string DisplayName { get; } = s.DisplayName;
     public string Summary { get; } = s.Summary;
     public bool IsConnected { get; } = s.IsConnected;
     public IBrush StatusBrush { get; } = new SolidColorBrush(Color.Parse(s.IsConnected ? "#22D3C5" : "#E5484D"));
     public IReadOnlyList<HardwareComponentViewModel> Components { get; } = s.Components.Select(c => new HardwareComponentViewModel(c)).ToList();
-    public bool HasDisc { get; } = s.Disc != null;
-    public string DiscTitle { get; } = s.Disc?.Title ?? s.Disc?.VolumeLabel ?? "Untitled disc";
-    public string DiscLine { get; } = s.Disc is { } d
+    public bool HasDisc { get; init; } = s.Disc != null;
+    public string DiscTitle { get; init; } = s.Disc?.Title ?? s.Disc?.VolumeLabel ?? "Untitled disc";
+    public string DiscLine { get; init; } = s.Disc is { } d
         ? string.Join("  ·  ", new[] { d.SystemName, d.ProductCode, $"Drive {d.Drive}" }.Where(x => !string.IsNullOrWhiteSpace(x)))
         : "";
     public string UpdatedText { get; } = $"Checked {s.TakenAt:h:mm:ss tt}";
@@ -36,6 +42,8 @@ public sealed class HardwareCardViewModel(HardwareSnapshot s)
 public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
 {
     public ObservableCollection<HardwareCardViewModel> Cards { get; } = [];
+    private IReadOnlyList<HardwareSnapshot> _snaps = [];
+    private HardwareCardViewModel? _sn;
     [ObservableProperty] public partial bool IsScanning { get; set; } = true;
 
     public event Action? BackRequested;
@@ -43,9 +51,44 @@ public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
 
     public void Update(IReadOnlyList<HardwareSnapshot> snapshots)
     {
-        Cards.Clear();
-        foreach (var s in snapshots) Cards.Add(new HardwareCardViewModel(s));
+        _snaps = snapshots;
+        Rebuild();
         IsScanning = false;
+    }
+
+    /// <summary>Epilogue's SN Operator: a card of its own, below the Remix.</summary>
+    public void SetSnOperator(string? port, OpenMega.App.Services.SnCart? cart)
+    {
+        var connected = port != null;
+        var reading = cart is { RomPath: null, Note: null };
+        var slot = !connected ? "\u2014"
+            : cart is null ? "Empty. Put a Super Nintendo cartridge in."
+            : cart.Note ?? (reading ? "Reading the cartridge\u2026" : cart.Title);
+        var snap = new HardwareSnapshot("snoperator", "Epilogue SN Operator", connected, connected ? "Connected" : "Not connected",
+        [
+            new HardwareComponent("USB connection", connected ? $"{port}. O-Mega only sends the read commands Epilogue's Playback uses." : "Not detected. Check the USB cable.", connected),
+            new HardwareComponent("Cartridge slot", slot, cart is { RomPath: not null }),
+            new HardwareComponent("Save memory", cart is { RomPath: not null } ? (cart.SramPath != null ? "Read. It comes along when you play the cart." : "This cartridge has none.") : "\u2014", cart?.SramPath != null),
+        ], null, DateTime.Now);
+        _sn = new HardwareCardViewModel(snap)
+        {
+            PanelTitle = "CARTRIDGE",
+            HasDisc = cart is { RomPath: not null },
+            DiscTitle = cart?.Title ?? "",
+            DiscLine = cart is null ? "" : string.Join("  \u00b7  ", new[] { "Super Nintendo", cart.Region, $"Checksum {cart.Checksum:X4}" }.Where(x => x != null)),
+            PanelNote = "On the dashboard, A plays it and X saves it to this PC.",
+            EmptyText = connected ? "No cartridge. Put one in and it shows up here." : "Plug in the SN Operator and its cartridge shows up here.",
+        };
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        Cards.Clear();
+        // What's plugged in comes first.
+        var all = _snaps.Select(s => new HardwareCardViewModel(s)).ToList();
+        if (_sn != null) all.Add(_sn);
+        foreach (var c in all.OrderBy(c => !c.IsConnected)) Cards.Add(c);
     }
 
     public void HandleInput(InputAction action)
