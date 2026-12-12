@@ -829,8 +829,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case InputAction.Down when i < Menu.Count - 1:
                 MoveMenu(i + 1);
                 break;
-            case InputAction.Down:
-                Focus = DashboardFocus.Profile; // down past the menu: the player
+            case InputAction.Up:
+                Focus = DashboardFocus.Profile; // up past the menu: the player (top left)
                 break;
             case InputAction.Right or InputAction.Back:
                 Focus = DashboardFocus.Grid;
@@ -860,8 +860,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     {
         switch (action)
         {
-            case InputAction.Up or InputAction.Back: Focus = DashboardFocus.Menu; break;
-            case InputAction.Right: Focus = DashboardFocus.Grid; break;
+            case InputAction.Down or InputAction.Back: Focus = DashboardFocus.Menu; break;
+            case InputAction.Right: Focus = DashboardFocus.Hero; break;
             case InputAction.Confirm: OpenProfiles(); break;
         }
     }

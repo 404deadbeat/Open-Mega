@@ -121,6 +121,7 @@ public static class CoreOptions
     {
         "n64" => ("mupen64plus_next", "Mupen64Plus-Next"),
         "ps1" => ("mednafen_psx_hw", "Beetle PSX HW"),
+        "saturn" => ("yabasanshiro", "YabaSanshiro"),
         _ => null,
     };
 
@@ -143,6 +144,10 @@ public static class CoreOptions
                 o["mupen64plus-aspect"] = "4:3";
                 var level = d.Resolution > 0 ? d.Resolution : 3;
                 o["mupen64plus-43screensize"] = level switch { 1 => "640x480", 2 => "1280x960", 4 => "2880x2160", _ => "1920x1440" };
+                break;
+            case "saturn":
+                // Without a Saturn BIOS file in RetroArch's system folder, use the emulator's built-in one.
+                o["yabasanshiro_force_hle_bios"] = "enabled";
                 break;
             case "ps1" when d.Resolution > 0:
                 o["beetle_psx_hw_internal_resolution"] = d.Resolution switch { 1 => "1x(native)", 2 => "2x", 3 => "4x", _ => "8x" };

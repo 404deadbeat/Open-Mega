@@ -95,7 +95,12 @@ public sealed class GameLauncher : IDisposable
                 try
                 {
                     var opt = Path.Combine(Path.GetDirectoryName(emu.Program)!, "config", core.OptionsName, core.OptionsName + ".opt");
-                    CoreOptions.Write(opt, CoreOptions.For(systemId, DisplayOptions.Load(_settings, systemId)));
+                    var values = CoreOptions.For(systemId, DisplayOptions.Load(_settings, systemId));
+                    // A real Saturn BIOS (the user's own) is used when it's there.
+                    if (values.ContainsKey("yabasanshiro_force_hle_bios")
+                        && File.Exists(Path.Combine(Path.GetDirectoryName(emu.Program)!, "system", "saturn_bios.bin")))
+                        values["yabasanshiro_force_hle_bios"] = "disabled";
+                    CoreOptions.Write(opt, values);
                 }
                 catch (IOException) { }
         }

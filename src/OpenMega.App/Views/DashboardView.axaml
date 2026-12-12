@@ -11,35 +11,10 @@
         <!-- ═════════ Sidebar ═════════ -->
         <Border Background="#0E0F13" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*,Auto" Margin="36,34,20,28">
-                <StackPanel Spacing="10">
-                    <c:OpenMegaLogo Height="54" HorizontalAlignment="Left" />
-                    <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left">
-                        <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
-                    </Border>
-                </StackPanel>
-
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding Menu}" VerticalAlignment="Center">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:MenuItemViewModel">
-                            <Button Classes="bare"
-                                    Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectMenuCommand}"
-                                    CommandParameter="{Binding}">
-                                <Border Classes="menu" Classes.selected="{Binding IsSelected}" Classes.focused="{Binding IsFocused}"
-                                        Classes.action="{Binding IsAction}">
-                                    <TextBlock Text="{Binding Title}" />
-                                </Border>
-                            </Button>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-
-                <StackPanel Grid.Row="2" Spacing="16">
-                    <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="Press M for USB Hardware">
-                        <Ellipse Width="9" Height="9" Fill="{Binding RemixDotBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding RemixText}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
-                    </StackPanel>
+                <!-- Top left: the player and the time, then the module status -->
+                <StackPanel Spacing="12">
                     <Grid ColumnDefinitions="*,Auto">
-                        <!-- The player: Down from the menu, A opens Players (switch, add, name, photo) -->
+                        <!-- The player: Up from the menu, A opens Players (switch, add, name, photo) -->
                         <Button Classes="bare" Command="{Binding OpenProfilesCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <Border CornerRadius="22" Padding="4,4,14,4" BorderThickness="2" Margin="0,0,10,0"
                                     Classes.profilefocus="{Binding IsProfileFocused}">
@@ -59,6 +34,32 @@
                         </Button>
                         <TextBlock Grid.Column="1" Text="{Binding Clock}" FontSize="20" FontWeight="Light" VerticalAlignment="Center" />
                     </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" ToolTip.Tip="Press M for USB Hardware">
+                        <Ellipse Width="9" Height="9" Fill="{Binding RemixDotBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding RemixText}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding Menu}" VerticalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MenuItemViewModel">
+                            <Button Classes="bare"
+                                    Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).SelectMenuCommand}"
+                                    CommandParameter="{Binding}">
+                                <Border Classes="menu" Classes.selected="{Binding IsSelected}" Classes.focused="{Binding IsFocused}"
+                                        Classes.action="{Binding IsAction}">
+                                    <TextBlock Text="{Binding Title}" />
+                                </Border>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel Grid.Row="2" Spacing="10">
+                    <c:OpenMegaLogo Height="54" HorizontalAlignment="Left" />
+                    <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left">
+                        <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
+                    </Border>
                 </StackPanel>
             </Grid>
         </Border>
@@ -217,7 +218,7 @@
 
             <!-- Hint bar -->
             <Border Grid.Row="3" Padding="44,14" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
-                <Grid ColumnDefinitions="*,Auto">
+                <Grid ColumnDefinitions="Auto,*">
                     <StackPanel Orientation="Horizontal">
                         <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Select" />
                         <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
@@ -226,9 +227,9 @@
                         <Border Classes="glyph"><TextBlock Text="✥" /></Border><TextBlock Classes="hint" Text="Move" />
                         <Border Classes="glyph"><TextBlock Text="G" /></Border><TextBlock Classes="hint" Text="Add Games" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15"
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="15" HorizontalAlignment="Right" Margin="24,0,0,0" TextTrimming="CharacterEllipsis"
                                Text="{Binding StatusMessage, FallbackValue=''}" Foreground="{StaticResource OmAccent}" />
-                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{Binding VersionText}"
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="13" Text="{Binding VersionText}" HorizontalAlignment="Right"
                                Foreground="{StaticResource OmTextDim}" IsVisible="{Binding StatusMessage, Converter={x:Static ObjectConverters.IsNull}}" />
                 </Grid>
             </Border>

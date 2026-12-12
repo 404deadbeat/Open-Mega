@@ -19,7 +19,7 @@ namespace OpenMega.App.Services;
 public sealed class DiscService(GameLauncher launcher, ILibraryRepository library, string dataRoot, Func<long> profileId, DiscDatabase database)
 {
     /// <summary>Systems whose discs can be copied and played now.</summary>
-    private static readonly HashSet<string> Supported = ["ps1"];
+    private static readonly HashSet<string> Supported = ["ps1", "saturn"];
 
     public event Action? LibraryChanged;
 
@@ -112,14 +112,32 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
         }, ct), ct);
 
         if (entry is null) return null; // not in the list: nothing to check against
-        var size = layout.TotalBytes;
-        var ok = entry.Tracks.Count == 1
-            ? size == entry.TotalSize && wholeCrc == entry.Tracks[0].Crc
-            : size == entry.TotalSize; // multi-track lists split tracks differently; the size still has to match
+        // The game's data is the list's first track. Drives count the 2-second gap before a music track as
+        // part of the data track; the list doesn't, so compare just the list's length of it.
+        var first = entry.Tracks[0];
+        var ok = layout.TotalBytes == first.Size && entry.Tracks.Count == 1
+            ? wholeCrc == first.Crc
+            : layout.TotalBytes >= first.Size && await Task.Run(() => PrefixCrc(binPath, first.Size), ct) == first.Crc;
         if (ok) return null;
         TryDelete(binPath);
         TryDelete(Path.ChangeExtension(binPath, ".cue"));
         return "The copy doesn't match this disc's known checksum. Clean the disc and try again.";
+    }
+
+    /// <summary>CRC-32 of the first <paramref name="length"/> bytes of a file.</summary>
+    private static uint PrefixCrc(string path, long length)
+    {
+        using var f = File.OpenRead(path);
+        var crc = Crc32.Start;
+        var buffer = new byte[1 << 20];
+        for (long left = length; left > 0;)
+        {
+            var n = f.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+            if (n <= 0) break;
+            crc = Crc32.Update(crc, buffer.AsSpan(0, n));
+            left -= n;
+        }
+        return Crc32.Finish(crc);
     }
 
     private string? Play(string cue, DiscInfo disc, string title, long? gameId) =>
@@ -143,7 +161,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
     {
         "dreamcast" => "A PC drive can't read the game part of a Dreamcast disc, so it can't be copied.",
         null => $"O-Mega can't tell which system this disc is for ({disc.SystemName}).",
-        var s when !Supported.Contains(s) => $"{KnownSystems.Get(s).Name} discs can't be played yet. PlayStation discs can.",
+        var s when !Supported.Contains(s) => $"{KnownSystems.Get(s).Name} discs can't be played yet. PlayStation and Saturn discs can.",
         _ => null,
     };
 
