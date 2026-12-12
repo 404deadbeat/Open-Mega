@@ -11,7 +11,14 @@ public partial class LibraryView : UserControl
         InitializeComponent();
         DataContextChanged += (_, _) =>
         {
-            if (DataContext is LibraryViewModel vm) vm.PickFolder = PickFolderAsync;
+            if (DataContext is not LibraryViewModel vm) return;
+            vm.PickFolder = PickFolderAsync;
+            // Keep the focused folder on screen in a long list.
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(LibraryViewModel.FocusIndex) && vm.FocusIndex > 0)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => FolderList.ContainerFromIndex(vm.FocusIndex - 1)?.BringIntoView());
+            };
         };
     }
 

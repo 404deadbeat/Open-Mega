@@ -14,6 +14,15 @@ public interface ILibraryRepository
     void RemoveGame(long gameId);
     void AddLibraryFolder(string path);
     IReadOnlyList<string> GetLibraryFolders();
+    /// <summary>
+    /// Takes a game folder, or a subfolder of one, out of the library: its games go (files stay on the PC).
+    /// A subfolder is remembered so rescans skip it. Returns how many games went.
+    /// </summary>
+    int RemoveFolder(string path);
+    /// <summary>Subfolders taken out with <see cref="RemoveFolder"/>.</summary>
+    IReadOnlyList<string> GetExcludedFolders();
+    /// <summary>Lets a removed subfolder be scanned again.</summary>
+    void RestoreFolder(string path);
     int CountGames();
     void SetFavorite(long profileId, long gameId, bool isFavorite);
     void RecordPlay(long profileId, long gameId, TimeSpan duration);

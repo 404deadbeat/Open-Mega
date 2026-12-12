@@ -99,6 +99,8 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
             using var r = q.ExecuteReader();
             while (r.Read()) existing.Add("p|" + r.GetString(0));
         }
+        var excluded = ReadExcluded(c);
+        games = games.Where(g => g.FilePath is not { } f || !excluded.Any(x => IsUnder(f, x)));
 
         using var tx = c.BeginTransaction();
         using var cmd = c.CreateCommand();
@@ -163,6 +165,92 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         cmd.CommandText = "INSERT OR IGNORE INTO library_folders(path) VALUES($p);";
         cmd.Parameters.AddWithValue("$p", path);
         cmd.ExecuteNonQuery();
+    }
+
+    public int RemoveFolder(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(path);
+        using var c = db.Open();
+        var roots = new List<string>();
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT path FROM library_folders;";
+            using var r = q.ExecuteReader();
+            while (r.Read()) roots.Add(r.GetString(0));
+        }
+        var gone = new List<long>();
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT id, file_path FROM games WHERE file_path IS NOT NULL;";
+            using var r = q.ExecuteReader();
+            while (r.Read()) if (IsUnder(r.GetString(1), path)) gone.Add(r.GetInt64(0));
+        }
+
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        var id = cmd.Parameters.Add("$id", Microsoft.Data.Sqlite.SqliteType.Integer);
+        cmd.CommandText = "DELETE FROM collection_games WHERE game_id = $id; DELETE FROM profile_games WHERE game_id = $id; DELETE FROM games WHERE id = $id;";
+        foreach (var g in gone) { id.Value = g; cmd.ExecuteNonQuery(); }
+        cmd.Parameters.Clear();
+
+        // The folder itself, and any game folders inside it, stop being scanned.
+        foreach (var root in roots.Where(r => IsUnder(r, path) || string.Equals(Path.TrimEndingDirectorySeparator(r), path, StringComparison.OrdinalIgnoreCase)))
+        {
+            cmd.CommandText = "DELETE FROM library_folders WHERE path = $p;";
+            cmd.Parameters.AddWithValue("$p", root);
+            cmd.ExecuteNonQuery();
+            cmd.Parameters.Clear();
+        }
+        // Exclusions inside it are no longer needed…
+        foreach (var x in ReadExcluded(c).Where(x => IsUnder(x, path) || string.Equals(x, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            cmd.CommandText = "DELETE FROM excluded_folders WHERE path = $p;";
+            cmd.Parameters.AddWithValue("$p", x);
+            cmd.ExecuteNonQuery();
+            cmd.Parameters.Clear();
+        }
+        // …but a subfolder of a game folder that stays is remembered, so a rescan skips it.
+        if (roots.Any(r => IsUnder(path, r)))
+        {
+            cmd.CommandText = "INSERT OR IGNORE INTO excluded_folders(path) VALUES($p);";
+            cmd.Parameters.AddWithValue("$p", path);
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return gone.Count;
+    }
+
+    public IReadOnlyList<string> GetExcludedFolders()
+    {
+        using var c = db.Open();
+        return ReadExcluded(c);
+    }
+
+    public void RestoreFolder(string path)
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "DELETE FROM excluded_folders WHERE path = $p;";
+        cmd.Parameters.AddWithValue("$p", Path.TrimEndingDirectorySeparator(path));
+        cmd.ExecuteNonQuery();
+    }
+
+    private static List<string> ReadExcluded(Microsoft.Data.Sqlite.SqliteConnection c)
+    {
+        using var q = c.CreateCommand();
+        q.CommandText = "SELECT path FROM excluded_folders ORDER BY path;";
+        using var r = q.ExecuteReader();
+        var list = new List<string>();
+        while (r.Read()) list.Add(r.GetString(0));
+        return list;
+    }
+
+    /// <summary>True when <paramref name="path"/> is inside <paramref name="folder"/> (not the folder itself).</summary>
+    public static bool IsUnder(string path, string folder)
+    {
+        var f = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+        return path.Length > f.Length && path.StartsWith(f, StringComparison.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<string> GetLibraryFolders()

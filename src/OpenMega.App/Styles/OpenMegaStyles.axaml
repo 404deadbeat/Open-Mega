@@ -253,6 +253,10 @@
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Cursor" Value="Hand" />
     </Style>
+    <Style Selector="Button.action.focused">
+        <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
     <Style Selector="Button.action.subtle">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Padding" Value="10,6" />

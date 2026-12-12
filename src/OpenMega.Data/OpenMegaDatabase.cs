@@ -86,6 +86,10 @@ public sealed class OpenMegaDatabase
         """
         CREATE TABLE removed_games(file_path TEXT PRIMARY KEY COLLATE NOCASE);
         """,
+        // v4 — subfolders the player took out of a game folder: scans skip them
+        """
+        CREATE TABLE excluded_folders(path TEXT PRIMARY KEY COLLATE NOCASE);
+        """,
     ];
 
     private void Migrate()

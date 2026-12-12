@@ -63,6 +63,30 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Removed_subfolder_is_skipped_by_rescans_until_brought_back()
+    {
+        var db = new OpenMegaDatabase(Path.Combine(_dir, "f.db"));
+        var lib = new SqliteLibraryRepository(db);
+        Game G(string t, string path) => new() { Title = t, SystemId = "nes", FilePath = path };
+        var scan = new[] { G("A", @"F:\Games\a.nes"), G("B", @"F:\Games\Junk\b.nes"), G("C", @"F:\Games\Junk\Deep\c.nes") };
+        lib.AddLibraryFolder(@"F:\Games");
+        Assert.Equal(3, lib.AddGames(scan));
+
+        Assert.Equal(2, lib.RemoveFolder(@"F:\Games\Junk"));
+        Assert.Equal(["A"], lib.GetLibrary(0).Select(e => e.Game.Title));
+        Assert.Equal([@"F:\Games\Junk"], lib.GetExcludedFolders());
+        Assert.Equal(0, lib.AddGames(scan)); // rescan: Junk stays out
+
+        lib.RestoreFolder(@"F:\Games\Junk");
+        Assert.Equal(2, lib.AddGames(scan));
+
+        // Removing the game folder itself: all its games go, and it's no longer scanned.
+        Assert.Equal(3, lib.RemoveFolder(@"F:\Games"));
+        Assert.Empty(lib.GetLibraryFolders());
+        Assert.Empty(lib.GetExcludedFolders());
+    }
+
+    [Fact]
     public void Settings_round_trip_and_reopen()
     {
         var file = Path.Combine(_dir, "s.db");
