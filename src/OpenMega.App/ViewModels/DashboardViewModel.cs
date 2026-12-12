@@ -57,6 +57,21 @@ public sealed class CompanyTileViewModel(string company, GameSystem first, int s
     public override GameSystem System { get; } = first;
     public override string Title => Company;
     public override string Caption => $"{systems} system{(systems == 1 ? "" : "s")} · {games:N0} game{(games == 1 ? "" : "s")}";
+
+    /// <summary>Companies whose tile has its own colour behind the logo (Nintendo: red).</summary>
+    private static readonly Dictionary<string, (Color From, Color To)> TileColors = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Nintendo"] = (Color.Parse("#E60012"), Color.Parse("#8C000B")),
+    };
+
+    public IBrush CompanyBrush => TileColors.TryGetValue(Company, out var c)
+        ? new LinearGradientBrush
+        {
+            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
+            EndPoint = new Avalonia.RelativePoint(0, 1, Avalonia.RelativeUnit.Relative),
+            GradientStops = { new GradientStop(c.From, 0), new GradientStop(c.To, 1) },
+        }
+        : StageBrush;
 }
 
 public partial class GameTileViewModel(LibraryEntry entry) : TileViewModel
