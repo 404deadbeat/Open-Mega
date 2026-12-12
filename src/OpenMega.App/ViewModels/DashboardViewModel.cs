@@ -593,7 +593,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             ApplyHero();
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or TimeoutException)
+        catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or TimeoutException or NotSupportedException)
         {
             // Couldn't read it now; the hero keeps the plain "cartridge" text.
             Trace($"identify cart failed: {e.GetType().Name}: {e.Message}");

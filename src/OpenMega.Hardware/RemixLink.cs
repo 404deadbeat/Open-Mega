@@ -44,7 +44,8 @@ public readonly record struct RemixPadState(int Port, byte Buttons1, byte Button
 ///
 /// This class sends ONLY what the Polymega app was seen sending:
 ///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + controllers);
-///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 cartridge
+///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 or SNES cartridge
+///                (SNES: then 01 00, as the Polymega app sends after reading),
 ///                (<see cref="ReadCartridge"/>), only when the user asks to play or save it.
 /// It never writes to a cartridge and never touches the firmware (DFU) interface.
 /// </summary>
@@ -343,11 +344,62 @@ public sealed partial class RemixLink : IDisposable
             return header;
         });
 
+    /// <summary>True when the module in the Remix is the SNES one (EM02).</summary>
+    public bool IsSnesModule => DescribeModule(ModuleType).SystemId == "snes";
+
+    /// <summary>
+    /// SNES module: reads the 256 bytes at $00:FF00, which hold the cartridge's header (at $FFC0).
+    /// The same read the Polymega app makes first when a SNES cartridge goes in.
+    /// </summary>
+    public byte[] ReadSnesHeader(CancellationToken ct = default) =>
+        WithCartridge(ct, (port, data) =>
+        {
+            var block = new byte[256];
+            ReadBus(port, data, 0x00FF00, 1, block, 0, ct);
+            return block;
+        });
+
+    /// <summary>
+    /// SNES module: reads <paramref name="romBytes"/> of game. LoROM boards are read whole banks from
+    /// $00:0000, as the Polymega app does, keeping each bank's $8000-$FFFF half; HiROM boards straight
+    /// through from $C0:0000. Blocks for a few seconds; call it on a background thread.
+    /// </summary>
+    public byte[] ReadSnesCartridge(int romBytes, bool fromC0, Action<long, long>? progress = null, CancellationToken ct = default) =>
+        WithCartridge(ct, (port, data) =>
+        {
+            var rom = new byte[romBytes];
+            if (fromC0)
+            {
+                for (var offset = 0; offset < romBytes; offset += MB)
+                {
+                    var part = new byte[Math.Min(MB, romBytes - offset)];
+                    ReadBus(port, data, 0xC00000u + (uint)offset, part.Length / 256, part, offset, ct);
+                    part.CopyTo(rom, offset);
+                    progress?.Invoke(offset + part.Length, romBytes);
+                }
+            }
+            else
+            {
+                const int Bank = 0x10000, Half = 0x8000;
+                var banks = romBytes / Half;
+                for (var first = 0; first < banks; first += 16)
+                {
+                    var count = Math.Min(16, banks - first);
+                    var raw = new byte[count * Bank];
+                    ReadBus(port, data, (uint)first << 16, raw.Length / 256, raw, first * Half, ct);
+                    for (var b = 0; b < count; b++) Array.Copy(raw, b * Bank + Half, rom, (first + b) * Half, Half);
+                    progress?.Invoke((first + count) * (long)Half, romBytes);
+                }
+            }
+            return rom;
+        });
+
     private T WithCartridge<T>(CancellationToken ct, Func<IRemixControlPort, SerialPort, T> work)
     {
         if (!IsOpen || _port is not { } port) throw new InvalidOperationException("The Remix isn't connected.");
-        if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
-            throw new NotSupportedException("Reading cartridges works with the N64 module (EM05) so far.");
+        var snes = IsSnesModule;
+        if (ModuleType is null || !snes && !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException("Reading cartridges works with the N64 (EM05) and SNES (EM02) modules so far.");
         if (!CartridgeInserted) throw new InvalidOperationException("There's no cartridge in the module.");
 
         Interlocked.Increment(ref _readWaiting);
@@ -359,7 +411,10 @@ public sealed partial class RemixLink : IDisposable
             // 01 01 → 02: sent by the Polymega app right before every read (readies the cartridge).
             Send(port, [0x01, 0x01]);
             ReadFor(port, 700);
-            return work(port, data);
+            var result = work(port, data);
+            // 01 00: the Polymega app sends it once it has finished reading a SNES cartridge.
+            if (snes) { Send(port, [0x01, 0x00]); ReadFor(port, 300); }
+            return result;
         }
         finally
         {
@@ -386,10 +441,15 @@ public sealed partial class RemixLink : IDisposable
     }
 
     /// <summary>Sends one read (04/05/0A) and collects its bytes from the data port.</summary>
-    private void ReadBlock(IRemixControlPort control, SerialPort data, int offset, byte[] into, CancellationToken ct)
+    private void ReadBlock(IRemixControlPort control, SerialPort data, int offset, byte[] into, CancellationToken ct) =>
+        ReadBus(control, data, (0x10000000u + (uint)offset) >> 8, into.Length / 512, into, offset, ct);
+
+    /// <summary>
+    /// One read as the Polymega app sends it: 04 + 3-byte address, 05 + 2-byte count, 0A. The N64 module
+    /// counts 512-byte blocks from address × 256; the SNES module 256-byte blocks from a plain 24-bit address.
+    /// </summary>
+    private void ReadBus(IRemixControlPort control, SerialPort data, uint address, int blocks, byte[] into, int offset, CancellationToken ct)
     {
-        var address = (0x10000000u + (uint)offset) >> 8;
-        var blocks = into.Length / 512;
         data.DiscardInBuffer();
         Send(control, [0x04, (byte)(address >> 16), (byte)(address >> 8), (byte)address]);
         Send(control, [0x05, (byte)(blocks >> 8), (byte)blocks]);
@@ -491,6 +551,9 @@ public sealed partial class RemixLink : IDisposable
     /// <summary>COM port of the multi-port chip's port A (FTDIBUS\VID_0403+PID_603A+...A\...).</summary>
     private static string? FindDataPort()
     {
+        // Windows can still list the reader after it went away (left over from the Polymega app): only a
+        // port that exists right now counts.
+        var present = SerialPort.GetPortNames();
         using var searcher = new System.Management.ManagementObjectSearcher(
             "SELECT Name, DeviceID FROM Win32_PnPEntity WHERE DeviceID LIKE 'FTDIBUS\\\\VID_0403+PID_603A+%'");
         foreach (var o in searcher.Get())
@@ -500,7 +563,7 @@ public sealed partial class RemixLink : IDisposable
             var parts = id.Split('\\');
             if (parts.Length < 2 || !parts[1].EndsWith('A')) continue;
             var m = Regex.Match(name, @"\((COM\d+)\)");
-            if (m.Success) return m.Groups[1].Value;
+            if (m.Success && present.Contains(m.Groups[1].Value, StringComparer.OrdinalIgnoreCase)) return m.Groups[1].Value;
         }
         return null;
     }

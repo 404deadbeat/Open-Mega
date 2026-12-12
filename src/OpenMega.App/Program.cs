@@ -49,7 +49,20 @@ sealed class Program
             Log($"module={link.ModuleType} cart={link.CartridgeInserted} pads={string.Join(",", link.ConnectedPorts)}");
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var lastMb = -1L;
-            var rom = link.ReadCartridge((done, total) => { if (done / (1 << 20) != lastMb) { lastMb = done / (1 << 20); Log($"{lastMb} MB"); } });
+            void Progress(long done, long total) { if (done / (1 << 20) != lastMb) { lastMb = done / (1 << 20); Log($"{lastMb} MB"); } }
+            if (link.IsSnesModule)
+            {
+                var block = link.ReadSnesHeader();
+                var h = OpenMega.Core.Emulation.SnesHeader.TryParse(block) ?? throw new InvalidDataException("no SNES header: " + Convert.ToHexString(block, 0xC0, 32));
+                Log($"header title='{h.Title}' map={h.MapMode:X2} size={h.RomBytes / 1024} KB region={h.RegionName} checksum={h.Checksum:X4} fromC0={h.ReadsFromC0}");
+                var snes = link.ReadSnesCartridge(h.RomBytes, h.ReadsFromC0, Progress);
+                Log($"read {snes.Length} bytes in {sw.Elapsed.TotalSeconds:F1}s, checksum matches={OpenMega.Core.Emulation.SnesHeader.ChecksumMatches(snes, h.Checksum)}");
+                File.WriteAllBytes(outFile, snes);
+                Thread.Sleep(1500);
+                Log($"module after read={link.ModuleType} cart={link.CartridgeInserted}");
+                return 0;
+            }
+            var rom = link.ReadCartridge(Progress);
             Log($"read {rom.Length} bytes in {sw.Elapsed.TotalSeconds:F1}s");
             File.WriteAllBytes(outFile, rom);
             var info = OpenMega.Core.Emulation.N64Rom.TryParse(rom);
