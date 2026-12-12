@@ -8,9 +8,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>OpenMega</AssemblyName>
     <RootNamespace>OpenMega.App</RootNamespace>
-    <Product>OpenMega</Product>
+    <Product>O-Mega</Product>
     <Version>0.1.0</Version>
-    <InformationalVersion>0.1.0-beta1</InformationalVersion>
+    <!-- The beta number: publish with -p:BetaNumber=N. -->
+    <BetaNumber Condition="'$(BetaNumber)' == ''">69</BetaNumber>
+    <InformationalVersion>0.1.0-beta$(BetaNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('Assets\openmega.ico')">Assets\openmega.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -39,5 +42,6 @@
   <ItemGroup>
     <!-- ViGEmBus installer (BSD 3-Clause), offered to the user for virtual controllers. -->
     <None Include="ThirdParty\ViGEmBus\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="README.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

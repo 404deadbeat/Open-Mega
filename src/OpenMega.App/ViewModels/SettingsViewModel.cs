@@ -72,10 +72,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
         foreach (var r in new[] { _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data }) Rows.Add(r);
 
-        var version = typeof(SettingsViewModel).Assembly
-            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion?.Split('+')[0] ?? "0.1.0";
-        AboutText = $"O-Mega {version}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
+        AboutText = $"{Services.AppVersion.Display}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
         Refresh();
     }
 

@@ -334,7 +334,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>A on the player row: open the Players screen.</summary>
     [RelayCommand]
     private void OpenProfiles() => OpenScreenRequested?.Invoke("profiles");
-    public string VersionText => "O-Mega 0.1.0 beta 1";
+    public string VersionText => Services.AppVersion.Display;
 
     private MenuItemViewModel CurrentMenu => Menu.First(m => m.IsSelected);
 
