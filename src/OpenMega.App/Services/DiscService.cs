@@ -33,6 +33,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
     public async Task<string?> PlayNow(DiscInfo disc, Action<string> progress, CancellationToken ct)
     {
         if (disc.SystemId == "dreamcast") return await PlayDreamcast(disc, ct);
+        if (disc.SystemId == "saturn" && launcher.MissingSaturnBios() is { } bios) return bios; // before a 2-minute copy
         if (Unsupported(disc) is { } why) return why;
         try
         {

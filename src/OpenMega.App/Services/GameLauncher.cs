@@ -173,6 +173,19 @@ public sealed class GameLauncher : IDisposable
         .Select(e => Path.Combine(Path.GetDirectoryName(e.Program) ?? "", "database", "rdb", file))
         .FirstOrDefault(File.Exists);
 
+    /// <summary>Null when the Saturn emulator has the BIOS it needs; otherwise what to tell the player.</summary>
+    public string? MissingSaturnBios()
+    {
+        var emu = _emulators.Load().FirstOrDefault(e => e.Systems.Contains("saturn"));
+        if (emu is not { IsRetroArch: true }) return null;
+        var system = Path.Combine(Path.GetDirectoryName(emu.Program) ?? "", "system");
+        string[] files = emu.Arguments.Contains("mednafen_saturn", StringComparison.OrdinalIgnoreCase) ? ["sega_101.bin", "mpr-17933.bin"]
+            : emu.Arguments.Contains("yabasanshiro", StringComparison.OrdinalIgnoreCase) ? ["saturn_bios.bin"]
+            : [];
+        if (files.Length == 0 || files.Any(f => File.Exists(Path.Combine(system, f)))) return null;
+        return $"Saturn games need your Saturn BIOS. Put your own {string.Join(" or ", files)} in {system}.";
+    }
+
     // ───────────── in-game menu actions ─────────────
 
     public void Pause() { if (Session?.Commands is { } c) Task.Run(c.Pause); }
