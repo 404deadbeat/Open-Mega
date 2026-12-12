@@ -31,7 +31,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -57,6 +57,9 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
+        _padMethod = new("", "Remix controllers in games",
+            "Virtual controllers: games see Remix pads as Xbox 360 controllers, and your PC controllers take over when they're unplugged (needs ViGEmBus). Network: RetroArch's built-in way.",
+            TogglePadMethod);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor O-Mega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
@@ -67,7 +70,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _rescanArt = new("", "Rescan box art", "Look again online for games that have no picture. Add one by hand with Y on a game.", RescanArt);
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -92,6 +95,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _controls.Value = ControlsSummary?.Invoke() ?? "";
         _emulators.Value = EmulatorsSummary?.Invoke() ?? "";
         _remix.Value = RemixLink ? "On" : "Off";
+        RefreshPadMethod();
         _fullscreen.Value = Fullscreen ? "On" : "Off";
         RefreshDisplay();
         _intro.Value = IntroOn ? "On" : "Off";
@@ -117,6 +121,27 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     {
         FocusIndex = Rows.IndexOf(row);
         row.Activate();
+    }
+
+    private bool VirtualWanted => _settings.Get(ISettingsStore.GlobalScope, Services.GameLauncher.PadMethodKey) != "network";
+
+    private static bool ViGEmInstalled() => OperatingSystem.IsWindows() && Input.VirtualPads.DriverInstalled();
+
+    private void RefreshPadMethod()
+    {
+        _padMethod.Value = !VirtualWanted ? "Network"
+            : ViGEmInstalled() ? "Virtual controllers"
+            : "Network (ViGEmBus not installed)";
+    }
+
+    private void TogglePadMethod()
+    {
+        var virtualOn = !VirtualWanted;
+        _settings.Set(ISettingsStore.GlobalScope, Services.GameLauncher.PadMethodKey, virtualOn ? "virtual" : "network");
+        RefreshPadMethod();
+        Message = !virtualOn ? "Remix controllers will use RetroArch's network messages from the next game."
+            : ViGEmInstalled() ? "Remix controllers will be virtual Xbox 360 controllers from the next game."
+            : "Virtual controllers need the ViGEmBus driver. Until it's installed, games use network messages. (Installed it just now? Restart O-Mega.)";
     }
 
     private void ToggleRemix()
