@@ -28,6 +28,8 @@ public sealed class GamepadInput : IDisposable
     private bool _available = OperatingSystem.IsWindows();
 
     public event Action<InputAction>? Input;
+    /// <summary>The right stick, up/down (-1 down … 1 up), every poll while it's pushed: scrolls long screens.</summary>
+    public event Action<double>? Scroll;
     /// <summary>Raised when a controller connects or disconnects; the argument is how many are connected.</summary>
     public event Action<int>? ConnectionChanged;
 
@@ -59,6 +61,7 @@ public sealed class GamepadInput : IDisposable
         var before = ConnectedCount;
 
         ushort combined = 0;
+        double scroll = 0;
         for (uint i = 0; i < 4 && _available; i++)
         {
             if (!_connected[i] && !probe) continue;
@@ -76,8 +79,12 @@ public sealed class GamepadInput : IDisposable
             if (s.Gamepad.ThumbLY < -StickThreshold) buttons |= DpadDown;
             if (s.Gamepad.ThumbLX < -StickThreshold) buttons |= DpadLeft;
             if (s.Gamepad.ThumbLX > StickThreshold) buttons |= DpadRight;
+            // Right stick up/down: scrolling (past a dead zone).
+            var ry = s.Gamepad.ThumbRY / 32767.0;
+            if (Math.Abs(ry) > 0.25 && Math.Abs(ry) > Math.Abs(scroll)) scroll = ry;
             combined |= Handle((int)i, buttons, now);
         }
+        if (scroll != 0) Scroll?.Invoke(scroll);
 
         // Controllers from other sources (the Remix's module ports), already in XInput button layout.
         if (ExternalSource?.Invoke() is { } external)

@@ -16,6 +16,29 @@ public partial class MainWindow : Window
     private readonly ISettingsStore? _settings;
     private OpenMega.App.Controls.IntroOverlay? _intro;
 
+    /// <summary>
+    /// Right stick: scrolls the screen that's showing (its biggest scrollable area), smoothly,
+    /// faster the further the stick is pushed. Not while a game is running.
+    /// </summary>
+    private async Task TestScroll(int frames)
+    {
+        for (var k = 0; k < Math.Abs(frames); k++) { ScrollPage(frames > 0 ? -1 : 1); await Task.Delay(16); }
+    }
+
+    public void ScrollPage(double amount)
+    {
+        if (_intro != null || DataContext is not MainViewModel { Launcher.IsPlaying: false }) return;
+        var viewer = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this)
+            .OfType<ScrollViewer>()
+            .Where(v => v.IsEffectivelyVisible && v.Extent.Height > v.Viewport.Height + 1)
+            .OrderByDescending(v => v.Viewport.Height * v.Viewport.Width)
+            .FirstOrDefault();
+        if (viewer is null) return;
+        var step = amount * Math.Abs(amount) * 28; // gentle near the centre, quick when pushed all the way
+        var y = Math.Clamp(viewer.Offset.Y - step, 0, viewer.Extent.Height - viewer.Viewport.Height);
+        viewer.Offset = viewer.Offset.WithY(y);
+    }
+
     /// <summary>While the intro plays, any button or key skips it.</summary>
     public bool SkipIntro()
     {
@@ -222,9 +245,11 @@ public partial class MainWindow : Window
             for (var i = 0; i < Program.Options.Input.Count; i++)
             {
                 if (Program.Options.Pauses.TryGetValue(i, out var pause)) await Task.Delay(pause);
+                if (Program.Options.Scrolls.TryGetValue(i, out var frames)) await TestScroll(frames);
                 vm.HandleInput(Program.Options.Input[i]);
                 await Task.Delay(250);
             }
+            if (Program.Options.Scrolls.TryGetValue(Program.Options.Input.Count, out var lastScroll)) await TestScroll(lastScroll);
             if (Program.Options.Pauses.TryGetValue(Program.Options.Input.Count, out var last)) await Task.Delay(last);
         if (Program.Options.FakeCart is { } fake && DataContext is MainViewModel fm)
         {

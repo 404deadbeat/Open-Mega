@@ -24,6 +24,8 @@ sealed class Program
         public List<OpenMega.Core.Models.InputAction> Input { get; } = [];
         /// <summary>Extra pause before input n (from "wait:ms" steps).</summary>
         public Dictionary<int, int> Pauses { get; } = [];
+        /// <summary>Right-stick frames before input n ("scroll:30" down, "scroll:-30" up).</summary>
+        public Dictionary<int, int> Scrolls { get; } = [];
         /// <summary>--wait ms : extra wait before --screenshot captures (testing).</summary>
         public int Wait { get; set; }
         public int? Width { get; set; }
@@ -115,6 +117,7 @@ sealed class Program
                     // "wait:3000" pauses the replay (a save takes a moment).
                     foreach (var step in Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         if (step.StartsWith("wait:")) Options.Pauses[Options.Input.Count] = Options.Pauses.GetValueOrDefault(Options.Input.Count) + int.Parse(step[5..]);
+                        else if (step.StartsWith("scroll:")) Options.Scrolls[Options.Input.Count] = int.Parse(step[7..]);
                         else Options.Input.Add(Enum.Parse<OpenMega.Core.Models.InputAction>(step));
                     break;
                 case "--size":
