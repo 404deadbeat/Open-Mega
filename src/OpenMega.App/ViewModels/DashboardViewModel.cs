@@ -143,12 +143,12 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private OpenMega.Core.Artwork.DiscEntry? _discEntry;
     private CancellationTokenSource? _discLookupCts;
 
-    /// <summary>With both a disc and a cartridge in, which one the hero shows (LB/RB switch).</summary>
-    private bool _preferDisc = true;
+    /// <summary>Which side the hero shows: the disc drive (true) or the cart module (LB/RB switch).</summary>
+    private bool _preferDisc;
 
     private bool CartIn => _cart is { CartridgeInserted: true };
-    private bool ShowingDisc => _disc != null && (!CartIn || _preferDisc);
-    private bool CanSwapSource => _disc != null && CartIn;
+    private bool ShowingDisc => _preferDisc && _disc != null;
+    private bool CanSwapSource => _remixConnected;
 
     /// <summary>Names the disc from its product code: (disc, cancel) → redump's entry, or null.</summary>
     public Func<DiscInfo, CancellationToken, Task<OpenMega.Core.Artwork.DiscEntry?>>? LookupDisc
@@ -181,7 +181,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>LB/RB on the hero: switch between the disc and the cartridge.</summary>
     private void SwapSource()
     {
-        _preferDisc = !ShowingDisc;
+        _preferDisc = !_preferDisc;
         ApplyHero();
     }
     private CartridgeInfo? _cart;
@@ -460,6 +460,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             _ = LookupDiscAsync(_disc);
         }
         else if (_disc is null) { _discEntry = null; _discLookupCts?.Cancel(); }
+        if (_disc is null && oldDisc != null && remix.Cartridge is { CartridgeInserted: true }) _preferDisc = false; // disc out: show the cart
 
         var oldCart = _cart;
         _cart = remix.Cartridge;
@@ -471,7 +472,10 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             _preferDisc = false;
         }
         else if (_cart is { CartridgeInserted: false } && oldCart is { CartridgeInserted: true })
+        {
             ShowStatus($"{_cart.ModuleType} cartridge removed");
+            if (_disc != null) _preferDisc = true; // cart out: show the disc
+        }
 
         RemixText = _remixConnected ? "Remix connected" : "Remix not connected";
         RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
@@ -595,7 +599,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     private void ApplyHero()
     {
-        var disc = ShowingDisc;
+        var disc = _preferDisc;
         if (!_startingCart)
         {
             HeroPlayText = disc ? "Play from Disc" : "Play from Cart";
@@ -603,7 +607,25 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         }
         HasHeroSwap = CanSwapSource;
         HeroSwapText = disc ? "Cartridge" : "Disc";
-        if (disc && _disc is { } d)
+        if (!_remixConnected)
+        {
+            ClearHero("IN THE REMIX");
+            HeroTitle = "Remix not connected";
+            HeroSubtitle = "Connect the Polymega Remix over USB to play games from it.";
+        }
+        else if (RemixExtensionPolymegaRunning())
+        {
+            ClearHero("IN THE REMIX");
+            HeroTitle = "Remix in use";
+            HeroSubtitle = "Another app is using the Remix right now. Close it and OpenMega reconnects.";
+        }
+        else if (disc && _disc is null)
+        {
+            ClearHero("IN THE REMIX · DISC DRIVE");
+            HeroTitle = "No disc";
+            HeroSubtitle = "Put a game disc in the Remix drive.";
+        }
+        else if (disc && _disc is { } d)
         {
             var sys = d.SystemId != null ? KnownSystems.Get(d.SystemId) : null;
             // redump's name: "Jade Cocoon - Story of the Tamamayu (USA)" → title + region.
@@ -644,29 +666,25 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             {
                 HeroTitle = "Insert a cartridge";
                 ShowArt(null, null, null);
-                HeroSubtitle = $"The {module} is ready. Put a cartridge in it, or a disc in the drive.";
+                HeroSubtitle = $"The {module} is ready. Put a cartridge in it.";
             }
         }
         else
         {
-            HeroLabel = "IN THE REMIX";
-            ShowArt(null, null, null);
-            HasHeroTag = false;
-            HeroHasGame = false;
-            HeroBrush = new SolidColorBrush(Color.Parse("#101217"));
-            if (_remixConnected)
-            {
-                HeroTitle = "Insert a game";
-                HeroSubtitle = RemixExtensionPolymegaRunning()
-                    ? "The Polymega app is using the Remix right now. Close it and OpenMega reconnects."
-                    : "Put a disc in the Remix drive or a cartridge in its Element Module and it appears here.";
-            }
-            else
-            {
-                HeroTitle = "Remix not connected";
-                HeroSubtitle = "Connect the Polymega Remix over USB to play games from it.";
-            }
+            ClearHero("IN THE REMIX · CART MODULE");
+            HeroTitle = "No cart module";
+            HeroSubtitle = "Attach a cart module to the Remix to play cartridges.";
         }
+    }
+
+    /// <summary>An empty hero: no game, no tag, no picture.</summary>
+    private void ClearHero(string label)
+    {
+        HeroLabel = label;
+        ShowArt(null, null, null);
+        HasHeroTag = false;
+        HeroHasGame = false;
+        HeroBrush = new SolidColorBrush(Color.Parse("#101217"));
     }
 
     // ───────────── actions ─────────────
@@ -763,7 +781,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             default: GridInput(action); break;
         }
 
-        if (action is InputAction.PreviousSection or InputAction.NextSection && !(Focus == DashboardFocus.Hero && CanSwapSource))
+        if (action is InputAction.PreviousSection or InputAction.NextSection && Focus != DashboardFocus.Hero)
         {
             var sections = Menu.Where(m => !m.IsAction).ToList();
             var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
