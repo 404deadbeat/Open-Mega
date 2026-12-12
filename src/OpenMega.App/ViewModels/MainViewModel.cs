@@ -257,6 +257,7 @@ public partial class MainViewModel : ViewModelBase
         watcher.Changed += c => { Dashboard.UpdateSnOperator(c); Hardware.SetSnOperator(watcher.Device, c); };
         watcher.DeviceChanged += d => { Dashboard.SetOperator(d?.Name); Hardware.SetSnOperator(d, watcher.Current); };
         Hardware.SetSnOperator(null, null);
+        Hardware.RescanRequested += watcher.ScanNow; // Rescan looks for Operators too
 
         // The cart's own save goes along the first time (later the player's PC save is kept).
         void SeedSave(SnCart c, string romPath)

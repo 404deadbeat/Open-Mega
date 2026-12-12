@@ -50,30 +50,51 @@ public sealed class SnOperatorWatcher : IDisposable
         {
             try
             {
-                if (!_paused()) Check(ct);
+                // Which Operator is plugged in is checked even during a game (it only reads Windows' device list);
+                // the cartridge is only read when no game is running.
+                if (UpdateDevice() is { } device && !_paused()) Check(device, ct);
             }
-            catch (OperationCanceledException) { break; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or TimeoutException or InvalidOperationException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+            catch (Exception e)
             {
+                if (e is not (IOException or UnauthorizedAccessException or InvalidDataException or TimeoutException or InvalidOperationException or OperationCanceledException))
+                    Log(e); // unexpected (a cable pulled mid-read, say): keep watching anyway
                 // Another app (Playback) has the port, or the cart was pulled mid-read: say so and try again shortly.
                 Set(e is UnauthorizedAccessException
                     ? new SnCart($"{Device?.Name ?? "Operator"} in use", null, 0, null, null, $"Another app is using the {Device?.Name ?? "Operator"}. Close it and O-Mega reads the cartridge.")
                     : Current is { RomPath: not null } ? Current : null);
             }
-            try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { break; }
+            try { await _wake.WaitAsync(2000, ct); } catch (OperationCanceledException) { break; }
         }
     }
 
-    private void Check(CancellationToken ct)
+    private readonly SemaphoreSlim _wake = new(0);
+
+    /// <summary>Looks again now (USB Hardware's Rescan).</summary>
+    public void ScanNow() { if (_wake.CurrentCount == 0) _wake.Release(); }
+
+    /// <summary>Which Operator is plugged in; a different one (or none) clears the old cartridge. Null when none can be read.</summary>
+    private OperatorDevice? UpdateDevice()
     {
         var device = SnOperator.FindOperator();
         if (device != Device)
         {
             Device = device;
+            Set(null); // the old Operator's cartridge is gone with it
             Dispatcher.UIThread.Post(() => DeviceChanged?.Invoke(device));
         }
-        // Only the SN Operator's commands are known (from Playback); others are shown, not read.
-        if (device is not { CanRead: true }) { Set(null); return; }
+        // Only the commands seen from Playback are sent; Operators without them are shown, not read.
+        return device is { CanRead: true } ? device : null;
+    }
+
+    private static void Log(Exception e)
+    {
+        if (Environment.GetEnvironmentVariable("OPENMEGA_TRACE") is { Length: > 0 } f)
+            try { File.AppendAllText(f, $"{DateTime.Now:T} Operator watcher: {e}\n"); } catch (IOException) { }
+    }
+
+    private void Check(OperatorDevice device, CancellationToken ct)
+    {
         var port = device.Port;
         if (device.Kind == OperatorKind.Gb) { CheckGb(port, ct); return; }
         var status = SnOperator.Status(port);
