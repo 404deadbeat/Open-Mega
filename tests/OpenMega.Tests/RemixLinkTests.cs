@@ -92,6 +92,16 @@ public class RemixLinkTests
     }
 
     [Fact]
+    public void Garbled_unplug_reading_is_not_a_real_press()
+    {
+        // Logged on beta61 as the pad was pulled out: Select+Down+Left+Right+A+X+L+R.
+        var b = RemixLink.SnesPressed(0x0F, 0b1101_1000);
+        Assert.Equal(SnesButtons.Select | SnesButtons.Down | SnesButtons.Left | SnesButtons.Right | SnesButtons.A | SnesButtons.X | SnesButtons.L | SnesButtons.R, b);
+        Assert.True(RemixLink.Impossible(b));
+        Assert.False(RemixLink.Impossible(SnesButtons.Down | SnesButtons.Left | SnesButtons.A));
+    }
+
+    [Fact]
     public void Snes_reply_gives_port_one_and_skips_the_empty_port()
     {
         using var link = new RemixLink();

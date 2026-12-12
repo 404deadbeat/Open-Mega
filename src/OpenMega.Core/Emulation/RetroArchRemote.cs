@@ -34,6 +34,12 @@ public sealed class RetroArchRemote : IDisposable
     /// <summary>When nothing has changed, one refresh message this often (a full round takes 20 of them).</summary>
     public const double RefreshMs = 250;
 
+    /// <summary>
+    /// Readings come every few ms while a pad is there. None for this long (a pad unplugged, the module
+    /// gone quiet) and everything is let go, rather than repeating the last reading forever.
+    /// </summary>
+    public const double StaleMs = 150;
+
     private readonly UdpClient _udp = new();
     private readonly IPEndPoint[] _targets;
     private readonly Lock _gate = new();
@@ -46,7 +52,7 @@ public sealed class RetroArchRemote : IDisposable
     {
         public ushort Buttons, SentButtons;
         public readonly short[] Axes = new short[4], SentAxes = new short[4];
-        public double LastSend = double.MinValue, LastRefresh;
+        public double LastSend = double.MinValue, LastRefresh, LastUpdate;
         public int NextRefresh, NextHeld;
     }
 
@@ -73,6 +79,7 @@ public sealed class RetroArchRemote : IDisposable
         lock (_gate)
         {
             var p = _players[player];
+            p.LastUpdate = _now();
             p.Buttons = buttons;
             for (var a = 0; a < 4 && a < axes.Length; a++) p.Axes[a] = axes[a];
             PumpOne(player);
@@ -93,6 +100,11 @@ public sealed class RetroArchRemote : IDisposable
     {
         var p = _players[player];
         var now = _now();
+        if (now - p.LastUpdate > StaleMs && (p.Buttons != 0 || p.Axes.Any(a => a != 0)))
+        {
+            p.Buttons = 0;
+            Array.Clear(p.Axes);
+        }
         if (now - p.LastSend < MinGapMs) return;
 
         // 1. A button that changed (the lowest id first).

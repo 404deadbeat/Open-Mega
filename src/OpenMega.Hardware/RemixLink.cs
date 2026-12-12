@@ -272,7 +272,18 @@ public sealed partial class RemixLink : IDisposable
                     Send(port, snes ? SnesPollCommand : PollCommand);
                     WaitForReply(port, 30);
                     // No answers for a while (the module was swapped, or a cartridge read switched reports off): 06 again.
-                    if (snes && (_replies == polled ? ++_snesUnanswered : _snesUnanswered = 0) >= 10) _snesPadsOn = false;
+                    // A pad unplugged mid-game can do this too: then nothing is held any more.
+                    if (snes && (_replies == polled ? ++_snesUnanswered : _snesUnanswered = 0) >= 10)
+                    {
+                        _snesPadsOn = false;
+                        if (_connectedPorts.Length > 0)
+                        {
+                            _connectedPorts = [];
+                            Array.Clear(_snesHeld);
+                            Log("SNES pads stopped answering: ports now []");
+                            Changed?.Invoke();
+                        }
+                    }
                     PollTimes?.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                     if (port.LatencyMs > 1) Thread.Sleep(1); // COM-port fallback: replies take 16 ms anyway
                 }
@@ -780,7 +791,11 @@ public sealed partial class RemixLink : IDisposable
         foreach (var portNo in _connectedPorts)
         {
             var (hi, lo) = readings[portNo - 1];
-            var held = PolymegaButton(portNo - 1, SnesPressed(hi, lo));
+            var raw = SnesPressed(hi, lo);
+            // Up+Down or Left+Right can't be pressed on a real D-pad: a garbled reading (a pad being
+            // unplugged gives one). Skip it rather than hold every button it shows.
+            if (Impossible(raw)) continue;
+            var held = PolymegaButton(portNo - 1, raw);
             // Button changes go in the log by name, to check a pad: "SNES pad 1: A+Right".
             if (_snesHeld[portNo - 1] != held)
             {
@@ -790,6 +805,11 @@ public sealed partial class RemixLink : IDisposable
             PadState?.Invoke(new RemixPadState(portNo, 0, 0, 0, 0, held, IsSnes: true));
         }
     }
+
+    /// <summary>Opposite D-pad directions at once: not a real reading.</summary>
+    public static bool Impossible(SnesButtons b) =>
+        (b & (SnesButtons.Up | SnesButtons.Down)) == (SnesButtons.Up | SnesButtons.Down)
+        || (b & (SnesButtons.Left | SnesButtons.Right)) == (SnesButtons.Left | SnesButtons.Right);
 
     /// <summary>Pressed buttons from one SNES port's two bytes (A X L R in the first, B Y Select Start Up Down Left Right in the second; 0 = held).</summary>
     public static SnesButtons SnesPressed(byte first, byte second)

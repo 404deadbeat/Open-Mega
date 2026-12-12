@@ -29,6 +29,22 @@ public class RetroArchRemoteTests
     }
 
     [Fact]
+    public void Buttons_are_let_go_when_readings_stop()
+    {
+        double now = 1000;
+        var sent = new List<(int Id, ushort State)>();
+        using var remote = new RetroArchRemote(1, () => now, (_, _, _, id, state) => sent.Add((id, state)));
+        remote.Update(0, (ushort)((1 << RetroArchRemote.Left) | (1 << RetroArchRemote.Right)), [0, 0, 0, 0]);
+        // The pad is unplugged: no more readings. The timer keeps pumping.
+        for (var t = 0; t < 200; t++) { now += 5; remote.Pump(); }
+        Assert.Contains((RetroArchRemote.Left, (ushort)0), sent);
+        Assert.Contains((RetroArchRemote.Right, (ushort)0), sent);
+        var last = sent.Count;
+        for (var t = 0; t < 200; t++) { now += 5; remote.Pump(); }
+        Assert.All(sent.Skip(last), s => Assert.Equal((ushort)0, s.State)); // never held again
+    }
+
+    [Fact]
     public void A_held_button_is_sent_again_every_frame()
     {
         double now = 1000;
