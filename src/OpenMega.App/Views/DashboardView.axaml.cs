@@ -32,6 +32,7 @@ public partial class DashboardView : UserControl
             vm.Tiles.CollectionChanged += (_, _) => UpdateColumns(TileList.Bounds.Width);
             vm.PickImage = PickImageAsync;
             vm.PickPatch = PickPatchAsync;
+            vm.PickFile = PickAnyFileAsync;
             vm.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName != nameof(DashboardViewModel.GameOptionIndex) || vm.GameOptionIndex < 0) return;
@@ -53,6 +54,13 @@ public partial class DashboardView : UserControl
         return result.FirstOrDefault()?.TryGetLocalPath();
     }
 
+    private async Task<string?> PickAnyFileAsync(string title)
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return null;
+        var result = await sp.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions { Title = title, AllowMultiple = false });
+        return result.FirstOrDefault()?.TryGetLocalPath();
+    }
+
     private async Task<string?> PickPatchAsync()
     {
         if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return null;
@@ -69,7 +77,7 @@ public partial class DashboardView : UserControl
     {
         if (DataContext is not DashboardViewModel vm || width <= 0) return;
         var usable = width - TileList.Padding.Left - TileList.Padding.Right;
-        var slot = vm.Tiles.FirstOrDefault() is SystemTileViewModel ? SystemSlot : GameSlot;
+        var slot = vm.Tiles.FirstOrDefault() is SystemTileViewModel or CompanyTileViewModel ? SystemSlot : GameSlot;
         vm.Columns = Math.Max(1, (int)(usable / slot));
     }
 }

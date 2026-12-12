@@ -17,6 +17,8 @@ public partial class DashboardViewModel
     [ObservableProperty] public partial string DetailStars { get; set; } = "";
     [ObservableProperty] public partial string DetailStarsEmpty { get; set; } = "★★★★★";
     [ObservableProperty] public partial string DetailRatingText { get; set; } = "Not rated";
+    /// <summary>Games show their rating; systems don't.</summary>
+    [ObservableProperty] public partial bool DetailHasRating { get; set; } = true;
 
     /// <summary>Finds one of RetroArch's game databases by file name, for release years (set by the main view model).</summary>
     public Func<string, string?>? GameDatabaseFile { get; set; }
@@ -32,7 +34,9 @@ public partial class DashboardViewModel
     internal void UpdateDetails()
     {
         _detailsCts?.Cancel();
+        if (ShowSystemDetails()) return;
         if (SelectedTile is not GameTileViewModel g) { HasDetails = false; return; }
+        DetailHasRating = true;
         var game = g.Entry.Game;
         HasDetails = true;
         DetailTitle = g.Title;

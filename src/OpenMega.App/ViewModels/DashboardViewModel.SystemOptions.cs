@@ -1,0 +1,156 @@
+using OpenMega.Core.Models;
+using OpenMega.Core.Services;
+using OpenMega.Core.Systems;
+
+namespace OpenMega.App.ViewModels;
+
+/// <summary>
+/// Y on a system: show or hide the system's description above the grid, and add the BIOS files its
+/// emulator needs (the player's own files, copied into RetroArch's system folder).
+/// </summary>
+public partial class DashboardViewModel
+{
+    private const string SystemInfoKey = "dashboard.systemInfo";
+
+    /// <summary>RetroArch's system folder, where BIOS files go (set by the main view model).</summary>
+    public Func<string?>? BiosFolder { get; set; }
+    /// <summary>Asks the player for a file (set by the view).</summary>
+    public Func<string, Task<string?>>? PickFile { get; set; }
+
+    private bool SystemInfoOn => _settings.Get(_scope, SystemInfoKey) != "false";
+
+    private const string SystemSortKey = "dashboard.systemSort";
+
+    /// <summary>The Games Library shows companies first (Nintendo, Sega…), each opening to its systems.</summary>
+    private bool SortByCompany => _settings.Get(_scope, SystemSortKey) == "company";
+
+    private void OpenSystemOptions()
+    {
+        _optionsBack = null;
+        GameOptionsHint = "A choose · ↑↓ move · B back";
+        GameOptionsNote = null;
+        GameOptions.Clear();
+        if (SelectedTile is CompanyTileViewModel c)
+        {
+            GameOptionsTitle = c.Company;
+            GameOptions.Add(new ChoiceViewModel("Sort systems", "Now: by company", OpenSortChoice));
+            GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
+            GameOptionIndex = -1;
+            GameOptionIndex = 0;
+            IsGameOptionsOpen = true;
+            return;
+        }
+        if (SelectedTile is not SystemTileViewModel s) return;
+        GameOptionsTitle = s.System.Name;
+        GameOptions.Add(new ChoiceViewModel(SystemInfoOn ? "Hide system info" : "Show system info",
+            "The system's description and the year it came out, above the games", () =>
+            {
+                _settings.Set(_scope, SystemInfoKey, SystemInfoOn ? "false" : "true");
+                CloseGameOptions();
+                UpdateDetails();
+            }));
+        if (SystemInfo.BiosFor(s.System.Id) is { } bios)
+            GameOptions.Add(new ChoiceViewModel("BIOS files", BiosSummary(bios), () => OpenBiosList(s.System)));
+        else
+            GameOptions.Add(new ChoiceViewModel("BIOS files", $"{s.System.ShortName} games don't need a BIOS", () => GameOptionsNote = $"The {s.System.Name} emulator doesn't need a BIOS file."));
+        GameOptions.Add(new ChoiceViewModel("Sort systems", SortByCompany ? "Now: by company" : "Now: as they are", OpenSortChoice));
+        GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
+        GameOptionIndex = -1;
+        GameOptionIndex = 0;
+        IsGameOptionsOpen = true;
+    }
+
+    /// <summary>All systems in one list, or grouped by the company that made them.</summary>
+    private void OpenSortChoice()
+    {
+        _optionsBack = OpenSystemOptions;
+        GameOptionsTitle = "Sort systems";
+        GameOptionsNote = null;
+        GameOptions.Clear();
+        GameOptions.Add(new ChoiceViewModel("As they are now", !SortByCompany ? "✓ In use" : "Every system in one list", () => SetSystemSort(false)));
+        GameOptions.Add(new ChoiceViewModel("By company", SortByCompany ? "✓ In use" : "Nintendo, Sega, Sony… A on one shows its systems", () => SetSystemSort(true)));
+        GameOptionIndex = -1;
+        GameOptionIndex = SortByCompany ? 1 : 0;
+    }
+
+    private void SetSystemSort(bool byCompany)
+    {
+        _settings.Set(_scope, SystemSortKey, byCompany ? "company" : "default");
+        CloseGameOptions();
+        // Stay near what was highlighted: a system opens inside its company; a company leaves its first system highlighted.
+        var system = SelectedTile switch { SystemTileViewModel s => s.System, CompanyTileViewModel c => c.System, _ => null };
+        _openCompany = byCompany ? system?.Manufacturer : null;
+        RefreshTiles(system?.Id);
+        ShowStatus(byCompany ? "Systems sorted by company. B goes back to the companies." : "Systems shown as one list.");
+    }
+
+    private string BiosSummary(SystemBios bios)
+    {
+        var folder = BiosFolder?.Invoke();
+        var found = folder is null ? 0 : bios.Files.Count(f => File.Exists(Path.Combine(folder, f.File)));
+        return found > 0 ? $"{found} of {bios.Files.Count} added" : bios.Required ? "Needed: none added yet" : "Optional: none added yet";
+    }
+
+    /// <summary>Each BIOS file the system's emulator looks for: added or missing. A on one chooses the player's file.</summary>
+    private void OpenBiosList(GameSystem system)
+    {
+        if (SystemInfo.BiosFor(system.Id) is not { } bios) return;
+        var folder = BiosFolder?.Invoke();
+        _optionsBack = OpenSystemOptions;
+        GameOptionsTitle = $"{system.ShortName} BIOS files";
+        GameOptionsNote = folder is null ? "RetroArch isn't set up yet, so there's nowhere to put BIOS files."
+            : $"{(bios.Required ? "Needed. " : "Optional. ")}{bios.Note} Use your own console's BIOS. A chooses a file.";
+        GameOptionsHint = "A choose a file · ↑↓ move · B back";
+        var index = Math.Max(0, GameOptionIndex);
+        GameOptions.Clear();
+        foreach (var f in bios.Files)
+        {
+            var have = folder != null && File.Exists(Path.Combine(folder, f.File));
+            GameOptions.Add(new ChoiceViewModel(f.Label, have ? $"Added ✓  ({f.File})" : $"Missing  ({f.File})", () => _ = AddBios(system, f)));
+        }
+        GameOptionIndex = -1;
+        GameOptionIndex = Math.Min(index, GameOptions.Count - 1);
+    }
+
+    /// <summary>Copies the file the player picks into the system folder under the name the emulator expects.</summary>
+    private async Task AddBios(GameSystem system, BiosFile bios)
+    {
+        if (BiosFolder?.Invoke() is not { } folder || PickFile is null) return;
+        if (await PickFile($"Choose your {system.ShortName} {bios.Label}") is not { } source) return;
+        try
+        {
+            var size = new FileInfo(source).Length;
+            if (SystemInfo.CheckSize(bios, size) is { } wrong) { GameOptionsNote = wrong + " Nothing was copied."; return; }
+            var target = Path.Combine(folder, bios.File);
+            if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+            {
+                GameOptionsNote = "That file is already in place.";
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            // A BIOS already there is kept next to it, not overwritten.
+            if (File.Exists(target)) File.Copy(target, target + ".before-omega", overwrite: true);
+            await Task.Run(() => File.Copy(source, target, overwrite: true));
+            OpenBiosList(system);
+            GameOptionsNote = $"Added your {bios.Label} as {bios.File}.";
+            ShowStatus($"{system.ShortName}: {bios.Label} added");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            GameOptionsNote = "Couldn't copy it: " + ex.Message;
+        }
+    }
+
+    /// <summary>The highlighted system's description and year, when system info is on.</summary>
+    private bool ShowSystemDetails()
+    {
+        if (SelectedTile is not SystemTileViewModel s || !SystemInfoOn) return false;
+        HasDetails = true;
+        DetailHasRating = false;
+        DetailTitle = s.System.Name;
+        DetailYear = s.System.Year > 0 ? s.System.Year.ToString() : "";
+        DetailDescription = (SystemInfo.Description(s.System.Id) ?? $"Made by {s.System.Manufacturer}.") + "  Press Y for this system's options.";
+        DetailSource = "";
+        return true;
+    }
+}

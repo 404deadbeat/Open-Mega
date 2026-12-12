@@ -49,6 +49,16 @@ public sealed class SystemTileViewModel(GameSystem system, int count) : TileView
     public string Maker => System.Manufacturer;
 }
 
+/// <summary>A company's tile when systems are sorted by company: A shows its systems.</summary>
+public sealed class CompanyTileViewModel(string company, GameSystem first, int systems, int games) : TileViewModel
+{
+    public string Company { get; } = company;
+    /// <summary>Its first system, for the tile's colours.</summary>
+    public override GameSystem System { get; } = first;
+    public override string Title => Company;
+    public override string Caption => $"{systems} system{(systems == 1 ? "" : "s")} · {games:N0} game{(games == 1 ? "" : "s")}";
+}
+
 public partial class GameTileViewModel(LibraryEntry entry) : TileViewModel
 {
     public LibraryEntry Entry { get; } = entry;
@@ -150,6 +160,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private readonly DispatcherTimer _statusTimer;
     private List<LibraryEntry> _entries = [];
     private string? _openSystem; // My Games: null = system grid, else that system's games
+    private string? _openCompany; // My Games sorted by company: null = the companies, else that company's systems
     private bool _remixConnected;
     private DiscInfo? _disc;
     private OpenMega.Core.Artwork.DiscEntry? _discEntry;
@@ -344,22 +355,39 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     {
         _entries = _library.GetLibrary(_profile.Id).ToList();
         if (_openSystem != null && !_entries.Any(e => e.Game.SystemId == _openSystem)) _openSystem = null;
+        if (_openCompany != null && !_entries.Any(e => KnownSystems.Get(e.Game.SystemId).Manufacturer == _openCompany)) _openCompany = null;
         RefreshTiles();
     }
 
     private void RefreshTiles(object? keep = null)
     {
-        keep ??= SelectedTile switch { GameTileViewModel g => g.Id, SystemTileViewModel s => s.System.Id, _ => null };
+        keep ??= SelectedTile switch { GameTileViewModel g => g.Id, SystemTileViewModel s => s.System.Id, CompanyTileViewModel c => "company:" + c.Company, _ => null };
         Tiles.Clear();
         var key = CurrentMenu.Key;
 
         if (key == "mygames" && _openSystem is null)
         {
-            foreach (var g in _entries.GroupBy(e => e.Game.SystemId)
-                         .OrderBy(g => KnownSystems.All.ToList().FindIndex(s => s.Id == g.Key) is var i && i < 0 ? 999 : i))
-                Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
-            GridTitle = "Games Library";
-            GridSubtitle = $"{_entries.Count:N0} game{(_entries.Count == 1 ? "" : "s")} on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}";
+            var systems = _entries.GroupBy(e => e.Game.SystemId)
+                .OrderBy(g => KnownSystems.All.ToList().FindIndex(s => s.Id == g.Key) is var i && i < 0 ? 999 : i).ToList();
+            var games = $"{_entries.Count:N0} game{(_entries.Count == 1 ? "" : "s")}";
+            if (SortByCompany && _openCompany is null)
+            {
+                // One tile per company, in the order their first system appears.
+                foreach (var c in systems.GroupBy(g => KnownSystems.Get(g.Key).Manufacturer))
+                    Tiles.Add(new CompanyTileViewModel(c.Key, KnownSystems.Get(c.First().Key), c.Count(), c.Sum(g => g.Count())));
+                GridTitle = "Games Library";
+                GridSubtitle = $"{games} on {systems.Count} system{(systems.Count == 1 ? "" : "s")} from {Tiles.Count} compan{(Tiles.Count == 1 ? "y" : "ies")}";
+            }
+            else
+            {
+                var company = SortByCompany ? _openCompany : null;
+                foreach (var g in systems.Where(g => company is null || KnownSystems.Get(g.Key).Manufacturer == company))
+                    Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
+                GridTitle = company ?? "Games Library";
+                GridSubtitle = company is null
+                    ? $"{games} on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}"
+                    : $"{Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")} · B back to the companies";
+            }
             EmptyText = "No games yet. Choose Add Games (or press G) to scan a folder.";
         }
         else
@@ -390,6 +418,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         var idx = keep switch
         {
             long id => Tiles.ToList().FindIndex(t => t is GameTileViewModel g && g.Id == id),
+            string co when co.StartsWith("company:") => Tiles.ToList().FindIndex(t => t is CompanyTileViewModel c && "company:" + c.Company == co),
             string sys => Tiles.ToList().FindIndex(t => t is SystemTileViewModel s && s.System.Id == sys),
             _ => -1,
         };
@@ -762,6 +791,10 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case SystemTileViewModel s:
                 SetOpenSystem(s.System.Id);
                 break;
+            case CompanyTileViewModel c:
+                _openCompany = c.Company;
+                RefreshTiles();
+                break;
             case GameTileViewModel g:
                 if (g.IsDemo || string.IsNullOrEmpty(g.Entry.Game.FilePath))
                     ShowStatus($"“{g.Title}” is a demo entry with no game file. Add your own games with Add Games.");
@@ -829,8 +862,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
             SelectMenu(sections[(i + sections.Count) % sections.Count]);
         }
-        // Y on a game: its options (favourite, remove, delete). X: favourite straight away.
+        // Y on a game: its options (favourite, remove, delete); on a system: its info and BIOS files. X: favourite.
         if (action == InputAction.Favorite && Focus != DashboardFocus.Hero && SelectedTile is GameTileViewModel) OpenGameOptions();
+        else if (action == InputAction.Favorite && Focus != DashboardFocus.Hero && SelectedTile is SystemTileViewModel or CompanyTileViewModel) OpenSystemOptions();
         else if (action is InputAction.Favorite or InputAction.Save && Focus != DashboardFocus.Hero) ToggleFavorite();
     }
 
@@ -866,7 +900,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         if (!item.IsAction)
         {
             _settings.Set(_scope, MenuSettingKey, item.Key);
-            if (item.Key == "mygames") _openSystem = null;
+            if (item.Key == "mygames") { _openSystem = null; _openCompany = null; }
             RefreshTiles();
         }
         UpdateFocusFlags();
@@ -919,7 +953,17 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
                 ActivateTile(null);
                 break;
             case InputAction.Back:
-                if (CurrentMenu.Key == "mygames" && _openSystem != null) SetOpenSystem(null);
+                if (CurrentMenu.Key == "mygames" && _openSystem != null)
+                {
+                    if (SortByCompany) _openCompany ??= KnownSystems.Get(_openSystem).Manufacturer; // back to its company's systems
+                    SetOpenSystem(null);
+                }
+                else if (CurrentMenu.Key == "mygames" && _openCompany != null)
+                {
+                    var company = _openCompany;
+                    _openCompany = null;
+                    RefreshTiles("company:" + company);
+                }
                 else Focus = DashboardFocus.Menu;
                 break;
         }

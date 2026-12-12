@@ -212,6 +212,15 @@ public sealed class GameLauncher : IDisposable
         return Path.Combine(dir, Path.GetFileNameWithoutExtension(romPath) + ".srm");
     }
 
+    /// <summary>RetroArch's system folder (where BIOS files go), from its own settings; null without RetroArch.</summary>
+    public string? RetroArchSystemFolder()
+    {
+        if (_emulators.Load().FirstOrDefault(e => e.IsRetroArch) is not { } emu) return null;
+        var raDir = Path.GetDirectoryName(emu.Program)!;
+        var dir = ReadSetting(Path.Combine(raDir, "retroarch.cfg"), "system_directory") ?? ":\\system";
+        return dir.StartsWith(':') ? Path.Combine(raDir, dir.TrimStart(':', '\\', '/')) : dir;
+    }
+
     /// <summary>Null when the Saturn emulator has the BIOS it needs; otherwise what to tell the player.</summary>
     public string? MissingSaturnBios()
     {
