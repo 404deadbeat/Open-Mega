@@ -20,8 +20,8 @@ public static class RetroArch
         ("sameboy", "SameBoy", ["gb", "gbc"]),
         ("mednafen_pce_fast", "Beetle PCE Fast", ["tg16", "tgcd"]),
         ("mednafen_pce", "Beetle PCE", ["tg16", "tgcd"]),
+        ("mednafen_saturn", "Beetle Saturn", ["saturn"]), // YabaSanshiro shows only black with RetroArch 1.22.2
         ("yabasanshiro", "YabaSanshiro", ["saturn"]),
-        ("mednafen_saturn", "Beetle Saturn", ["saturn"]),
         ("swanstation", "SwanStation", ["ps1"]),
         ("mednafen_psx_hw", "Beetle PSX HW", ["ps1"]),
         ("mednafen_psx", "Beetle PSX", ["ps1"]),

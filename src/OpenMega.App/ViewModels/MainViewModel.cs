@@ -111,6 +111,7 @@ public partial class MainViewModel : ViewModelBase
             registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
         UseOwnRetroArch(registry, dataRoot);
         AddNewRetroArchCores(registry);
+        PreferBeetleSaturn(registry, settings);
         AddOwnStandalone(registry, Path.Combine(dataRoot, "Emulators", "xemu", "xemu.exe"));
         Emulators = new EmulatorsViewModel(registry);
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
@@ -370,6 +371,36 @@ public partial class MainViewModel : ViewModelBase
             changed = true;
         }
         if (changed) registry.Save(list);
+    }
+
+    /// <summary>
+    /// Once (beta71): Saturn games use Beetle Saturn, because YabaSanshiro shows only black with
+    /// RetroArch 1.22.2. Its entry is moved first (added when its core is there); YabaSanshiro stays listed.
+    /// </summary>
+    private static void PreferBeetleSaturn(OpenMega.Core.Emulation.EmulatorRegistry registry, ISettingsStore settings)
+    {
+        const string key = "emulators.saturnBeetle";
+        if (settings.Get(ISettingsStore.GlobalScope, key) is not null) return;
+        var list = registry.Load();
+        var yaba = list.FindIndex(e => e.IsRetroArch && e.Arguments.Contains("yabasanshiro", StringComparison.OrdinalIgnoreCase));
+        if (yaba >= 0)
+        {
+            var beetle = list.FindIndex(e => e.IsRetroArch && e.Arguments.Contains("mednafen_saturn", StringComparison.OrdinalIgnoreCase));
+            if (beetle < 0)
+                beetle = OpenMega.Core.Emulation.RetroArch.EntriesFor(list[yaba].Program)
+                    .FirstOrDefault(e => e.Arguments.Contains("mednafen_saturn", StringComparison.OrdinalIgnoreCase)) is { } added
+                    ? AddAt(list, list.Count, added) : -1;
+            if (beetle > yaba)
+            {
+                var entry = list[beetle];
+                list.RemoveAt(beetle);
+                list.Insert(yaba, entry);
+            }
+            registry.Save(list);
+        }
+        settings.Set(ISettingsStore.GlobalScope, key, "done");
+
+        static int AddAt(List<OpenMega.Core.Emulation.EmulatorConfig> l, int i, OpenMega.Core.Emulation.EmulatorConfig e) { l.Insert(i, e); return i; }
     }
 
     /// <summary>A standalone emulator OpenMega installed itself (Data\Emulators\…), added once.</summary>

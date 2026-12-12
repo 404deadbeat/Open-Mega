@@ -23,11 +23,11 @@ public sealed class EmulatorSetup(string dataRoot, EmulatorRegistry registry)
     public static readonly string[] CoreNames =
     [
         "mupen64plus_next", "snes9x", "mesen", "genesis_plus_gx", "picodrive", "mgba", "gambatte",
-        "mednafen_pce_fast", "mednafen_psx_hw", "yabasanshiro", "flycast", "fbneo", "stella",
+        "mednafen_pce_fast", "mednafen_psx_hw", "mednafen_saturn", "flycast", "fbneo", "stella",
     ];
 
     /// <summary>About how much is downloaded, for the question.</summary>
-    public const string DownloadSize = "about 235 MB";
+    public const string DownloadSize = "about 236 MB";
 
     public string Folder => Path.Combine(dataRoot, "Emulators", "RetroArch");
     public string RetroArchExe => Path.Combine(Folder, "retroarch.exe");
