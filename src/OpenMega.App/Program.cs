@@ -22,6 +22,8 @@ sealed class Program
         public string? FakeCart { get; set; }
         /// <summary>--input Right,Right,Favorite : input actions replayed before --screenshot captures.</summary>
         public List<OpenMega.Core.Models.InputAction> Input { get; } = [];
+        /// <summary>Extra pause before input n (from "wait:ms" steps).</summary>
+        public Dictionary<int, int> Pauses { get; } = [];
         /// <summary>--wait ms : extra wait before --screenshot captures (testing).</summary>
         public int Wait { get; set; }
         public int? Width { get; set; }
@@ -110,8 +112,10 @@ sealed class Program
                 case "--play": Options.Play = (Next(), Next()); break;
                 case "--fake-cart": Options.FakeCart = Next(); break;
                 case "--input":
-                    Options.Input.AddRange(Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(Enum.Parse<OpenMega.Core.Models.InputAction>));
+                    // "wait:3000" pauses the replay (a save takes a moment).
+                    foreach (var step in Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        if (step.StartsWith("wait:")) Options.Pauses[Options.Input.Count] = Options.Pauses.GetValueOrDefault(Options.Input.Count) + int.Parse(step[5..]);
+                        else Options.Input.Add(Enum.Parse<OpenMega.Core.Models.InputAction>(step));
                     break;
                 case "--size":
                     var parts = Next().Split('x');

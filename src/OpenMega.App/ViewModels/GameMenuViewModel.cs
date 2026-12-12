@@ -19,6 +19,8 @@ public partial class GameMenuTile : ObservableObject
     [ObservableProperty] public partial bool IsSelected { get; set; }
     /// <summary>The choice that's in use (a filter, for example).</summary>
     [ObservableProperty] public partial bool IsCurrent { get; set; }
+    /// <summary>Nothing to do right now (Load State with no saves): shown dimmed.</summary>
+    [ObservableProperty] public partial bool IsDisabled { get; set; }
     [ObservableProperty] public partial Bitmap? Picture { get; set; }
     public bool HasPicture => Picture != null;
     partial void OnPictureChanged(Bitmap? value) => OnPropertyChanged(nameof(HasPicture));
@@ -40,6 +42,12 @@ public partial class GameMenuViewModel : ViewModelBase
     public ObservableCollection<GameMenuTile> SubTiles { get; } = [];
 
     [ObservableProperty] public partial string Title { get; set; } = "";
+    [ObservableProperty] public partial string SystemTag { get; set; } = "";
+    [ObservableProperty] public partial Avalonia.Media.IBrush SystemColor { get; set; } = Avalonia.Media.Brushes.Gray;
+    [ObservableProperty] public partial string SizeText { get; set; } = "";
+    [ObservableProperty] public partial string EmulatorText { get; set; } = "";
+    [ObservableProperty] public partial string PlayTime { get; set; } = "";
+    private Avalonia.Threading.DispatcherTimer? _clock;
     [ObservableProperty] public partial string SubTitle { get; set; } = "";
     [ObservableProperty] public partial bool InSubRow { get; set; }
     [ObservableProperty] public partial bool HasSubRow { get; set; }
@@ -64,7 +72,18 @@ public partial class GameMenuViewModel : ViewModelBase
     public void Open()
     {
         var s = _launcher.Session;
-        Title = s?.Title ?? "";
+        Title = (s?.Title ?? "").ToUpperInvariant();
+        if (s != null)
+        {
+            var sys = Core.Systems.KnownSystems.Get(s.SystemId);
+            SystemTag = sys.ShortName;
+            SystemColor = Avalonia.Media.Brush.Parse(sys.AccentColor);
+            SizeText = File.Exists(s.RomPath) ? Size(new FileInfo(s.RomPath).Length) : "";
+            EmulatorText = s.Emulator.Name.Replace("RetroArch · ", "");
+            UpdateClock();
+            _clock ??= new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), Avalonia.Threading.DispatcherPriority.Background, (_, _) => UpdateClock());
+            _clock.Start();
+        }
         _display = s != null ? DisplayOptions.Load(_settings, s.SystemId) : new();
         _restartNeeded = false;
         Message = "";
@@ -73,7 +92,7 @@ public partial class GameMenuViewModel : ViewModelBase
         if (s?.IsRetroArch == true)
         {
             Tiles.Add(new GameMenuTile { Id = "save", Icon = "", Label = "Save State" });
-            Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State" });
+            Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State", IsDisabled = !HasStates(s) });
             Tiles.Add(new GameMenuTile { Id = "display", Icon = "", Label = "Display" });
             Tiles.Add(new GameMenuTile { Id = "screenshot", Icon = "", Label = "Screenshot" });
             Tiles.Add(new GameMenuTile { Id = "reset", Icon = "", Label = "Reset" });
@@ -83,6 +102,25 @@ public partial class GameMenuViewModel : ViewModelBase
         CloseSub();
         if (s?.IsRetroArch != true) Message = "Save states and filters work with RetroArch games.";
     }
+
+    private void UpdateClock()
+    {
+        if (_launcher.Session is { } s) PlayTime = (DateTime.Now - s.Started).ToString(@"hh\:mm\:ss");
+    }
+
+    private static string Size(long bytes) => bytes switch
+    {
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):0} MB",
+        _ => $"{Math.Max(1, bytes / 1024)} KB",
+    };
+
+    private void RefreshLoadTile()
+    {
+        if (_launcher.Session is { } s && Tiles.FirstOrDefault(t => t.Id == "load") is { } load) load.IsDisabled = !HasStates(s);
+    }
+
+    private static bool HasStates(GameSession s) => Enumerable.Range(1, 4).Any(i => File.Exists(GameLauncher.StatePath(s, i)));
 
     public void HandleInput(InputAction action)
     {
@@ -240,6 +278,7 @@ public partial class GameMenuViewModel : ViewModelBase
                 _busy = false;
                 Message = ok ? $"Saved to slot {tile.Id}." : "The save didn't finish. Try again.";
                 if (ok) { OpenSub("save"); _subIndex = int.Parse(tile.Id) - 1; Select(); }
+                RefreshLoadTile();
                 break;
             case "load":
                 if (tile.Detail == "Empty") { Message = "That slot is empty."; return; }
@@ -294,6 +333,7 @@ public partial class GameMenuViewModel : ViewModelBase
             Message = $"Deleted slot {tile.Id}.";
         }
         catch (IOException ex) { Message = ex.Message; }
+        RefreshLoadTile();
         var keep = _subIndex;
         OpenSub(_subFor!);
         _subIndex = keep;
@@ -303,6 +343,7 @@ public partial class GameMenuViewModel : ViewModelBase
     /// <summary>Back to the game (restarting it in place first if the screen shape changed).</summary>
     public async Task Close()
     {
+        _clock?.Stop();
         if (_restartNeeded)
         {
             _busy = true;

@@ -200,11 +200,13 @@ public partial class MainWindow : Window
 
         // Replay scripted input, e.g. --input Right,Right,NextSection
         if (DataContext is MainViewModel vm)
-            foreach (var a in Program.Options.Input)
+            for (var i = 0; i < Program.Options.Input.Count; i++)
             {
-                vm.HandleInput(a);
+                if (Program.Options.Pauses.TryGetValue(i, out var pause)) await Task.Delay(pause);
+                vm.HandleInput(Program.Options.Input[i]);
                 await Task.Delay(250);
             }
+            if (Program.Options.Pauses.TryGetValue(Program.Options.Input.Count, out var last)) await Task.Delay(last);
         if (Program.Options.FakeCart is { } fake && DataContext is MainViewModel fm)
         {
             var parts = fake.Split('|');

@@ -14,24 +14,25 @@
     </Window.Resources>
 
     <Window.Styles>
-        <Style Selector="Border.tile">
+        <!-- Main row: icon over label, no box; the chosen one is bright and underlined -->
+        <Style Selector="StackPanel.item">
             <Setter Property="Width" Value="150" />
-            <Setter Property="Height" Value="150" />
-            <Setter Property="CornerRadius" Value="14" />
-            <Setter Property="Background" Value="#33FFFFFF" />
-            <Setter Property="BorderThickness" Value="3" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="Spacing" Value="10" />
+            <Setter Property="Opacity" Value="0.72" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
                 </Transitions>
             </Setter>
         </Style>
-        <Style Selector="Border.tile.selected">
-            <Setter Property="Background" Value="#55FFFFFF" />
-            <Setter Property="BorderBrush" Value="{StaticResource OmAccent}" />
-            <Setter Property="RenderTransform" Value="scale(1.08)" />
+        <Style Selector="StackPanel.item.selected">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="StackPanel.item.disabled">
+            <Setter Property="Opacity" Value="0.35" />
+        </Style>
+        <Style Selector="StackPanel.item.selected.disabled">
+            <Setter Property="Opacity" Value="0.6" />
         </Style>
         <Style Selector="Border.slot">
             <Setter Property="Width" Value="250" />
@@ -52,26 +53,46 @@
         </Style>
     </Window.Styles>
 
-    <!-- Dims the paused game; the menu sits across the middle -->
-    <Grid Background="#99000000">
-        <StackPanel VerticalAlignment="Center" Spacing="22">
-            <TextBlock Text="{Binding Title}" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" Foreground="White" />
+    <!-- The paused game shows through, darker toward the bottom where the menu sits -->
+    <Grid>
+        <Grid.Background>
+            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                <GradientStop Offset="0" Color="#55000000" />
+                <GradientStop Offset="0.45" Color="#A0120F22" />
+                <GradientStop Offset="1" Color="#F20A0912" />
+            </LinearGradientBrush>
+        </Grid.Background>
+        <StackPanel VerticalAlignment="Bottom" Margin="110,0,110,56" Spacing="16">
+            <TextBlock Text="{Binding Title}" FontSize="52" FontWeight="Black" Foreground="White" TextTrimming="CharacterEllipsis" />
 
-            <Border Background="#B0101418" Padding="0,30">
-                <ItemsControl ItemsSource="{Binding Tiles}" HorizontalAlignment="Center">
+            <!-- System, file size, emulator, time played -->
+            <StackPanel Orientation="Horizontal" Spacing="26">
+                <Border Background="{Binding SystemColor}" CornerRadius="4" Padding="9,3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SystemTag}" FontSize="16" FontWeight="Bold" Foreground="White" />
+                </Border>
+                <TextBlock Text="{Binding SizeText}" FontSize="18" FontWeight="SemiBold" Foreground="#DDFFFFFF" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding EmulatorText}" FontSize="18" FontWeight="SemiBold" Foreground="#DDFFFFFF" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PlayTime}" FontSize="18" FontWeight="SemiBold" Foreground="#DDFFFFFF" />
+                    <TextBlock Text="&#xE916;" FontFamily="{StaticResource Icons}" FontSize="18" Foreground="#DDFFFFFF" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border Padding="0,34,0,6">
+                <ItemsControl ItemsSource="{Binding Tiles}" HorizontalAlignment="Left" Margin="-20,0,0,0">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:GameMenuTile">
-                            <Border Classes="tile" Classes.selected="{Binding IsSelected}">
-                                <StackPanel VerticalAlignment="Center" Spacing="14">
-                                    <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="48"
-                                               HorizontalAlignment="Center" Foreground="White" />
-                                    <TextBlock Text="{Binding Label}" FontSize="17" FontWeight="SemiBold"
-                                               HorizontalAlignment="Center" Foreground="White" />
-                                </StackPanel>
-                            </Border>
+                            <StackPanel Classes="item" Classes.selected="{Binding IsSelected}" Classes.disabled="{Binding IsDisabled}">
+                                <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource Icons}" FontSize="40"
+                                           HorizontalAlignment="Center" Foreground="White" />
+                                <TextBlock Text="{Binding Label}" FontSize="19" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" Foreground="White" />
+                                <Border Height="4" Width="120" CornerRadius="2" Background="{StaticResource OmAccent}"
+                                        HorizontalAlignment="Center" IsVisible="{Binding IsSelected}" />
+                            </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -79,8 +100,8 @@
 
             <!-- Second row: save slots or display choices -->
             <StackPanel IsVisible="{Binding HasSubRow}" Spacing="14">
-                <TextBlock Text="{Binding SubTitle}" FontSize="18" HorizontalAlignment="Center" Foreground="#DDFFFFFF" />
-                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding SubTitle}" FontSize="18" Foreground="#DDFFFFFF" />
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalAlignment="Left" Margin="-8,0,0,0">
                     <ItemsControl x:Name="SubRow" ItemsSource="{Binding SubTiles}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -106,8 +127,8 @@
                 </ScrollViewer>
             </StackPanel>
 
-            <TextBlock Text="{Binding Message}" FontSize="17" HorizontalAlignment="Center" Foreground="{StaticResource OmAccent}" />
-            <TextBlock Text="{Binding Hint}" FontSize="15" HorizontalAlignment="Center" Foreground="#AAFFFFFF" />
+            <TextBlock Text="{Binding Message}" FontSize="17" Foreground="{StaticResource OmAccent}" />
+            <TextBlock Text="{Binding Hint}" FontSize="15" Foreground="#AAFFFFFF" />
         </StackPanel>
     </Grid>
 </Window>

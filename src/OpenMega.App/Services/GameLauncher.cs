@@ -339,6 +339,9 @@ public sealed class GameLauncher : IDisposable
 
         // ":" at the start of a RetroArch path means RetroArch's own folder.
         var states = stateDir.StartsWith(':') ? Path.Combine(raDir, stateDir.TrimStart(':', '\\', '/')) : stateDir;
+        // For tracking down problems: OPENMEGA_RALOG=path writes RetroArch's own log there.
+        if (Environment.GetEnvironmentVariable("OPENMEGA_RALOG") is { Length: > 0 } raLog)
+            return ($"--config \"{target}\" --verbose --log-file \"{raLog}\"", states);
         return ($"--config \"{target}\"", states);
     }
 
