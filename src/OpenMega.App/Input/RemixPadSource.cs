@@ -30,6 +30,7 @@ public sealed class RemixPadSource
 
     private void OnPad(RemixPadState s)
     {
+        if (s.IsSnes) { _pads[s.Port] = FromSnes(s.Snes); return; }
         ushort b = 0;
         if (s.A) b |= GamepadInput.Buttons.A;
         if (s.B) b |= GamepadInput.Buttons.B;
@@ -43,6 +44,26 @@ public sealed class RemixPadSource
         if (s.DLeft || s.StickX < -StickThreshold) b |= GamepadInput.Buttons.Left;
         if (s.DRight || s.StickX > StickThreshold) b |= GamepadInput.Buttons.Right;
         _pads[s.Port] = b;
+    }
+
+    /// <summary>SNES pad → menu buttons, by name: A select · B back · X · Y · Start · Select = View · L/R sections.</summary>
+    private static ushort FromSnes(SnesButtons s)
+    {
+        ushort b = 0;
+        void Map(SnesButtons snes, ushort pad) { if (s.HasFlag(snes)) b |= pad; }
+        Map(SnesButtons.A, GamepadInput.Buttons.A);
+        Map(SnesButtons.B, GamepadInput.Buttons.B);
+        Map(SnesButtons.X, GamepadInput.Buttons.X);
+        Map(SnesButtons.Y, GamepadInput.Buttons.Y);
+        Map(SnesButtons.Start, GamepadInput.Buttons.Start);
+        Map(SnesButtons.Select, GamepadInput.Buttons.View);
+        Map(SnesButtons.L, GamepadInput.Buttons.LB);
+        Map(SnesButtons.R, GamepadInput.Buttons.RB);
+        Map(SnesButtons.Up, GamepadInput.Buttons.Up);
+        Map(SnesButtons.Down, GamepadInput.Buttons.Down);
+        Map(SnesButtons.Left, GamepadInput.Buttons.Left);
+        Map(SnesButtons.Right, GamepadInput.Buttons.Right);
+        return b;
     }
 
     private void Prune()

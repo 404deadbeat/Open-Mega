@@ -9,7 +9,11 @@ using System.Text.RegularExpressions;
 namespace OpenMega.Hardware;
 
 /// <summary>State of one controller port on the Remix's Element Module (N64 controller layout).</summary>
-public readonly record struct RemixPadState(int Port, byte Buttons1, byte Buttons2, sbyte StickX, sbyte StickY)
+/// <summary>
+/// State of one controller port on the Remix's Element Module. N64 layout by default; with the SNES module (EM02)
+/// <see cref="IsSnes"/> is set and <see cref="Snes"/> holds the pressed buttons.
+/// </summary>
+public readonly record struct RemixPadState(int Port, byte Buttons1, byte Buttons2, sbyte StickX, sbyte StickY, SnesButtons Snes = 0, bool IsSnes = false)
 {
     public bool A => (Buttons1 & 0x80) != 0;
     public bool B => (Buttons1 & 0x40) != 0;
@@ -27,6 +31,16 @@ public readonly record struct RemixPadState(int Port, byte Buttons1, byte Button
     public bool CRight => (Buttons2 & 0x01) != 0;
 }
 
+/// <summary>Buttons held on a SNES pad in the EM02 module.</summary>
+[Flags]
+public enum SnesButtons : ushort
+{
+    None = 0,
+    B = 1 << 0, Y = 1 << 1, Select = 1 << 2, Start = 1 << 3,
+    Up = 1 << 4, Down = 1 << 5, Left = 1 << 6, Right = 1 << 7,
+    A = 1 << 8, X = 1 << 9, L = 1 << 10, R = 1 << 11,
+}
+
 /// <summary>
 /// Talks to the Polymega Remix over its FT232R serial link (115200 8N1), without the Polymega app.
 ///
@@ -36,6 +50,10 @@ public readonly record struct RemixPadState(int Port, byte Buttons1, byte Button
 ///   0x17 0x00 controller info for the 4 ports → 19 0D + 3 bytes per port (FF FF FF = empty,
 ///             05 00 xx = N64 controller) + status byte.
 ///   0x17 0x0F read controllers → 19 LEN + 4 bytes per connected controller + status byte.
+///   0x11      SNES module (EM02) controllers → AB 21 + 2 bytes per port (2 ports), active low: 00 00 = no pad,
+///             FF FF = nothing pressed. Second byte B Y Select Start Up Down Left Right (bit 7..0), first byte
+///             A X L R (bit 7..4). The Polymega app sends it ~50 times a second during a game
+///             (capture remix-snes-pads-20261212-094212.pcap).
 ///   01 01     → 02, sent before reading (readies the cartridge).
 ///   02 01     start the multi-port chip; it appears as a new FTDI device (port A = cartridge data).
 ///             The PC writes "PLMEMC\0" there, the Remix echoes it and says "Begin work".
@@ -43,7 +61,7 @@ public readonly record struct RemixPadState(int Port, byte Buttons1, byte Button
 ///             (N64 cartridges start at 0x10000000). The bytes arrive on port A.
 ///
 /// This class sends ONLY what the Polymega app was seen sending:
-///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + controllers);
+///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + N64 controllers), 0x11 (SNES controllers);
 ///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 or SNES cartridge
 ///                (SNES: then 01 00, as the Polymega app sends after reading),
 ///                (<see cref="ReadCartridge"/>), only when the user asks to play or save it.
@@ -54,6 +72,7 @@ public sealed partial class RemixLink : IDisposable
 {
     private static readonly byte[] InfoCommand = [0x17, 0x00];
     private static readonly byte[] PollCommand = [0x17, 0x0F];
+    private static readonly byte[] SnesPollCommand = [0x11];
 
     private readonly Lock _gate = new();
     /// <summary>Held by whoever is using the serial port: the poll loop, or a cartridge read.</summary>
@@ -165,7 +184,8 @@ public sealed partial class RemixLink : IDisposable
                     // the Remix notices a module put in ("> Initializing Hardware … EM Type: N64"). The N64 module
                     // answers with its controller ports; other modules answer "Command Error … Ping OK".
                     var n64 = ModuleType?.Contains("N64", StringComparison.OrdinalIgnoreCase) == true;
-                    if (!n64 && _connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
+                    var snes = DescribeModule(ModuleType).SystemId == "snes";
+                    if (!n64 && !snes && _connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
                     if (DateTime.UtcNow >= nextInfo)
                     {
                         var before = _replies;
@@ -205,13 +225,13 @@ public sealed partial class RemixLink : IDisposable
                         }
                         nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
                     }
-                    // Controllers are only read through the N64 module; with others, just read what the Remix says.
-                    if (!n64) { WaitForReply(port, 50); continue; }
+                    // Controllers: the N64 module answers 17 0F, the SNES module 11. Others: just read what the Remix says.
+                    if (!n64 && !snes) { WaitForReply(port, 50); continue; }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
                     // (No Sleep here: Windows rounds short sleeps up to ~15.6 ms.)
                     var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    Send(port, PollCommand);
+                    Send(port, snes ? SnesPollCommand : PollCommand);
                     WaitForReply(port, 30);
                     PollTimes?.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                     if (port.LatencyMs > 1) Thread.Sleep(1); // COM-port fallback: replies take 16 ms anyway
@@ -592,7 +612,15 @@ public sealed partial class RemixLink : IDisposable
         while (i < _rx.Count)
         {
             var b = _rx[i];
-            if ((b == 0x19 || b == 0x00) && i + 1 < _rx.Count)
+            if (b == 0xAB && i + 1 < _rx.Count && _rx[i + 1] == 0x21)
+            {
+                // SNES module controllers: AB 21 + 2 bytes for each of its 2 ports.
+                if (i + 6 > _rx.Count) break; // wait for the rest
+                OnSnesPads(_rx[i + 2], _rx[i + 3], _rx[i + 4], _rx[i + 5]);
+                i += 6;
+            }
+            else if (b == 0xAB && i + 1 >= _rx.Count) break; // need the next byte
+            else if ((b == 0x19 || b == 0x00) && i + 1 < _rx.Count)
             {
                 var len = _rx[i + 1];
                 if (i + 2 + len > _rx.Count) break; // wait for the rest
@@ -690,6 +718,41 @@ public sealed partial class RemixLink : IDisposable
                 PadState?.Invoke(new RemixPadState(portNo, p[k * 4], p[k * 4 + 1], (sbyte)p[k * 4 + 2], (sbyte)p[k * 4 + 3]));
             }
         }
+    }
+
+    /// <summary>The SNES module's 2 ports: 00 00 = no pad; otherwise active-low buttons (see <see cref="SnesButtons"/>).</summary>
+    private void OnSnesPads(byte a1, byte b1, byte a2, byte b2)
+    {
+        _replies++;
+        var readings = new[] { (a1, b1), (a2, b2) };
+        var ports = new List<int>();
+        for (var k = 0; k < 2; k++) if ((readings[k].Item1 | readings[k].Item2) != 0) ports.Add(k + 1);
+        if (!ports.SequenceEqual(_connectedPorts))
+        {
+            _connectedPorts = ports.ToArray();
+            Log($"SNES ports now [{string.Join(",", _connectedPorts)}] pads {a1:X2}{b1:X2}{a2:X2}{b2:X2}");
+            _logPads = 6;
+            Changed?.Invoke();
+        }
+        if (_logPads > 0) { _logPads--; Log($"SNES pads {a1:X2}{b1:X2}{a2:X2}{b2:X2}"); }
+        foreach (var portNo in _connectedPorts)
+        {
+            var (hi, lo) = readings[portNo - 1];
+            PadState?.Invoke(new RemixPadState(portNo, 0, 0, 0, 0, SnesPressed(hi, lo), IsSnes: true));
+        }
+    }
+
+    /// <summary>Pressed buttons from one SNES port's two bytes (A X L R in the first, B Y Select Start Up Down Left Right in the second; 0 = held).</summary>
+    public static SnesButtons SnesPressed(byte first, byte second)
+    {
+        var held = (byte)~second;
+        var top = (byte)~first;
+        var b = SnesButtons.None;
+        // second byte, bit 7 → 0: B Y Select Start Up Down Left Right
+        for (var bit = 0; bit < 8; bit++) if ((held & (0x80 >> bit)) != 0) b |= (SnesButtons)(1 << bit);
+        // first byte, bit 7 → 4: A X L R
+        for (var bit = 0; bit < 4; bit++) if ((top & (0x80 >> bit)) != 0) b |= (SnesButtons)(1 << (8 + bit));
+        return b;
     }
 
     /// <summary>Maps the module type the Remix reports to an OpenMega system id and module name.</summary>

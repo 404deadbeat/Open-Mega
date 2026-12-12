@@ -70,4 +70,41 @@ public class RemixLinkTests
         link.Feed(0x19, 0x05, 0x80, 0x00, 0x00, 0x00, 0x30);
         Assert.Equal(2, Assert.Single(states).Port);
     }
+
+    [Fact]
+    public void Snes_pad_replies_follow_the_recording()
+    {
+        // From remix-snes-pads-20261212-094212.pcap: the answers to 11 while each button was pressed in turn.
+        Assert.Equal(SnesButtons.None, RemixLink.SnesPressed(0xFF, 0xFF));
+        Assert.Equal(SnesButtons.Up, RemixLink.SnesPressed(0xFF, 0xF7));
+        Assert.Equal(SnesButtons.Down, RemixLink.SnesPressed(0xFF, 0xFB));
+        Assert.Equal(SnesButtons.Left, RemixLink.SnesPressed(0xFF, 0xFD));
+        Assert.Equal(SnesButtons.Right, RemixLink.SnesPressed(0xFF, 0xFE));
+        Assert.Equal(SnesButtons.Start, RemixLink.SnesPressed(0xFF, 0xEF));
+        Assert.Equal(SnesButtons.Select, RemixLink.SnesPressed(0xFF, 0xDF));
+        Assert.Equal(SnesButtons.Y, RemixLink.SnesPressed(0xFF, 0xBF));
+        Assert.Equal(SnesButtons.B, RemixLink.SnesPressed(0xFF, 0x7F));
+        Assert.Equal(SnesButtons.A, RemixLink.SnesPressed(0x7F, 0xFF));
+        Assert.Equal(SnesButtons.X, RemixLink.SnesPressed(0xBF, 0xFF));
+        Assert.Equal(SnesButtons.L, RemixLink.SnesPressed(0xDF, 0xFF));
+        Assert.Equal(SnesButtons.R, RemixLink.SnesPressed(0xEF, 0xFF));
+        Assert.Equal(SnesButtons.L | SnesButtons.R, RemixLink.SnesPressed(0xCF, 0xFF));
+    }
+
+    [Fact]
+    public void Snes_reply_gives_port_one_and_skips_the_empty_port()
+    {
+        using var link = new RemixLink();
+        var states = new List<RemixPadState>();
+        link.PadState += states.Add;
+        link.Feed(0xAB, 0x21, 0xFF, 0xFF);        // cut off mid-reply…
+        Assert.Empty(states);
+        link.Feed(0x00, 0x00, 0xAB, 0x21, 0x7F, 0xFE, 0x00, 0x00); // …then A + Right
+        Assert.Equal([1], link.ConnectedPorts);
+        Assert.Equal(2, states.Count);
+        Assert.True(states.All(s => s.IsSnes && s.Port == 1));
+        Assert.Equal(SnesButtons.None, states[0].Snes);
+        Assert.Equal(SnesButtons.A | SnesButtons.Right, states[1].Snes);
+        Assert.Null(link.ModuleType); // the 00 00 of the empty port isn't read as text
+    }
 }

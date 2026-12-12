@@ -482,6 +482,8 @@ public sealed class GameLauncher : IDisposable
         // A reading for a port with nothing in it (just unplugged) belongs to no player.
         if (player < 0 || player >= _remixPlayers) return;
         if (MenuOpen) { _remote.Update(player, 0, [0, 0, 0, 0]); return; }
+        // SNES pad (EM02): RetroArch's RetroPad numbers its buttons in the SNES pad's own order.
+        if (s.IsSnes) { _remote.Update(player, (ushort)s.Snes, [0, 0, 0, 0]); return; }
 
         ushort b = 0;
         void Set(bool on, int id) { if (on) b |= (ushort)(1 << id); }
