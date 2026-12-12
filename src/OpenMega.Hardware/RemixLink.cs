@@ -173,10 +173,26 @@ public sealed partial class RemixLink : IDisposable
                         WaitForReply(port, n64 ? 40 : 80);
                         // Note when the Remix stops answering and starts again (e.g. while a module is swapped).
                         var answered = _replies != before || !n64 && _said != saidBefore;
-                        if (answered != _answering) { _answering = answered; Log(answered ? "answering again" : "stopped answering"); }
+                        if (answered != _answering)
+                        {
+                            _answering = answered;
+                            Log(answered ? "answering again" : "stopped answering");
+                            // A module is back but its announcement was missed: the same wake pulse as on connect makes
+                            // the Remix name it again.
+                            if (answered && ModuleType is null)
+                            {
+                                Log("module answering but unnamed: wake pulse");
+                                Thread.Sleep(300);
+                                port.Rts = false;
+                                Thread.Sleep(1000);
+                                port.Rts = true;
+                                ReadFor(port, 2500);
+                            }
+                        }
                         // A module says nothing when it's pulled out; it just stops answering. About a second of
                         // silence means it's gone (cartridge reads pause these checks, so they don't count).
-                        _misses = answered ? 0 : _misses + 1;
+                        // The Remix is also silent while it sets up a cartridge read ("Waiting for Handshake"): not counted.
+                        _misses = answered || Environment.TickCount64 < _busyUntil ? 0 : _misses + 1;
                         if (_misses == 4 && ModuleType != null)
                         {
                             Log("module removed");
@@ -215,6 +231,7 @@ public sealed partial class RemixLink : IDisposable
     private bool _answering = true;
     private int _misses;
     private int _said;
+    private long _busyUntil;
 
     /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
     public static string? LogPath { get; set; }
@@ -542,6 +559,12 @@ public sealed partial class RemixLink : IDisposable
     {
         lock (_textLog) _textLog.Append(s).Append('\n');
         _said++;
+        // Setting up a cartridge read: the Remix doesn't answer the status check until it's done ("Begin work").
+        if (s.Contains("Initializing D2XX", StringComparison.OrdinalIgnoreCase) || s.Contains("Waiting for", StringComparison.OrdinalIgnoreCase)
+            || s.Contains("Handshake", StringComparison.OrdinalIgnoreCase) || s.Contains("Downloading", StringComparison.OrdinalIgnoreCase))
+            _busyUntil = Environment.TickCount64 + 30_000;
+        if (s.Contains("Begin work", StringComparison.OrdinalIgnoreCase) || s.Contains("Game Downloaded", StringComparison.OrdinalIgnoreCase))
+            _busyUntil = Environment.TickCount64 + 2_000;
         LogSaid(s); // every message the Remix sends (module swaps, cartridges), to learn how it reports them
         var changed = false;
         // A module was put in (or the Remix restarted): it starts over and then names the new module.
