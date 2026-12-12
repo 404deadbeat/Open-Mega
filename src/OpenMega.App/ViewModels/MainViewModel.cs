@@ -250,7 +250,7 @@ public partial class MainViewModel : ViewModelBase
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private void WireSnOperator(ILibraryRepository library, ISettingsStore settings, string dataRoot)
     {
-        var watcher = new SnOperatorWatcher(dataRoot, () => Launcher.IsPlaying);
+        var watcher = new SnOperatorWatcher(dataRoot, () => Launcher.IsPlaying, Launcher.RetroArchDatabase);
         watcher.Changed += c => { Dashboard.UpdateSnOperator(c); Hardware.SetSnOperator(watcher.Device, c); };
         watcher.DeviceChanged += d => { Dashboard.SetOperator(d?.Name); Hardware.SetSnOperator(d, watcher.Current); };
         Hardware.SetSnOperator(null, null);
@@ -258,7 +258,7 @@ public partial class MainViewModel : ViewModelBase
         // The cart's own save goes along the first time (later the player's PC save is kept).
         void SeedSave(SnCart c, string romPath)
         {
-            if (c.SramPath is null || Launcher.SaveFileFor("snes", romPath, Dashboard.ProfileId) is not { } save || File.Exists(save)) return;
+            if (c.SramPath is null || Launcher.SaveFileFor(c.SystemId, romPath, Dashboard.ProfileId) is not { } save || File.Exists(save)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(save)!);
             File.Copy(c.SramPath, save);
         }
@@ -266,7 +266,7 @@ public partial class MainViewModel : ViewModelBase
         Dashboard.PlaySn = c =>
         {
             try { SeedSave(c, c.RomPath!); } catch (IOException) { }
-            var error = Launcher.Play(c.RomPath!, "snes", c.Title, null, Dashboard.ProfileId);
+            var error = Launcher.Play(c.RomPath!, c.SystemId, c.Title, null, Dashboard.ProfileId);
             if (error is null) Dashboard.ShowStatus($"Playing {c.Title}…");
             return error;
         };
@@ -275,19 +275,19 @@ public partial class MainViewModel : ViewModelBase
             try
             {
                 var root = settings.Get(ISettingsStore.GlobalScope, CartridgeViewModel.FolderKey) is { Length: > 0 } f ? f : Path.Combine(dataRoot, "Cartridge Backups");
-                var folder = Path.Combine(root, "Super Nintendo");
+                var system = OpenMega.Core.Systems.KnownSystems.Get(c.SystemId);
+                var folder = Path.Combine(root, system.Name);
                 Directory.CreateDirectory(folder);
-                var name = c.Region != null ? $"{c.Title} ({c.Region})" : c.Title;
-                foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
-                var rom = Path.Combine(folder, name + ".sfc");
+                // Named like the copy read from the cart, so both share one save.
+                var rom = Path.Combine(folder, Path.GetFileName(c.RomPath!));
                 var already = File.Exists(rom) && new FileInfo(rom).Length == new FileInfo(c.RomPath!).Length;
                 if (!already) File.Copy(c.RomPath!, rom, overwrite: true);
                 if (c.SramPath != null) File.Copy(c.SramPath, Path.ChangeExtension(rom, ".srm"), overwrite: true); // a backup of the cart's save
                 SeedSave(c, rom);
                 if (!library.GetLibrary(Dashboard.ProfileId).Any(e => string.Equals(e.Game.FilePath, rom, StringComparison.OrdinalIgnoreCase)))
-                    library.AddGame(new Game { Title = c.Title, SystemId = "snes", FilePath = rom });
+                    library.AddGame(new Game { Title = c.Title, SystemId = c.SystemId, FilePath = rom });
                 Dashboard.ReloadLibrary();
-                return already ? $"{c.Title} is already saved; its save was backed up again." : $"Saved {c.Title} to this PC. It's in your library under Super Nintendo.";
+                return already ? $"{c.Title} is already saved; its save was backed up again." : $"Saved {c.Title} to this PC. It's in your library under {system.Name}.";
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "Couldn't save it: " + e.Message; }
         };

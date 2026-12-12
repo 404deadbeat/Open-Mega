@@ -6,7 +6,7 @@ using OpenMega.Hardware;
 namespace OpenMega.App.Services;
 
 /// <summary>The cartridge in the SN Operator. RomPath is null while it's being read (or when it can't be).</summary>
-public sealed record SnCart(string Title, string? Region, ushort Checksum, string? RomPath, string? SramPath, string? Note);
+public sealed record SnCart(string Title, string? Region, ushort Checksum, string? RomPath, string? SramPath, string? Note, string SystemId = "snes");
 
 /// <summary>
 /// Watches Epilogue's SN Operator: when a SNES cartridge goes in, reads it once (about a second)
@@ -30,8 +30,12 @@ public sealed class SnOperatorWatcher : IDisposable
     /// <summary>The cartridge changed (UI thread). Null: no SN Operator, or no cartridge in it.</summary>
     public event Action<SnCart?>? Changed;
 
-    public SnOperatorWatcher(string dataRoot, Func<bool> paused)
+    private readonly Func<string, string?> _database;
+
+    /// <param name="database">Finds one of RetroArch's game databases by file name (names the games), or null.</param>
+    public SnOperatorWatcher(string dataRoot, Func<bool> paused, Func<string, string?> database)
     {
+        _database = database;
         _cacheFolder = Path.Combine(dataRoot, "Cache", "SN Operator");
         _paused = paused;
         _ = Task.Run(() => Loop(_cts.Token));
@@ -50,7 +54,7 @@ public sealed class SnOperatorWatcher : IDisposable
             {
                 // Another app (Playback) has the port, or the cart was pulled mid-read: say so and try again shortly.
                 Set(e is UnauthorizedAccessException
-                    ? new SnCart("SN Operator in use", null, 0, null, null, "Another app is using the SN Operator. Close it and O-Mega reads the cartridge.")
+                    ? new SnCart($"{Device?.Name ?? "Operator"} in use", null, 0, null, null, $"Another app is using the {Device?.Name ?? "Operator"}. Close it and O-Mega reads the cartridge.")
                     : Current is { RomPath: not null } ? Current : null);
             }
             try { await Task.Delay(2000, ct); } catch (OperationCanceledException) { break; }
@@ -68,6 +72,7 @@ public sealed class SnOperatorWatcher : IDisposable
         // Only the SN Operator's commands are known (from Playback); others are shown, not read.
         if (device is not { CanRead: true }) { Set(null); return; }
         var port = device.Port;
+        if (device.Kind == OperatorKind.Gb) { CheckGb(port, ct); return; }
         var status = SnOperator.Status(port);
         if (!status.Inserted) { Set(null); return; }
         if (Current is { RomPath: not null } c && c.Checksum == status.Checksum) return; // same cartridge, already read
@@ -85,7 +90,8 @@ public sealed class SnOperatorWatcher : IDisposable
             var image = SnOperator.ReadRom(port, null, ct);
             var title = Nice(image.Title);
             var region = Region(image.Rom, image.HiRom);
-            cached = Path.Combine(folder, Safe(region != null ? $"{title} ({region})" : title) + ".sfc");
+            var known = Known("Nintendo - Super Nintendo Entertainment System.rdb", image.Rom);
+            cached = Path.Combine(folder, Safe(known ?? (region != null ? $"{title} ({region})" : title)) + ".sfc");
             File.WriteAllBytes(cached, image.Rom);
             if (!image.ChecksumOk)
             {
@@ -105,9 +111,70 @@ public sealed class SnOperatorWatcher : IDisposable
                 File.WriteAllBytes(sramPath, sram);
             }
         }
-        var rom = File.ReadAllBytes(cached);
-        var info = SnOperator.Check(rom);
-        Set(new SnCart(Nice(info.Title), Region(rom, info.HiRom), status.Checksum, cached, sramPath, null));
+        var (shown, shownRegion) = Shown(cached);
+        Set(new SnCart(shown, shownRegion, status.Checksum, cached, sramPath, null, "snes"));
+    }
+
+    /// <summary>The GB Operator: a Game Boy or Game Boy Color cartridge, read the same way.</summary>
+    private void CheckGb(string port, CancellationToken ct)
+    {
+        var status = SnOperator.GbStatus(port);
+        if (!status.Inserted) { Set(null); return; }
+        if (Current is { RomPath: not null } c && c.Checksum == status.Id) return; // same cartridge, already read
+        if (SnOperator.GbUnsupported(status) is { } why) { Set(new SnCart("Game Boy cartridge", null, status.Id, null, null, why, "gb")); return; }
+
+        var folder = Path.Combine(_cacheFolder, "GB " + status.Id.ToString("X4"));
+        Directory.CreateDirectory(folder);
+        var cached = Directory.EnumerateFiles(folder).FirstOrDefault(f => f.EndsWith(".gb", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase));
+        if (cached is null)
+        {
+            Set(new SnCart("Reading the cartridge…", null, status.Id, null, null, null, "gb"));
+            var image = SnOperator.ReadGbRom(port, null, ct);
+            if (!image.ChecksumOk)
+            {
+                Set(new SnCart(Nice(image.Title, "Game Boy cartridge"), null, status.Id, null, null, "The cartridge didn't read cleanly. Clean the contacts and reseat it.", "gb"));
+                return;
+            }
+            var known = Known(image.Color ? "Nintendo - Game Boy Color.rdb" : "Nintendo - Game Boy.rdb", image.Rom)
+                        ?? Known(image.Color ? "Nintendo - Game Boy.rdb" : "Nintendo - Game Boy Color.rdb", image.Rom);
+            cached = Path.Combine(folder, Safe(known ?? Nice(image.Title, "Game Boy cartridge")) + (image.Color ? ".gbc" : ".gb"));
+            File.WriteAllBytes(cached, image.Rom);
+        }
+        string? savePath = null;
+        if (status.RamBytes > 0)
+        {
+            var save = SnOperator.ReadGbSave(port, ct);
+            if (save.Length > 0)
+            {
+                savePath = Path.ChangeExtension(cached, ".srm");
+                File.WriteAllBytes(savePath, save);
+            }
+        }
+        var (shown, region) = Shown(cached);
+        var system = cached.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase) ? "gbc" : "gb";
+        Set(new SnCart(shown, region, status.Id, cached, savePath, null, system));
+    }
+
+    /// <summary>The game's name in RetroArch's database, found by the copy's CRC, e.g. "Legend of Zelda, The - Oracle of Ages (USA)".</summary>
+    private string? Known(string database, byte[] rom) =>
+        _database(database) is { } db ? OpenMega.Core.Artwork.GameDatabase.NameForCrc(db, Crc32(rom)) : null;
+
+    /// <summary>What the dashboard shows for a copy: "The Legend of Zelda - Oracle of Ages" and its region.</summary>
+    private static (string Title, string? Region) Shown(string file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file);
+        return (OpenMega.Core.Artwork.GameDatabase.ReadableTitle(name), OpenMega.Core.Artwork.GameArt.FromFileTitle(name).Region);
+    }
+
+    private static uint Crc32(byte[] data)
+    {
+        var crc = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++) crc = (crc & 1) != 0 ? crc >> 1 ^ 0xEDB88320 : crc >> 1;
+        }
+        return ~crc;
     }
 
     private void Set(SnCart? cart)
@@ -118,8 +185,8 @@ public sealed class SnOperatorWatcher : IDisposable
     }
 
     /// <summary>"SUPER MARIO KART" → "Super Mario Kart".</summary>
-    private static string Nice(string header) =>
-        header.Length == 0 ? "SNES cartridge" : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(header.ToLowerInvariant());
+    private static string Nice(string header, string blank = "SNES cartridge") =>
+        header.Length == 0 ? blank : CultureInfo.InvariantCulture.TextInfo.ToTitleCase(header.ToLowerInvariant());
 
     /// <summary>The header's country byte, as libretro's names write it.</summary>
     private static string? Region(byte[] rom, bool hiRom)

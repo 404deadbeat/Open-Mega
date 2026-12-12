@@ -49,28 +49,28 @@ public partial class DashboardViewModel
         _sno = cart;
         if (cart is { RomPath: not null } && (was?.Checksum != cart.Checksum || was.RomPath is null))
         {
-            ShowStatus($"SN Operator: {cart.Title}");
+            ShowStatus($"{_operatorName ?? "Operator"}: {cart.Title}");
             _preferDisc = false; // the newest thing put in is what the hero shows
         }
-        else if (cart is null && was is { RomPath: not null }) ShowStatus("SN Operator cartridge removed");
+        else if (cart is null && was is { RomPath: not null }) ShowStatus($"{_operatorName ?? "Operator"} cartridge removed");
         ApplyHero();
     }
 
     private void ApplySnHero(SnCart sn)
     {
-        var sys = KnownSystems.Get("snes");
-        HeroLabel = "SN OPERATOR";
+        var sys = KnownSystems.Get(sn.SystemId);
+        HeroLabel = (_operatorName ?? "Operator").ToUpperInvariant();
         HasHeroTag = true;
         HeroTag = sys.ShortName;
         HeroTagBrush = SystemBrushes.Accent(sys);
         HeroBrush = SystemBrushes.Hero(sys);
         HeroTitle = sn.Title;
         HeroSubtitle = sn.Note ?? (sn.RomPath is null
-            ? "Reading the cartridgeâ¦"
-            : string.Join("  ·  ", new[] { "Super Nintendo cartridge", sn.Region, sn.SramPath != null ? "its save comes along" : null }
+            ? "Reading the cartridge…"
+            : string.Join("  ·  ", new[] { $"{sys.Name} cartridge", sn.Region, sn.SramPath != null ? "its save comes along" : null }
                 .Where(s => s != null)));
         HeroHasGame = sn.RomPath != null;
-        if (sn.RomPath != null) ShowArt("snes", sn.Title, sn.Region);
+        if (sn.RomPath != null) ShowArt(sn.SystemId, sn.Title, sn.Region);
         else ShowArt(null, null, null);
     }
 

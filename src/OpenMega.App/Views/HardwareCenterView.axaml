@@ -14,7 +14,7 @@
 
         <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
             <TextBlock Text="USB Hardware" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Connected consoles, drives and modules. O-Mega reads the Remix's module and controller ports and the SN Operator's cartridge, and never writes to a cartridge or touches firmware."
+            <TextBlock Text="Connected consoles, drives and modules. O-Mega reads the Remix's module and controller ports and the cartridges in Epilogue's Operators, and never writes to a cartridge or touches firmware."
                        TextWrapping="Wrap" FontSize="16" Foreground="{StaticResource OmTextMuted}" />
         </StackPanel>
 

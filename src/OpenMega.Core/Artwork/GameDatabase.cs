@@ -13,20 +13,26 @@ public static class GameDatabase
     private static readonly string[] OddTags = ["beta", "proto", "demo", "kiosk", "debug", "sample", "hack", "pirate", "unl", "virtual console", "gamecube", "switch online", "ique"];
 
     /// <summary>The game's name for an N64 game code ("CZLE" or "NZSE"), e.g. "Legend of Zelda, The - Ocarina of Time (USA)", or null.</summary>
-    public static string? NameForCode(string rdbPath, string? code)
+    public static string? NameForCode(string rdbPath, string? code) =>
+        string.IsNullOrWhiteSpace(code) ? null : Lookup(rdbPath, false, code.Trim().ToUpperInvariant());
+
+    /// <summary>The game's name for the CRC-32 of a whole cartridge copy, e.g. "Legend of Zelda, The - Oracle of Ages (USA)", or null.</summary>
+    public static string? NameForCrc(string rdbPath, uint crc) => Lookup(rdbPath, true, crc.ToString("X8"));
+
+    private static string? Lookup(string rdbPath, bool byCrc, string key)
     {
-        if (string.IsNullOrWhiteSpace(code)) return null;
         Dictionary<string, string> map;
+        var cacheKey = (byCrc ? "crc|" : "code|") + rdbPath;
         lock (Cache)
         {
-            if (!Cache.TryGetValue(rdbPath, out map!))
+            if (!Cache.TryGetValue(cacheKey, out map!))
             {
-                try { map = Load(rdbPath); }
+                try { map = Load(rdbPath, byCrc); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or EndOfStreamException) { map = []; }
-                Cache[rdbPath] = map;
+                Cache[cacheKey] = map;
             }
         }
-        return map.GetValueOrDefault(code.Trim().ToUpperInvariant());
+        return map.GetValueOrDefault(key);
     }
 
     /// <summary>"Legend of Zelda, The - Ocarina of Time (USA)" → "The Legend of Zelda - Ocarina of Time".</summary>
@@ -42,7 +48,7 @@ public static class GameDatabase
         return head + tail;
     }
 
-    private static Dictionary<string, string> Load(string path)
+    private static Dictionary<string, string> Load(string path, bool byCrc)
     {
         var found = new Dictionary<string, (string Name, int Score)>();
         if (!File.Exists(path)) return [];
@@ -53,12 +59,22 @@ public static class GameDatabase
         {
             if (ReadValue(r) is not Dictionary<string, object?> entry) break; // the list ends with nil
             if (entry.GetValueOrDefault("name") is not string name) continue;
+            string code;
+            if (byCrc)
+            {
+                // The CRC is stored as 4 bytes, most significant first.
+                if (entry.GetValueOrDefault("crc") is not byte[] { Length: 4 } c) continue;
+                code = Convert.ToHexString(c);
+            }
+            else
+            {
             // The code is stored as raw bytes in some databases, as text in others.
             var serial = entry.GetValueOrDefault("serial") switch { string s => s, byte[] bytes => Encoding.ASCII.GetString(bytes), _ => null };
             if (string.IsNullOrWhiteSpace(serial)) continue;
             // "NUS-CZLE-USA" and "CZLE" are the same game code.
             var parts = serial.Split('-');
-            var code = (parts.Length == 3 && parts[1].Length == 4 ? parts[1] : serial).ToUpperInvariant();
+            code = (parts.Length == 3 && parts[1].Length == 4 ? parts[1] : serial).ToUpperInvariant();
+            }
             var lower = name.ToLowerInvariant();
             var score = (OddTags.Any(lower.Contains) ? 100 : 0) + (lower.Contains("(rev") ? 10 : 0) + name.Length / 20;
             if (!found.TryGetValue(code, out var old) || score < old.Score) found[code] = (name, score);

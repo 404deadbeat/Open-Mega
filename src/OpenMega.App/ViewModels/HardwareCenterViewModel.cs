@@ -66,7 +66,7 @@ public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
         var reading = cart is { RomPath: null, Note: null };
         var slot = !connected ? "\u2014"
             : !canRead ? "Recognised. Reading its cartridges needs a recording of Epilogue's Playback reading one."
-            : cart is null ? "Empty. Put a Super Nintendo cartridge in."
+            : cart is null ? "Empty. Put a cartridge in."
             : cart.Note ?? (reading ? "Reading the cartridge\u2026" : cart.Title);
         var snap = new HardwareSnapshot("operator", name, connected, connected ? "Connected" : "Not connected",
         [
@@ -79,7 +79,7 @@ public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
             PanelTitle = "CARTRIDGE",
             HasDisc = canRead && cart is { RomPath: not null },
             DiscTitle = cart?.Title ?? "",
-            DiscLine = cart is null ? "" : string.Join("  \u00b7  ", new[] { "Super Nintendo", cart.Region, $"Checksum {cart.Checksum:X4}" }.Where(x => x != null)),
+            DiscLine = cart is null ? "" : string.Join("  \u00b7  ", new[] { OpenMega.Core.Systems.KnownSystems.Get(cart.SystemId).Name, cart.Region, $"Checksum {cart.Checksum:X4}" }.Where(x => x != null)),
             PanelNote = "On the dashboard, A plays it and X saves it to this PC.",
             EmptyText = !connected ? "Plug in an Epilogue Operator and its cartridge shows up here."
                 : !canRead ? $"O-Mega can't read the {device!.Name}'s cartridges yet."
