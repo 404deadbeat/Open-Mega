@@ -1,3 +1,4 @@
+using Avalonia.Platform.Storage;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using OpenMega.App.ViewModels;
@@ -27,7 +28,22 @@ public partial class DashboardView : UserControl
         base.OnDataContextChanged(e);
         // Console tiles are wider than game tiles: recount the columns whenever the grid changes.
         if (DataContext is DashboardViewModel vm)
+        {
             vm.Tiles.CollectionChanged += (_, _) => UpdateColumns(TileList.Bounds.Width);
+            vm.PickImage = PickImageAsync;
+        }
+    }
+
+    private async Task<string?> PickImageAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return null;
+        var result = await sp.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Choose box art",
+            AllowMultiple = false,
+            FileTypeFilter = [Avalonia.Platform.Storage.FilePickerFileTypes.ImageAll],
+        });
+        return result.FirstOrDefault()?.TryGetLocalPath();
     }
 
     private void UpdateColumns(double width)

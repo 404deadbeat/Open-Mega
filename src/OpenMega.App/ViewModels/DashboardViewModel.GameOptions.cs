@@ -29,6 +29,13 @@ public partial class DashboardViewModel
         GameOptionsNote = null;
         GameOptions.Clear();
         GameOptions.Add(new ChoiceViewModel(g.IsFavorite ? "Remove from Favorites" : "Add to Favorites", null, () => { CloseGameOptions(); ToggleFavorite(); }));
+        if (TileArt is { } art)
+        {
+            GameOptions.Add(new ChoiceViewModel("Find box art again", "Looks it up online once more", () => _ = FindArtAgain(g, art)));
+            GameOptions.Add(new ChoiceViewModel("Choose box art from a file", "Any picture on this PC", () => _ = ChooseArt(g, art)));
+            if (art.HasCustom(g.System.Id, g.Title))
+                GameOptions.Add(new ChoiceViewModel("Remove my box art", "Go back to the picture found online", () => _ = SetArt(g, art.RemoveCustom(g.System.Id, g.Title), "Back to the online box art.")));
+        }
         GameOptions.Add(new ChoiceViewModel("Remove from library", "The game file stays on this PC", () => RemoveGame(g, deleteFiles: false)));
         var files = GameFiles(g.Entry.Game.FilePath);
         if (files.Count > 0)
@@ -62,6 +69,32 @@ public partial class DashboardViewModel
             case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
             case InputAction.Back or InputAction.Favorite: CloseGameOptions(); break;
         }
+    }
+
+    /// <summary>Opens a file picker for a picture (set by the view).</summary>
+    public Func<Task<string?>>? PickImage { get; set; }
+
+    private async Task FindArtAgain(GameTileViewModel g, OpenMega.App.Services.TileArt art)
+    {
+        GameOptionsNote = "Looking for box art…";
+        var bmp = await art.SearchAgain(g.System.Id, g.Title);
+        if (bmp != null) { g.Picture = bmp; CloseGameOptions(); ShowStatus($"Found box art for “{g.Title}”"); }
+        else GameOptionsNote = "No box art found online (or Game pictures is off in Settings). Choose a picture from a file instead.";
+    }
+
+    private async Task ChooseArt(GameTileViewModel g, OpenMega.App.Services.TileArt art)
+    {
+        if (PickImage is null || await PickImage() is not { } file) return;
+        try { await SetArt(g, art.UseCustom(g.System.Id, g.Title, file), $"New box art for “{g.Title}”"); }
+        catch (Exception ex) { GameOptionsNote = "Couldn't use that picture: " + ex.Message; }
+    }
+
+    private async Task SetArt(GameTileViewModel g, Task<Avalonia.Media.Imaging.Bitmap?> load, string done)
+    {
+        var bmp = await load;
+        g.Picture = bmp;
+        CloseGameOptions();
+        ShowStatus(done);
     }
 
     private void DeleteGame(GameTileViewModel g)

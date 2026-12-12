@@ -59,6 +59,18 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
 
     private string SystemFolder(string systemId) => Path.Combine(artworkRoot, systemId);
 
+    /// <summary>Box art the player chose for one game (wins over anything found online).</summary>
+    public string CustomBoxArtPath(string systemId, string libraryTitle) =>
+        Path.Combine(SystemFolder(systemId), "Custom", Safe(libraryTitle) + ".png");
+
+    /// <summary>Forgets the saved lists of online pictures (one system, or all), so the next lookup gets a fresh list.</summary>
+    public void ForgetLists(string? systemId = null)
+    {
+        var folders = systemId != null ? [SystemFolder(systemId)] : Directory.Exists(artworkRoot) ? Directory.GetDirectories(artworkRoot) : [];
+        foreach (var f in folders)
+            try { File.Delete(Path.Combine(f, "index.json")); } catch (IOException) { }
+    }
+
     /// <summary>Public-domain console photos on Wikimedia Commons (Evan-Amos), by system.</summary>
     public static readonly IReadOnlyDictionary<string, string> ConsolePhotos = new Dictionary<string, string>
     {

@@ -24,7 +24,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         (InputAction.Favorite, "Favorite (Y)"),
         (InputAction.PreviousSection, "Previous section (LB)"),
         (InputAction.NextSection, "Next section (RB)"),
-        (InputAction.Menu, "Hardware Center (Start)"),
+        (InputAction.Menu, "USB Hardware (Start)"),
         (InputAction.AddGames, "Add Games (View)"),
         (InputAction.Save, "Save cart / disc to this PC (X)"),
         (InputAction.GameMenu, "In-game menu (Right + Start)"),

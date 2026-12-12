@@ -191,12 +191,12 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     public ObservableCollection<MenuItemViewModel> Menu { get; } =
     [
-        new("mygames", "My Games"),
+        new("mygames", "Games Library"),
         new("favorites", "Favorites"),
         new("recent", "Recently Played"),
         new("added", "Recently Added"),
         new("addgames", "Add Games", isAction: true),
-        new("hardware", "Hardware", isAction: true),
+        new("hardware", "USB Hardware", isAction: true),
         new("settings", "Settings", isAction: true),
     ];
 
@@ -343,7 +343,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             foreach (var g in _entries.GroupBy(e => e.Game.SystemId)
                          .OrderBy(g => KnownSystems.All.ToList().FindIndex(s => s.Id == g.Key) is var i && i < 0 ? 999 : i))
                 Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
-            GridTitle = "My Games";
+            GridTitle = "Games Library";
             GridSubtitle = $"{_entries.Count:N0} game{(_entries.Count == 1 ? "" : "s")} on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}";
             EmptyText = "No games yet. Choose Add Games (or press G) to scan a folder.";
         }
@@ -407,6 +407,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private OpenMega.App.Services.TileArt? _tileArt;
 
     /// <summary>Fills in each tile's picture in the background; tiles without one keep their coloured look.</summary>
+    /// <summary>Loads the tiles' pictures again (after a box-art rescan).</summary>
+    public void ReloadPictures() => LoadTilePictures();
+
     private void LoadTilePictures()
     {
         if (TileArt is not { } art) return;

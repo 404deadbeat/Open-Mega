@@ -42,6 +42,8 @@ public sealed class TileArt(GameArt art)
     /// <summary>The game's box art (title screen if there's no box art), or null.</summary>
     public Task<Bitmap?> BoxArt(string systemId, string libraryTitle) => _cache.GetOrAdd($"box|{systemId}|{libraryTitle}", _ => Task.Run(async () =>
     {
+        var custom = art.CustomBoxArtPath(systemId, libraryTitle);
+        if (File.Exists(custom)) return Open(custom, 400);
         var (title, region) = GameArt.FromFileTitle(libraryTitle);
         await _downloads.WaitAsync();
         string? path;
@@ -53,6 +55,46 @@ public sealed class TileArt(GameArt art)
         finally { _downloads.Release(); }
         return path is null ? null : Open(path, 400);
     }));
+
+    public bool HasCustom(string systemId, string libraryTitle) => File.Exists(art.CustomBoxArtPath(systemId, libraryTitle));
+
+    /// <summary>Looks the game's box art up again online, with a fresh list of pictures.</summary>
+    public Task<Bitmap?> SearchAgain(string systemId, string libraryTitle)
+    {
+        art.ForgetLists(systemId);
+        _cache.TryRemove($"box|{systemId}|{libraryTitle}", out _);
+        return BoxArt(systemId, libraryTitle);
+    }
+
+    /// <summary>Uses a picture from a file as the game's box art (any common image type; kept as PNG).</summary>
+    public Task<Bitmap?> UseCustom(string systemId, string libraryTitle, string file)
+    {
+        var path = art.CustomBoxArtPath(systemId, libraryTitle);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var bmp = new Bitmap(file)) bmp.Save(path);
+        _cache.TryRemove($"box|{systemId}|{libraryTitle}", out _);
+        return BoxArt(systemId, libraryTitle);
+    }
+
+    /// <summary>Goes back to the box art found online.</summary>
+    public Task<Bitmap?> RemoveCustom(string systemId, string libraryTitle)
+    {
+        try { File.Delete(art.CustomBoxArtPath(systemId, libraryTitle)); } catch (IOException) { }
+        _cache.TryRemove($"box|{systemId}|{libraryTitle}", out _);
+        return BoxArt(systemId, libraryTitle);
+    }
+
+    /// <summary>
+    /// Settings → Rescan box art: fresh lists of online pictures, and every game that had none
+    /// is looked up again when it next comes on screen. Returns how many are retried.
+    /// </summary>
+    public int RescanMissing()
+    {
+        art.ForgetLists();
+        var retry = _cache.Where(p => p.Key.StartsWith("box|") && (!p.Value.IsCompletedSuccessfully || p.Value.Result is null)).Select(p => p.Key).ToList();
+        foreach (var k in retry) _cache.TryRemove(k, out _);
+        return retry.Count;
+    }
 
     private static Bitmap? Open(string path, int width)
     {

@@ -31,7 +31,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -56,7 +56,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
-        _remix = new("HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
+        _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor OpenMega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
@@ -64,9 +64,10 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
+        _rescanArt = new("", "Rescan box art", "Look again online for games that have no picture. Add one by hand with Y on a game.", RescanArt);
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -156,6 +157,16 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _settings.Set(ISettingsStore.GlobalScope, Clock24Key, on ? "true" : "false");
         _clock.Value = on ? "On" : "Off";
         ClockFormatChanged?.Invoke(on);
+    }
+
+    /// <summary>Clears the missed box-art lookups; returns how many will be retried (set by the main view model).</summary>
+    public Func<int>? RescanArtRequested { get; set; }
+
+    private void RescanArt()
+    {
+        if (!ArtOn) { Message = "Turn on Game pictures first: box art is looked up online."; return; }
+        var n = RescanArtRequested?.Invoke() ?? 0;
+        Message = n > 0 ? $"Looking again for {n} games without box art. They fill in as they come on screen." : "Box art will be looked up again as games come on screen.";
     }
 
     private void RemoveDemo()

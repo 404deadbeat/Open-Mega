@@ -34,7 +34,7 @@
                 </ItemsControl>
 
                 <StackPanel Grid.Row="2" Spacing="16">
-                    <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="Press M for the Hardware Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8" ToolTip.Tip="Press M for USB Hardware">
                         <Ellipse Width="9" Height="9" Fill="{Binding RemixDotBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding RemixText}" FontSize="14" Foreground="{StaticResource OmTextMuted}" />
                     </StackPanel>

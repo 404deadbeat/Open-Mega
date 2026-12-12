@@ -88,7 +88,9 @@ public partial class MainViewModel : ViewModelBase
         Settings.RemixLinkChanged += _ => monitor?.ScanNow();
         var art = new OpenMega.Core.Artwork.GameArt(Path.Combine(dataRoot, "Artwork")) { AllowDownload = () => Settings.ArtOn };
         dashboard.Art = () => art;
-        dashboard.TileArt = new TileArt(art);
+        var tileArt = new TileArt(art);
+        dashboard.TileArt = tileArt;
+        Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };
         CurrentPage = dashboard;
 
         // Emulators: on first run, add RetroArch's cores if RetroArch is on this PC.
