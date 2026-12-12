@@ -418,28 +418,41 @@ public sealed class GameLauncher : IDisposable
         _remixPlayers = _remix is { IsOpen: true } ? Math.Min(4, _remix.ConnectedPorts.Count) : 0;
         o["network_remote_enable"] = _remixPlayers > 0 ? "true" : "false";
         for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = p <= _remixPlayers ? "true" : "false";
-        // With ViGEmBus installed: virtual Xbox 360 controllers instead (RetroArch reads them every frame).
-        // Players 1..N get them; the rest get the PC's own controllers, in order.
+        // With ViGEmBus installed and a Remix module that has controller ports: the game reads only O-Mega's
+        // virtual Xbox 360 controllers (RetroArch reads them every frame). Remix pads take players 1, 2…, the
+        // PC's own controllers are copied into the ones after, so they move up to player 1 when every Remix
+        // pad is unplugged, and a Remix pad plugged in mid-game takes its place again.
         _usingVirtual = false;
-        if (_remixPlayers > 0 && VirtualPadsWanted && VirtualPadsDriver() is { } pads)
+        var modulePorts = _remix is { IsOpen: true } ? RemixLink.DescribeModule(_remix.ModuleType).SystemId switch
         {
-            var slots = pads.Connect(_remixPlayers);
-            if (slots.All(s => s >= 0))
+            "snes" => 2,
+            "n64" => 4,
+            _ => 0,
+        } : 0;
+        if (modulePorts > 0 && VirtualPadsWanted && VirtualPadsDriver() is { } pads)
+        {
+            var pcPads = VirtualPads.ConnectedSlots();
+            var count = Math.Min(4 - pcPads.Count, modulePorts + pcPads.Count); // XInput has 4 slots in all
+            var slots = count > 0 ? pads.Connect(count) : [];
+            if (slots.Count > 0 && slots.All(s => s >= 0))
             {
                 _usingVirtual = true;
+                _remixPlayers = count;
                 o["network_remote_enable"] = "false";
                 for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = "false";
                 o["input_joypad_driver"] = "xinput";
-                var others = Enumerable.Range(0, 4).Except(slots).ToList();
+                // Players past ours: no controller (the PC's own reach the game through ours).
                 for (var p = 1; p <= 4; p++)
-                    o[$"input_player{p}_joypad_index"] = (p <= slots.Count ? slots[p - 1] : others[p - slots.Count - 1]).ToString();
+                    o[$"input_player{p}_joypad_index"] = (p <= slots.Count ? slots[p - 1] : 15).ToString();
+                pads.StartRouting(() => _remix?.ConnectedPorts.Count ?? 0, () => MenuOpen || !IsPlaying);
+                RemixLink.Log($"Game controllers: {count} virtual Xbox 360 (XInput {string.Join(", ", slots)}); "
+                              + $"{_remix!.ConnectedPorts.Count} Remix pad(s) first, then PC controller(s) at XInput {string.Join(", ", pcPads)}");
             }
             else pads.Disconnect();
         }
-        if (_remixPlayers > 0)
-            RemixLink.Log(_usingVirtual
-                ? $"Game controllers: virtual Xbox 360 (XInput {string.Join(", ", _virtual!.Slots)}) for {_remixPlayers} Remix player(s)"
-                : $"Game controllers: RetroArch network remote for {_remixPlayers} Remix player(s)" + (VirtualPadsWanted ? " (ViGEmBus not installed)" : ""));
+        if (!_usingVirtual && _remixPlayers > 0)
+            RemixLink.Log($"Game controllers: RetroArch network remote for {_remixPlayers} Remix player(s)"
+                          + (VirtualPadsWanted ? " (ViGEmBus not installed)" : ""));
         foreach (var kv in DisplayOptions.Load(_settings, systemId).RetroArchSettings()) o[kv.Key] = kv.Value;
         // Run-ahead (from the user's own retroarch.cfg) needs save states the N64 core can't make reliably:
         // with it on, RetroArch crashes about two seconds into every N64 game.
