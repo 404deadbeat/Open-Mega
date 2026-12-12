@@ -206,7 +206,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _menu?.Close(); // a hidden menu window would otherwise keep OpenMega running
+        _menu?.Close(); // a hidden menu window would otherwise keep O-Mega running
         base.OnClosed(e);
     }
 

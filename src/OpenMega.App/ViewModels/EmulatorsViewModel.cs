@@ -63,7 +63,7 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
         Rows.Clear();
         Rows.Add(new EmulatorRowViewModel
         {
-            Title = "Add an emulator…", Detail = "Pick any emulator program. OpenMega fills in the settings for ones it knows.",
+            Title = "Add an emulator…", Detail = "Pick any emulator program. O-Mega fills in the settings for ones it knows.",
             Action = () => _ = AddEmulator(),
         });
         Rows.Add(new EmulatorRowViewModel
@@ -117,7 +117,7 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
         }
         _registry.Save(_list);
         Message = found.Count == 0
-            ? $"RetroArch is at {exe}, but none of its cores are ones OpenMega knows. Add it by hand with “-L \"cores\\name_libretro.dll\" \"{{rom}}\"”."
+            ? $"RetroArch is at {exe}, but none of its cores are ones O-Mega knows. Add it by hand with “-L \"cores\\name_libretro.dll\" \"{{rom}}\"”."
             : added == 0 ? "Those RetroArch cores are already added." : $"Added {added} RetroArch core{(added == 1 ? "" : "s")}.";
         Refresh();
     }

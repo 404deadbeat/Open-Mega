@@ -3,7 +3,7 @@
              x:Class="OpenMega.App.App"
              xmlns:local="using:OpenMega.App"
              RequestedThemeVariant="Dark"
-             Name="OpenMega">
+             Name="O-Mega">
 
     <Application.DataTemplates>
         <local:ViewLocator />

@@ -95,7 +95,7 @@ public partial class SettingsViewModel
                 // A resolution is for one screen; the new screen starts at its own.
                 if (!string.Equals(before, d.Device, StringComparison.OrdinalIgnoreCase))
                     _settings.Set(ISettingsStore.GlobalScope, ResolutionKey, "");
-                Message = DisplayChanged?.Invoke() ?? $"OpenMega is on screen {d.Number}.";
+                Message = DisplayChanged?.Invoke() ?? $"O-Mega is on screen {d.Number}.";
                 ClosePicker();
             }) { IsCurrent = d.Device == current?.Device });
     }

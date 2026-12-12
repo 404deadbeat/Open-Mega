@@ -36,7 +36,7 @@ public partial class GameViewModel : ViewModelBase
             var pid = session.Process.Id;
             for (var i = 0; i < 400 && generation == _generation && !session.Process.HasExited; i++)
             {
-                NativeWindows.HideFromTaskbar(pid); // only OpenMega's button on the taskbar
+                NativeWindows.HideFromTaskbar(pid); // only O-Mega's button on the taskbar
                 var hwnd = NativeWindows.FindProcessWindow(pid);
                 if (hwnd != 0)
                 {

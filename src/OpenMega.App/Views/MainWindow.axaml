@@ -3,7 +3,7 @@
         xmlns:vm="using:OpenMega.App.ViewModels"
         x:Class="OpenMega.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="OpenMega"
+        Title="O-Mega"
         Width="1600" Height="900" MinWidth="1100" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource OmBackground}">

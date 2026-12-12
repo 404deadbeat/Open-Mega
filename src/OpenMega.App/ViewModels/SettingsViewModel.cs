@@ -58,9 +58,9 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
-        _screen = new("", "Screen", "Which monitor OpenMega shows on.", () => OpenPicker(PickScreen));
+        _screen = new("", "Screen", "Which monitor O-Mega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
-        _intro = new("", "Intro", "Play the OpenMega intro when the app opens. Any button skips it.", ToggleIntro);
+        _intro = new("", "Intro", "Play the O-Mega intro when the app opens. Any button skips it.", ToggleIntro);
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
@@ -72,7 +72,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
             .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion?.Split('+')[0] ?? "0.1.0";
-        AboutText = $"OpenMega {version}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
+        AboutText = $"O-Mega {version}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
         Refresh();
     }
 
@@ -124,7 +124,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var on = !RemixLink;
         _settings.Set(ISettingsStore.GlobalScope, RemixLinkKey, on ? "true" : "false");
         _remix.Value = on ? "On" : "Off";
-        Message = on ? "OpenMega will connect to the Remix in a few seconds." : "OpenMega has let go of the Remix.";
+        Message = on ? "O-Mega will connect to the Remix in a few seconds." : "O-Mega has let go of the Remix.";
         RemixLinkChanged?.Invoke(on);
     }
 
@@ -141,7 +141,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var on = !ArtOn;
         _settings.Set(ISettingsStore.GlobalScope, ArtKey, on ? "true" : "false");
         _art.Value = on ? "On" : "Off";
-        Message = on ? "Pictures of games in the Remix will be downloaded when needed." : "OpenMega won't download pictures. Ones already downloaded still show.";
+        Message = on ? "Pictures of games in the Remix will be downloaded when needed." : "O-Mega won't download pictures. Ones already downloaded still show.";
     }
 
     private void ToggleIntro()

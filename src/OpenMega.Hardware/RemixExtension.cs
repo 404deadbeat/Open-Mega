@@ -87,7 +87,7 @@ public sealed partial class RemixExtension : IHardwareExtension
         var (moduleSystem, moduleName) = RemixLink.DescribeModule(Link.ModuleType);
         string linkDetail;
         bool linkOk = Link.IsOpen && Link.ModuleType != null;
-        if (polymega) linkDetail = "The Polymega app is using the Remix. OpenMega reconnects when it closes.";
+        if (polymega) linkDetail = "The Polymega app is using the Remix. O-Mega reconnects when it closes.";
         else if (!_linkEnabled()) linkDetail = "Off. Turn on “Module loader” in Settings to use modules and controller ports.";
         else if (!connected) linkDetail = "Not connected";
         else if (Link.ModuleType is { } mt)
@@ -107,7 +107,7 @@ public sealed partial class RemixExtension : IHardwareExtension
             new("Multi-port interface",
                 ft930 != null
                     ? $"FTDI FT930 · {(ft930Ports.Length > 0 ? ft930Ports : "no COM ports")}{(hasDfu ? " · firmware (DFU) interface" : "")}"
-                    : "Idle. Only used to read cartridges, which OpenMega doesn't do.",
+                    : "Idle. Only used to read cartridges, which O-Mega doesn't do.",
                 ft930 != null),
             new("Optical drive",
                 drive is null ? "Not detected"

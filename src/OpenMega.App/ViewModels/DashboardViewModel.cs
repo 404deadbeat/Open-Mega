@@ -274,7 +274,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>A on the player row: open the Players screen.</summary>
     [RelayCommand]
     private void OpenProfiles() => OpenScreenRequested?.Invoke("profiles");
-    public string VersionText => "OpenMega 0.1.0 beta 1";
+    public string VersionText => "O-Mega 0.1.0 beta 1";
 
     private MenuItemViewModel CurrentMenu => Menu.First(m => m.IsSelected);
 
@@ -618,7 +618,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             ClearHero("IN THE REMIX");
             HeroTitle = "Remix in use";
-            HeroSubtitle = "Another app is using the Remix right now. Close it and OpenMega reconnects.";
+            HeroSubtitle = "Another app is using the Remix right now. Close it and O-Mega reconnects.";
         }
         else if (disc && _disc is null)
         {

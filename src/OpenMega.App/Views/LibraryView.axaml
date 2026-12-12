@@ -11,7 +11,7 @@
 
         <StackPanel Grid.Row="1" Margin="0,34,0,22" Spacing="6">
             <TextBlock Text="Add Games" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Point OpenMega at a folder of games. Subfolders are included, duplicates and bad dumps are skipped, and your files stay where they are."
+            <TextBlock Text="Point O-Mega at a folder of games. Subfolders are included, duplicates and bad dumps are skipped, and your files stay where they are."
                        FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
         </StackPanel>
 

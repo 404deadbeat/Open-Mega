@@ -3,7 +3,7 @@
         xmlns:vm="using:OpenMega.App.ViewModels"
         x:Class="OpenMega.App.Views.GameMenuWindow"
         x:DataType="vm:GameMenuViewModel"
-        Title="OpenMega menu"
+        Title="O-Mega menu"
         ShowInTaskbar="False"
         CanResize="False"
         Background="Transparent"

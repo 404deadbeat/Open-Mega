@@ -5,7 +5,7 @@ using Avalonia.Media;
 namespace OpenMega.App.Controls;
 
 /// <summary>
-/// Full OpenMega logo: pixel mark + slanted pixel wordmark "OPEN MEGA" with a drop shadow,
+/// Full O-Mega logo: pixel mark + slanted pixel wordmark "O-MEGA" with a drop shadow,
 /// CRT scanlines and three sunset stripes underneath. Retro 16-bit look, fully vector.
 /// </summary>
 public sealed class OpenMegaLogo : Viewbox
@@ -26,8 +26,8 @@ public sealed class OpenMegaLogo : Viewbox
         const double markSize = OpenMegaMark.Grid;
         const double textX = markSize + 7;
         const double textY = 2;
-        var openW = PixelArt.MeasureWord("OPEN", Cell);
-        var megaX = textX + openW + 3 * Cell;
+        var openW = PixelArt.MeasureWord("O-", Cell); // "O-" in the cyan of the old "OPEN"
+        var megaX = textX + openW + 1 * Cell;
         var totalW = megaX + PixelArt.MeasureWord("MEGA", Cell) - textX;
 
         var root = new Canvas { Width = textX + totalW + 8, Height = 28 };
@@ -46,9 +46,9 @@ public sealed class OpenMegaLogo : Viewbox
         // Drop shadow first, then the colored letters on top.
         var shadow = Enumerable.Repeat(Shadow, 7).ToList();
         const double so = Cell * 0.5;
-        PixelArt.DrawWord(words, "OPEN", so, textY + so, Cell, shadow, scanlines: true);
+        PixelArt.DrawWord(words, "O-", so, textY + so, Cell, shadow, scanlines: true);
         PixelArt.DrawWord(words, "MEGA", megaX - textX + so, textY + so, Cell, shadow, scanlines: true);
-        PixelArt.DrawWord(words, "OPEN", 0, textY, Cell, OpenRamp, scanlines: true);
+        PixelArt.DrawWord(words, "O-", 0, textY, Cell, OpenRamp, scanlines: true);
         PixelArt.DrawWord(words, "MEGA", megaX - textX, textY, Cell, MegaRamp, scanlines: true);
 
         // Sunset stripes under the wordmark, getting shorter like speed lines.

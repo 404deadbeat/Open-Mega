@@ -13,6 +13,7 @@ internal static class PixelArt
     /// <summary>Bold 7-row pixel glyphs (original OpenMega lettering).</summary>
     public static readonly Dictionary<char, string[]> Glyphs = new()
     {
+        ['-'] = ["....", "....", "....", "####", "....", "....", "...."],
         ['O'] = [".####.", "##..##", "##..##", "##..##", "##..##", "##..##", ".####."],
         ['P'] = ["#####.", "##..##", "##..##", "#####.", "##....", "##....", "##...."],
         ['E'] = ["######", "##....", "##....", "#####.", "##....", "##....", "######"],

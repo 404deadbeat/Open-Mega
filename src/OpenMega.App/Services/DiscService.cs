@@ -126,7 +126,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
 
     private static string? Unsupported(DiscInfo disc) => disc.SystemId switch
     {
-        null => $"OpenMega can't tell which system this disc is for ({disc.SystemName}).",
+        null => $"O-Mega can't tell which system this disc is for ({disc.SystemName}).",
         var s when !Supported.Contains(s) => $"{KnownSystems.Get(s).Name} discs can't be played yet. PlayStation discs can.",
         _ => null,
     };
