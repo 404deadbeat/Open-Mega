@@ -153,6 +153,7 @@ public partial class MainViewModel : ViewModelBase
             var cart = new CartridgeViewModel(remix.Link, Launcher, library, settings, dataRoot, () => Dashboard.ProfileId);
             // The dashboard names the cartridge, shows its picture and plays it with A.
             Dashboard.IdentifyCartridge = cart.Identify;
+            Dashboard.EjectDisc = OpenMega.Hardware.DiscEject.Eject;
             Dashboard.PlayCartridge = cart.PlayNow;
             Dashboard.SaveCartridge = cart.SaveNow;
             cart.BackRequested += () => CurrentPage = Dashboard;

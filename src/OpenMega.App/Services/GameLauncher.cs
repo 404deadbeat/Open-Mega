@@ -162,6 +162,12 @@ public sealed class GameLauncher : IDisposable
         if (!s.Ending) Ended?.Invoke(s.Title, played);
     }
 
+    /// <summary>A RetroArch game database file (database\rdb\<paramref name="file"/>) from the RetroArch O-Mega uses, or null.</summary>
+    public string? RetroArchDatabase(string file) => _emulators.Load()
+        .Where(e => e.IsRetroArch)
+        .Select(e => Path.Combine(Path.GetDirectoryName(e.Program) ?? "", "database", "rdb", file))
+        .FirstOrDefault(File.Exists);
+
     // ───────────── in-game menu actions ─────────────
 
     public void Pause() { if (Session?.Commands is { } c) Task.Run(c.Pause); }

@@ -171,6 +171,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         try
         {
             var entry = await LookupDisc(disc, cts.Token);
+            Trace($"disc lookup {disc.SystemName} {disc.ProductCode} {disc.Title}: {entry?.Name ?? "(not found)"}");
             if (cts.IsCancellationRequested || _disc?.ProductCode != disc.ProductCode) return;
             _discEntry = entry;
             ApplyHero();
@@ -235,6 +236,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>Shown when both a disc and a cartridge are in: "LB/RB  Cartridge" (what you'd switch to).</summary>
     [ObservableProperty] public partial string HeroSwapText { get; set; } = "";
     [ObservableProperty] public partial bool HasHeroSwap { get; set; }
+    /// <summary>The disc panel is showing a disc: Y ejects it (after asking).</summary>
+    [ObservableProperty] public partial bool HeroCanEject { get; set; }
     /// <summary>A picture of the game in the Remix, shown behind the hero text.</summary>
     [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? HeroArt { get; set; }
 
@@ -560,7 +563,18 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         var cts = _identifyCts = new CancellationTokenSource();
         try
         {
-            var game = await identify(cts.Token);
+            // Right after a cart goes in, the module's port can vanish for a moment: try a few times.
+            (string Title, string? Code)? game = null;
+            for (var attempt = 1; ; attempt++)
+            {
+                try { game = await identify(cts.Token); break; }
+                catch (Exception e) when (attempt < 6 && e is IOException or InvalidOperationException or TimeoutException)
+                {
+                    Trace($"identify cart attempt {attempt}: {e.Message}");
+                    await Task.Delay(2000, cts.Token);
+                }
+            }
+            Trace($"identify cart: {game?.Title ?? "(no label)"}");
             if (cts.IsCancellationRequested || _cart is not { CartridgeInserted: true }) return;
             _cartGame = game;
             if (game is { } g) ShowStatus($"Cartridge: {g.Title}");
@@ -570,7 +584,14 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         catch (Exception e) when (e is IOException or InvalidOperationException or InvalidDataException or TimeoutException)
         {
             // Couldn't read it now; the hero keeps the plain "cartridge" text.
+            Trace($"identify cart failed: {e.GetType().Name}: {e.Message}");
         }
+    }
+
+    private static void Trace(string text)
+    {
+        if (Environment.GetEnvironmentVariable("OPENMEGA_TRACE") is { Length: > 0 } f)
+            try { File.AppendAllText(f, $"{DateTime.Now:HH:mm:ss.fff} {text}\n"); } catch (IOException) { }
     }
 
     /// <summary>Shows a picture of the game behind the hero text (found or downloaded in the background).</summary>
@@ -587,6 +608,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             var path = await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Boxarts)
                        ?? await art.FindAsync(systemId!, title!, region, OpenMega.Core.Artwork.ArtKind.Titles);
+            Trace($"hero art {systemId} {title} {region}: {path ?? "(none)"}");
             if (path is null) return;
             Avalonia.Media.Imaging.Bitmap? bmp = null;
             try { bmp = new Avalonia.Media.Imaging.Bitmap(path); } catch (Exception) { return; }
@@ -607,6 +629,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroSaveText = disc ? "Save CD" : "Save Cart";
         }
         HasHeroSwap = CanSwapSource;
+        HeroCanEject = _remixConnected && ShowingDisc && EjectDisc != null;
         HeroSwapText = disc ? "Cartridge" : "Disc";
         if (!_remixConnected)
         {
@@ -640,7 +663,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroSubtitle = string.Join("  ·  ", new[] { $"{d.SystemName} disc", d.ProductCode, region }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
             if (d.SystemName == "Sega Dreamcast")
-                HeroSubtitle += "\nA PC drive can't read the game part of a Dreamcast disc. Play it from a copy in your games folder.";
+                HeroSubtitle += "\nA plays your library copy of this game (a PC drive can't read Dreamcast game data).";
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
             ShowArt(sys?.Id, name ?? d.Title, region);
@@ -853,6 +876,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case InputAction.PreviousSection or InputAction.NextSection when CanSwapSource && !_startingCart: SwapSource(); break;
             case InputAction.Confirm: PlayRemix(); break;
             case InputAction.Save: _ = SaveRemix(); break;
+            case InputAction.Favorite when ShowingDisc: AskEjectDisc(); break;
         }
     }
 

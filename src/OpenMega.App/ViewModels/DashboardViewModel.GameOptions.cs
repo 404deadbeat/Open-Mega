@@ -13,6 +13,7 @@ public partial class DashboardViewModel
     [ObservableProperty] public partial string GameOptionsTitle { get; set; } = "";
     [ObservableProperty] public partial string? GameOptionsNote { get; set; }
     [ObservableProperty] public partial int GameOptionIndex { get; set; }
+    [ObservableProperty] public partial string GameOptionsHint { get; set; } = "A choose · ↑↓ move · B back";
 
     private bool _confirmDelete;
 
@@ -24,6 +25,7 @@ public partial class DashboardViewModel
     private void OpenGameOptions()
     {
         if (SelectedTile is not GameTileViewModel g) return;
+        GameOptionsHint = "A choose · ↑↓ move · B back";
         _confirmDelete = false;
         GameOptionsTitle = g.Title;
         GameOptionsNote = null;
@@ -51,6 +53,7 @@ public partial class DashboardViewModel
     {
         IsGameOptionsOpen = false;
         _confirmDelete = false;
+        _askingEject = false;
     }
 
     [RelayCommand]
@@ -66,9 +69,38 @@ public partial class DashboardViewModel
         {
             case InputAction.Up when GameOptionIndex > 0: GameOptionIndex--; _confirmDelete = false; GameOptionsNote = null; break;
             case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = null; break;
+            case InputAction.Confirm when _askingEject && GameOptions.Count > 0: GameOptions[0].Choose(); break; // A = Yes
             case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
             case InputAction.Back or InputAction.Favorite: CloseGameOptions(); break;
         }
+    }
+
+    /// <summary>Ejects the disc in a drive ("E:"): null, or what went wrong (set by the main view model).</summary>
+    public Func<string, string?>? EjectDisc { get; set; }
+
+    private bool _askingEject;
+
+    /// <summary>Y on the disc panel: are you sure? A = yes, B = no.</summary>
+    private void AskEjectDisc()
+    {
+        if (_disc is not { } d || EjectDisc is null) return;
+        _askingEject = true;
+        if (_busyCts != null) { ShowStatus("Wait for the disc copy to finish, or press B on the panel to stop it."); return; }
+        _confirmDelete = false;
+        GameOptionsTitle = "Are you sure you want to eject the disc?";
+        GameOptionsNote = null;
+        GameOptionsHint = "A Yes · B No";
+        GameOptions.Clear();
+        GameOptions.Add(new ChoiceViewModel("Yes, eject it", "A", () =>
+        {
+            CloseGameOptions();
+            var error = EjectDisc(d.Drive);
+            ShowStatus(error ?? "Disc ejected");
+        }));
+        GameOptions.Add(new ChoiceViewModel("No", "B", CloseGameOptions));
+        GameOptionIndex = -1;
+        GameOptionIndex = 0;
+        IsGameOptionsOpen = true;
     }
 
     /// <summary>Opens a file picker for a picture (set by the view).</summary>

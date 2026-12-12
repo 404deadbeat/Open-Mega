@@ -21,6 +21,7 @@ public sealed partial class DiscDatabase(string artworkRoot, HttpClient http)
         ["ps1"] = "Sony - PlayStation",
         ["saturn"] = "Sega - Saturn",
         ["segacd"] = "Sega - Mega-CD - Sega CD",
+        ["dreamcast"] = "Sega - Dreamcast",
     };
 
     private readonly Dictionary<string, Dictionary<string, DiscEntry>> _loaded = [];
@@ -33,7 +34,11 @@ public sealed partial class DiscDatabase(string artworkRoot, HttpClient http)
     {
         if (string.IsNullOrWhiteSpace(productCode) || !Lists.ContainsKey(systemId)) return null;
         var map = await LoadAsync(systemId, ct);
-        return map != null && map.TryGetValue(Normalize(productCode), out var e) ? e : null;
+        if (map is null) return null;
+        var code = Normalize(productCode);
+        if (map.TryGetValue(code, out var e)) return e;
+        // US Dreamcast discs: the disc says "MK-51100", the list just "51100".
+        return code.StartsWith("MK-") && map.TryGetValue(code[3..], out e) ? e : null;
     }
 
     private async Task<Dictionary<string, DiscEntry>?> LoadAsync(string systemId, CancellationToken ct)

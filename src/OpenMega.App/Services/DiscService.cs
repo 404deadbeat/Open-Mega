@@ -32,6 +32,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
 
     public async Task<string?> PlayNow(DiscInfo disc, Action<string> progress, CancellationToken ct)
     {
+        if (disc.SystemId == "dreamcast") return await PlayDreamcast(disc, ct);
         if (Unsupported(disc) is { } why) return why;
         try
         {
@@ -124,8 +125,23 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
     private string? Play(string cue, DiscInfo disc, string title, long? gameId) =>
         launcher.Play(cue, disc.SystemId!, title, gameId, profileId());
 
+    /// <summary>
+    /// A PC drive can't read a Dreamcast disc's game area, so "play from disc" starts the copy of the
+    /// same game in the library (matched by name), if there is one.
+    /// </summary>
+    private async Task<string?> PlayDreamcast(DiscInfo disc, CancellationToken ct)
+    {
+        var entry = await Lookup(disc, ct);
+        var title = GameArt.FromFileTitle(NameFor(disc, entry)).Title;
+        var copies = library.GetLibrary(profileId()).Where(e => e.Game.SystemId == "dreamcast" && !string.IsNullOrEmpty(e.Game.FilePath)).ToList();
+        if (GameArt.Best(title, null, copies.Select(e => e.Game.Title)) is { } match && copies.First(e => e.Game.Title == match) is var copy)
+            return launcher.Play(copy.Game.FilePath!, "dreamcast", copy.Game.Title, copy.Game.Id, profileId());
+        return $"A PC drive can't read the game part of a Dreamcast disc. Add your copy of {title} to the library and this plays it.";
+    }
+
     private static string? Unsupported(DiscInfo disc) => disc.SystemId switch
     {
+        "dreamcast" => "A PC drive can't read the game part of a Dreamcast disc, so it can't be copied.",
         null => $"O-Mega can't tell which system this disc is for ({disc.SystemName}).",
         var s when !Supported.Contains(s) => $"{KnownSystems.Get(s).Name} discs can't be played yet. PlayStation discs can.",
         _ => null,

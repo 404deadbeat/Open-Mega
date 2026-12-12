@@ -115,6 +115,10 @@
                                     <Border Classes="glyph" Margin="28,0,0,0"><TextBlock Text="X" /></Border>
                                     <TextBlock Text="{Binding HeroSaveText}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,28,0" IsVisible="{Binding HeroCanEject}">
+                                    <Border Classes="glyph"><TextBlock Text="Y" /></Border>
+                                    <TextBlock Text="Eject" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasHeroSwap}">
                                     <Border Classes="glyph"><TextBlock Text="LB" FontSize="11" /></Border>
                                     <Border Classes="glyph"><TextBlock Text="RB" FontSize="11" /></Border>
@@ -254,7 +258,7 @@
                     </ItemsControl>
                     <TextBlock Text="{Binding GameOptionsNote}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" Margin="4,6,0,0"
                                IsVisible="{Binding GameOptionsNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBlock Text="A choose · ↑↓ move · B back" FontSize="14" Foreground="{StaticResource OmTextMuted}" Margin="4,10,0,0" />
+                    <TextBlock Text="{Binding GameOptionsHint}" FontSize="14" Foreground="{StaticResource OmTextMuted}" Margin="4,10,0,0" />
                 </StackPanel>
             </Border>
         </Border>

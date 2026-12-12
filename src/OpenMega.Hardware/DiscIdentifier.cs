@@ -45,7 +45,7 @@ public static partial class DiscIdentifier
             // Dreamcast: a PC drive reads only the small first area of a GD-ROM (this header);
             // the game itself is in an area it can't read. Recognised, not played from here.
             if (Ascii(s, 0x00, 16).StartsWith("SEGA SEGAKATANA"))
-                return new DiscInfo(drive, label, null, "Sega Dreamcast",
+                return new DiscInfo(drive, label, "dreamcast", "Sega Dreamcast",
                     NullIfEmpty(Ascii(s, 0x40, 10)), NullIfEmpty(Ascii(s, 0x80, 128)) ?? label);
             if (Ascii(s, 0x00, 16).StartsWith("SEGADISCSYSTEM"))
                 return new DiscInfo(drive, label, "segacd", KnownSystems.Get("segacd").Name,
