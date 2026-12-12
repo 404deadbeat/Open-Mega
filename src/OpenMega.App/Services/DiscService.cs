@@ -43,7 +43,8 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
                 return Play(saved, disc, title, library.GetLibrary(profileId()).FirstOrDefault(e => Same(e.Game.FilePath, saved))?.Game.Id);
 
             var cacheFolder = Path.Combine(dataRoot, "Cache", "Disc");
-            var cached = Path.Combine(cacheFolder, $"{Code(disc)}.cue");
+            // Same name as the saved copy, so RetroArch keeps one save file whether it plays from here or the library.
+            var cached = Path.Combine(cacheFolder, $"{Safe(name)} ({Code(disc)}).cue");
             if (!File.Exists(cached))
             {
                 Directory.CreateDirectory(cacheFolder);
@@ -71,7 +72,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
             var bin = Path.Combine(folder, $"{Safe(name)} ({Code(disc)}).bin");
 
             // Played already? The checked copy in the cache moves into the library.
-            var cached = Path.Combine(dataRoot, "Cache", "Disc", $"{Code(disc)}.bin");
+            var cached = Path.Combine(dataRoot, "Cache", "Disc", $"{Safe(name)} ({Code(disc)}).bin");
             if (File.Exists(cached) && File.Exists(Path.ChangeExtension(cached, ".cue")))
             {
                 progress("Saving…");
