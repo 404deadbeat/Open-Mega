@@ -170,6 +170,14 @@ public sealed partial class RemixLink : IDisposable
                         if (answered != _answering) { _answering = answered; Log(answered ? "answering again" : "stopped answering"); }
                         nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
                     }
+                    // Controllers are only read through the N64 module (the only one seen with them). Other modules
+                    // answer the read with "Command Error", so they get just the status check above.
+                    if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (_connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
+                        Thread.Sleep(50);
+                        continue;
+                    }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
                     // (No Sleep here: Windows rounds short sleeps up to ~15.6 ms.)
@@ -197,13 +205,26 @@ public sealed partial class RemixLink : IDisposable
     /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
     public static string? LogPath { get; set; }
 
+    private string? _lastSaid;
+    private int _repeats;
+
+    /// <summary>Notes a message from the Remix; the same message over and over is noted once, with a count.</summary>
+    private void LogSaid(string s)
+    {
+        if (s == _lastSaid) { _repeats++; return; }
+        if (_repeats > 0) Log($"  (said that {_repeats} more time{(_repeats == 1 ? "" : "s")})");
+        _lastSaid = s;
+        _repeats = 0;
+        Log($"says: {s}");
+    }
+
     private static void Log(string line)
     {
         if (LogPath is null) return;
         try
         {
             var info = new FileInfo(LogPath);
-            if (info.Exists && info.Length > 256 * 1024) info.Delete();
+            if (info.Exists && info.Length > 256 * 1024) File.Move(LogPath, Path.ChangeExtension(LogPath, ".old.log"), overwrite: true); // keep the last one
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
             File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {line}\n");
         }
@@ -504,8 +525,16 @@ public sealed partial class RemixLink : IDisposable
     private void OnText(string s)
     {
         lock (_textLog) _textLog.Append(s).Append('\n');
-        Log($"says: {s}"); // every message the Remix sends (module swaps, cartridges), to learn how it reports them
+        LogSaid(s); // every message the Remix sends (module swaps, cartridges), to learn how it reports them
         var changed = false;
+        // A module was put in (or the Remix restarted): it starts over and then names the new module.
+        if (s.Contains("Initializing Hardware", StringComparison.OrdinalIgnoreCase) && (ModuleType != null || CartridgeInserted))
+        {
+            ModuleType = null;
+            CartridgeInserted = false;
+            _connectedPorts = [];
+            changed = true;
+        }
         if (EmType().Match(s) is { Success: true } m && ModuleType != m.Groups[1].Value)
         {
             ModuleType = m.Groups[1].Value;
