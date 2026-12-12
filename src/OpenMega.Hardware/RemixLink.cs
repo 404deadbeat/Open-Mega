@@ -50,6 +50,8 @@ public enum SnesButtons : ushort
 ///   0x17 0x00 controller info for the 4 ports → 19 0D + 3 bytes per port (FF FF FF = empty,
 ///             05 00 xx = N64 controller) + status byte.
 ///   0x17 0x0F read controllers → 19 LEN + 4 bytes per connected controller + status byte.
+///   0x06      → 07: turns the SNES module's controller reports on. Needed before 0x11 answers, and again
+///             after a cartridge read (the Polymega app sends it then too).
 ///   0x11      SNES module (EM02) controllers → AB 21 + 2 bytes per port (2 ports), active low: 00 00 = no pad,
 ///             FF FF = nothing pressed. Second byte B Y Select Start Up Down Left Right (bit 7..0), first byte
 ///             A X L R (bit 7..4). The Polymega app sends it ~50 times a second during a game
@@ -61,7 +63,7 @@ public enum SnesButtons : ushort
 ///             (N64 cartridges start at 0x10000000). The bytes arrive on port A.
 ///
 /// This class sends ONLY what the Polymega app was seen sending:
-///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + N64 controllers), 0x11 (SNES controllers);
+///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + N64 controllers), 06 + 0x11 (SNES controllers);
 ///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 or SNES cartridge
 ///                (SNES: then 01 00, as the Polymega app sends after reading),
 ///                (<see cref="ReadCartridge"/>), only when the user asks to play or save it.
@@ -73,6 +75,12 @@ public sealed partial class RemixLink : IDisposable
     private static readonly byte[] InfoCommand = [0x17, 0x00];
     private static readonly byte[] PollCommand = [0x17, 0x0F];
     private static readonly byte[] SnesPollCommand = [0x11];
+    /// <summary>Turns the SNES module's controller reports on (answered 07); until then 11 gets no answer.</summary>
+    private static readonly byte[] SnesPadsOnCommand = [0x06];
+    /// <summary>06 has been sent to the SNES module since it was put in or a cartridge was read; and 11s unanswered since.</summary>
+    private volatile bool _snesPadsOn;
+    private int _snesUnanswered;
+    private long _snesPadsOnAt;
 
     private readonly Lock _gate = new();
     /// <summary>Held by whoever is using the serial port: the poll loop, or a cartridge read.</summary>
@@ -231,8 +239,20 @@ public sealed partial class RemixLink : IDisposable
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
                     // (No Sleep here: Windows rounds short sleeps up to ~15.6 ms.)
                     var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (snes && !_snesPadsOn && Environment.TickCount64 - _snesPadsOnAt > 1000)
+                    {
+                        _snesPadsOnAt = Environment.TickCount64;
+                        Send(port, SnesPadsOnCommand);
+                        ReadFor(port, 100);
+                        _snesPadsOn = true;
+                        _snesUnanswered = 0;
+                        Log("SNES controller reports on (06)");
+                    }
+                    var polled = _replies;
                     Send(port, snes ? SnesPollCommand : PollCommand);
                     WaitForReply(port, 30);
+                    // No answers for a while (the module was swapped, or a cartridge read switched reports off): 06 again.
+                    if (snes && (_replies == polled ? ++_snesUnanswered : _snesUnanswered = 0) >= 10) _snesPadsOn = false;
                     PollTimes?.Add(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                     if (port.LatencyMs > 1) Thread.Sleep(1); // COM-port fallback: replies take 16 ms anyway
                 }
@@ -434,6 +454,7 @@ public sealed partial class RemixLink : IDisposable
             var result = work(port, data);
             // 01 00: the Polymega app sends it once it has finished reading a SNES cartridge.
             if (snes) { Send(port, [0x01, 0x00]); ReadFor(port, 300); }
+            _snesPadsOn = false; // the Polymega app sends 06 again after a read
             return result;
         }
         finally
@@ -672,6 +693,7 @@ public sealed partial class RemixLink : IDisposable
         {
             ModuleType = m.Groups[1].Value;
             Log($"module now {ModuleType}");
+            _snesPadsOn = false;
             changed = true;
         }
         if (s.Contains("Game Inserted", StringComparison.OrdinalIgnoreCase) && !CartridgeInserted) { CartridgeInserted = true; changed = true; }
