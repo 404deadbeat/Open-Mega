@@ -37,13 +37,14 @@ public sealed class OpenMegaLogo : Viewbox
     {
         var markSize = OpenMegaMark.Grid * _markScale;
         var textX = markSize + 7;
-        var lift = Math.Max(0, (markSize - OpenMegaMark.Grid) / 2); // the words sit level with the middle of a bigger mark
         var textY = 2.0;
+        // A bigger mark: the letters are centred on its M (rows 7 to 16 of the mark's grid).
+        var lift = _markScale > 1 ? 2 + 11.5 * _markScale - (textY + 3.5 * Cell) - 0.7 : 0; // 0.7: the drop shadow
         var openW = PixelArt.MeasureWord("O-", Cell); // "O-" in the cyan of the old "OPEN"
         var megaX = textX + openW + 1 * Cell;
         var totalW = megaX + PixelArt.MeasureWord("MEGA", Cell) - textX;
 
-        var root = new Canvas { Width = textX + totalW + 8, Height = 28 + 2 * lift };
+        var root = new Canvas { Width = textX + totalW + 8, Height = Math.Max(28 + lift, 4 + markSize) };
 
         OpenMegaMark.Draw(root, 0, 2, _markScale, scanlines: true);
 
