@@ -81,6 +81,7 @@ public sealed partial class RemixLink : IDisposable
     private volatile bool _snesPadsOn;
     private int _snesUnanswered;
     private long _snesPadsOnAt;
+    private readonly SnesButtons[] _snesHeld = new SnesButtons[2];
 
     private readonly Lock _gate = new();
     /// <summary>Held by whoever is using the serial port: the poll loop, or a cartridge read.</summary>
@@ -760,7 +761,14 @@ public sealed partial class RemixLink : IDisposable
         foreach (var portNo in _connectedPorts)
         {
             var (hi, lo) = readings[portNo - 1];
-            PadState?.Invoke(new RemixPadState(portNo, 0, 0, 0, 0, SnesPressed(hi, lo), IsSnes: true));
+            var held = SnesPressed(hi, lo);
+            // Button changes go in the log by name, to check a pad: "SNES pad 1: A+Right".
+            if (_snesHeld[portNo - 1] != held)
+            {
+                _snesHeld[portNo - 1] = held;
+                Log($"SNES pad {portNo}: {(held == SnesButtons.None ? "released" : held.ToString().Replace(", ", "+"))}");
+            }
+            PadState?.Invoke(new RemixPadState(portNo, 0, 0, 0, 0, held, IsSnes: true));
         }
     }
 
