@@ -16,6 +16,13 @@ public sealed class TileArt(GameArt art)
     /// <summary>The console's photo with a see-through background, or null.</summary>
     public Task<Bitmap?> Console(string systemId) => _cache.GetOrAdd("console|" + systemId, _ => Task.Run(async () =>
     {
+        // The player's own photo first.
+        var custom = art.CustomConsolePhotoPath(systemId);
+        if (File.Exists(custom))
+        {
+            try { return new Bitmap(custom); }
+            catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException) { }
+        }
         var path = art.ConsolePhotoPath(systemId);
         if (!File.Exists(path))
         {
@@ -93,6 +100,25 @@ public sealed class TileArt(GameArt art)
         art.ForgetLists(systemId);
         _cache.TryRemove($"box|{systemId}|{libraryTitle}", out _);
         return BoxArt(systemId, libraryTitle);
+    }
+
+    public bool HasConsolePhoto(string systemId) => File.Exists(art.CustomConsolePhotoPath(systemId));
+
+    /// <summary>Uses a picture from a file on a system's tile (kept as PNG).</summary>
+    public Task<Bitmap?> UseConsolePhoto(string systemId, string file)
+    {
+        var path = art.CustomConsolePhotoPath(systemId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var bmp = new Bitmap(file)) bmp.Save(path);
+        _cache.TryRemove("console|" + systemId, out _);
+        return Console(systemId);
+    }
+
+    public Task<Bitmap?> RemoveConsolePhoto(string systemId)
+    {
+        try { File.Delete(art.CustomConsolePhotoPath(systemId)); } catch (IOException) { }
+        _cache.TryRemove("console|" + systemId, out _);
+        return Console(systemId);
     }
 
     /// <summary>Uses a picture from a file as the game's box art (any common image type; kept as PNG).</summary>

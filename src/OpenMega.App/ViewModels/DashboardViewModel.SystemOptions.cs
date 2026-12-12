@@ -38,7 +38,7 @@ public partial class DashboardViewModel
             {
                 GameOptions.Add(new ChoiceViewModel("Choose logo from a file", "A picture on this PC, shown on this tile", () => _ = ChooseCompanyLogo(c, logos)));
                 if (logos.HasCompanyLogo(c.Company))
-                    GameOptions.Add(new ChoiceViewModel("Remove my logo", "Show the name again", () => _ = SetCompanyLogo(c, logos.RemoveCompanyLogo(c.Company), $"{c.Company}: logo removed")));
+                    GameOptions.Add(new ChoiceViewModel("Remove logo", "Show the name instead", () => _ = SetCompanyLogo(c, logos.RemoveCompanyLogo(c.Company), $"{c.Company}: logo removed")));
             }
             GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
             GameOptionIndex = -1;
@@ -59,6 +59,12 @@ public partial class DashboardViewModel
             GameOptions.Add(new ChoiceViewModel("BIOS files", BiosSummary(bios), () => OpenBiosList(s.System)));
         else
             GameOptions.Add(new ChoiceViewModel("BIOS files", $"{s.System.ShortName} games don't need a BIOS", () => GameOptionsNote = $"The {s.System.Name} emulator doesn't need a BIOS file."));
+        if (TileArt is { } photos)
+        {
+            GameOptions.Add(new ChoiceViewModel("Choose photo from a file", "A picture on this PC, shown on this tile", () => _ = ChooseSystemPhoto(s, photos)));
+            if (photos.HasConsolePhoto(s.System.Id))
+                GameOptions.Add(new ChoiceViewModel("Remove my photo", "Go back to the console photo", () => _ = SetTilePicture(s, photos.RemoveConsolePhoto(s.System.Id), $"{s.System.ShortName}: photo removed")));
+        }
         GameOptions.Add(new ChoiceViewModel("Sort systems", SortByCompany ? "Now: by company" : "Now: as they are", OpenSortChoice));
         GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
         GameOptionIndex = -1;
@@ -154,9 +160,18 @@ public partial class DashboardViewModel
         catch (Exception ex) { GameOptionsNote = "Couldn't use that picture: " + ex.Message; }
     }
 
-    private async Task SetCompanyLogo(CompanyTileViewModel c, Task<Avalonia.Media.Imaging.Bitmap?> load, string done)
+    private async Task ChooseSystemPhoto(SystemTileViewModel s, OpenMega.App.Services.TileArt photos)
     {
-        c.Picture = await load;
+        if (PickImage is null || await PickImage() is not { } file) return;
+        try { await SetTilePicture(s, photos.UseConsolePhoto(s.System.Id, file), $"{s.System.ShortName}: new photo"); }
+        catch (Exception ex) { GameOptionsNote = "Couldn't use that picture: " + ex.Message; }
+    }
+
+    private Task SetCompanyLogo(CompanyTileViewModel c, Task<Avalonia.Media.Imaging.Bitmap?> load, string done) => SetTilePicture(c, load, done);
+
+    private async Task SetTilePicture(TileViewModel tile, Task<Avalonia.Media.Imaging.Bitmap?> load, string done)
+    {
+        tile.Picture = await load;
         CloseGameOptions();
         ShowStatus(done);
     }
