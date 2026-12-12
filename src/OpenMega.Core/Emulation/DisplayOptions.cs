@@ -144,6 +144,10 @@ public static class CoreOptions
                 o["mupen64plus-aspect"] = "4:3";
                 var level = d.Resolution > 0 ? d.Resolution : 3;
                 o["mupen64plus-43screensize"] = level switch { 1 => "640x480", 2 => "1280x960", 4 => "2880x2160", _ => "1920x1440" };
+                // Above the original resolution, logos and text drawn as 2D pictures come apart in strips
+                // (1080°'s title: dotted lines through the logo). Draw them at the N64's own resolution, lined up.
+                o["mupen64plus-EnableNativeResTexrects"] = "Optimized";
+                o["mupen64plus-CorrectTexrectCoords"] = "Auto";
                 break;
             case "saturn":
                 // Without a Saturn BIOS file in RetroArch's system folder, use the emulator's built-in one.
