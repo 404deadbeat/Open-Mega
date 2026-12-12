@@ -467,6 +467,9 @@ public sealed class GameLauncher : IDisposable
         // N64: RetroArch crashes about two seconds into every game. GameCube (Dolphin): with cheats applied
         // after loading as well, Dolphin crashes as the disc boots.
         if (systemId is "n64" or "gamecube") o["run_ahead_enabled"] = "false";
+        // Hard GPU sync (also from the user's retroarch.cfg) waits for the graphics card every frame: cheap for
+        // light systems, but it slows GameCube games down.
+        if (systemId == "gamecube") o["video_hard_sync"] = "false";
 
         var lines = File.Exists(source) ? File.ReadAllLines(source).ToList() : [];
         var stateDir = ReadSetting(lines, "savestate_directory") ?? ":\\states";

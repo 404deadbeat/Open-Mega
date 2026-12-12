@@ -39,3 +39,14 @@ public class BiosChoiceTests
         Assert.False(BiosChoice.CanChoose("saturn", "saturn_bios.bin")); // YabaSanshiro's file: no region setting
     }
 }
+
+public class GameCubeOptionsTests
+{
+    [Fact]
+    public void GameCube_builds_shaders_in_the_background()
+    {
+        Assert.Equal(("dolphin", "dolphin-emu"), OpenMega.Core.Emulation.CoreOptions.CoreFor("gamecube"));
+        var o = OpenMega.Core.Emulation.CoreOptions.For("gamecube", new OpenMega.Core.Emulation.DisplayOptions());
+        Assert.Equal("2", o["dolphin_shader_compilation_mode"]);
+    }
+}

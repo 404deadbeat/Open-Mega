@@ -121,6 +121,7 @@ public static class CoreOptions
     {
         "n64" => ("mupen64plus_next", "Mupen64Plus-Next"),
         "ps1" => ("mednafen_psx_hw", "Beetle PSX HW"),
+        "gamecube" => ("dolphin", "dolphin-emu"),
         _ => null,
     };
 
@@ -147,6 +148,11 @@ public static class CoreOptions
                 // (1080°'s title: dotted lines through the logo). Draw them at the N64's own resolution, lined up.
                 o["mupen64plus-EnableNativeResTexrects"] = "Optimized";
                 o["mupen64plus-CorrectTexrectCoords"] = "Auto";
+                break;
+            case "gamecube":
+                // Async UberShaders: new effects are drawn at once while their fast shader is built in the
+                // background, instead of the game stopping to build it (the stutter of "Synchronous", 0).
+                o["dolphin_shader_compilation_mode"] = "2";
                 break;
             case "ps1" when d.Resolution > 0:
                 o["beetle_psx_hw_internal_resolution"] = d.Resolution switch { 1 => "1x(native)", 2 => "2x", 3 => "4x", _ => "8x" };
