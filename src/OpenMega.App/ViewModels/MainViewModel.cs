@@ -98,6 +98,7 @@ public partial class MainViewModel : ViewModelBase
             registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
         UseOwnRetroArch(registry, dataRoot);
         AddNewRetroArchCores(registry);
+        AddOwnStandalone(registry, Path.Combine(dataRoot, "Emulators", "xemu", "xemu.exe"));
         Emulators = new EmulatorsViewModel(registry);
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
@@ -242,6 +243,16 @@ public partial class MainViewModel : ViewModelBase
             changed = true;
         }
         if (changed) registry.Save(list);
+    }
+
+    /// <summary>A standalone emulator OpenMega installed itself (Data\Emulators\…), added once.</summary>
+    private static void AddOwnStandalone(OpenMega.Core.Emulation.EmulatorRegistry registry, string program)
+    {
+        if (!File.Exists(program)) return;
+        var list = registry.Load();
+        if (list.Any(e => string.Equals(e.Program, program, StringComparison.OrdinalIgnoreCase))) return;
+        list.Add(OpenMega.Core.Emulation.EmulatorPresets.For(program));
+        registry.Save(list);
     }
 
     /// <summary>
