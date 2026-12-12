@@ -8,6 +8,8 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource OmBackground}">
 
-    <ContentControl Content="{Binding CurrentPage}" />
+    <Grid x:Name="Root">
+        <ContentControl Content="{Binding CurrentPage}" />
+    </Grid>
 
 </Window>

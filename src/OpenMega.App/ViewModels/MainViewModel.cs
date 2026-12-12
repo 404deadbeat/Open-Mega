@@ -284,8 +284,12 @@ public partial class MainViewModel : ViewModelBase
         GameMenuShown?.Invoke(false);
     }
 
+    /// <summary>Gets first look at every input; returns true to swallow it.</summary>
+    public Func<bool>? InputGate { get; set; }
+
     public void HandleInput(InputAction action)
     {
+        if (InputGate?.Invoke() == true) return; // the intro took it (to skip)
         if (Environment.GetEnvironmentVariable("OPENMEGA_TRACE") is { Length: > 0 } trace)
             File.AppendAllText(trace, $"{DateTime.Now:HH:mm:ss.fff} {action} playing={Launcher.IsPlaying} menu={GameMenuVisible} page={CurrentPage.GetType().Name}\n");
         // While a game runs, controllers belong to the game, except Right + Start for the in-game menu.

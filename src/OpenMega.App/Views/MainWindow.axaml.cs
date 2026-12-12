@@ -14,6 +14,15 @@ namespace OpenMega.App.Views;
 public partial class MainWindow : Window
 {
     private readonly ISettingsStore? _settings;
+    private OpenMega.App.Controls.IntroOverlay? _intro;
+
+    /// <summary>While the intro plays, any button or key skips it.</summary>
+    public bool SkipIntro()
+    {
+        if (_intro == null) return false;
+        _intro.Skip();
+        return true;
+    }
 
     public MainWindow() => InitializeComponent();
 
@@ -40,12 +49,22 @@ public partial class MainWindow : Window
 
         if (o.Width is null) Opened += (_, _) => ApplyDisplay();
 
+        // The intro, only when the app opens (not for test runs, and not if turned off in Settings).
+        if ((o.ScreenshotPath is null && o.Play is null || Environment.GetEnvironmentVariable("OPENMEGA_INTRO") == "1") && settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.IntroKey) != "false")
+        {
+            _intro = new OpenMega.App.Controls.IntroOverlay();
+            Root.Children.Add(_intro);
+            _intro.Finished += () => { Root.Children.Remove(_intro); _intro = null; };
+            Opened += async (_, _) => { if (_intro != null) await _intro.Play(); };
+        }
+
         if (o.ScreenshotPath is { } shot)
             Opened += async (_, _) => await TakeScreenshotAndExit(shot);
     }
 
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
+        if (SkipIntro()) { e.Handled = true; return; }
         if (e.Key == Key.F11)
         {
             SetFullscreen(WindowState != WindowState.FullScreen);

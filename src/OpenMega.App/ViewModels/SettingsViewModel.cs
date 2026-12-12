@@ -21,6 +21,7 @@ public partial class SettingRowViewModel(string section, string title, string de
 public partial class SettingsViewModel : ViewModelBase, IInputHandler
 {
     public const string FullscreenKey = "video.fullscreen";
+    public const string IntroKey = "app.intro";
     public const string Clock24Key = "ui.clock24";
     public const string RemixLinkKey = "remix.link";
     public const string ArtKey = "art.download";
@@ -30,7 +31,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _clock, _art, _folders, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -59,12 +60,13 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor OpenMega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
+        _intro = new("", "Intro", "Play the OpenMega intro when the app opens. Any button skips it.", ToggleIntro);
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _clock, _art, _folders, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _demo, _data }) Rows.Add(r);
 
         var version = typeof(SettingsViewModel).Assembly
             .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
@@ -76,6 +78,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     public bool Clock24 => _settings.Get(ISettingsStore.GlobalScope, Clock24Key) == "true";
     private bool RemixLink => _settings.Get(ISettingsStore.GlobalScope, RemixLinkKey) != "false";
     public bool ArtOn => _settings.Get(ISettingsStore.GlobalScope, ArtKey) != "false";
+    private bool IntroOn => _settings.Get(ISettingsStore.GlobalScope, IntroKey) != "false";
     private bool Fullscreen => _settings.Get(ISettingsStore.GlobalScope, FullscreenKey) == "true";
 
     /// <summary>Supplies the "N controllers connected" text for the Controls row.</summary>
@@ -90,6 +93,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _remix.Value = RemixLink ? "On" : "Off";
         _fullscreen.Value = Fullscreen ? "On" : "Off";
         RefreshDisplay();
+        _intro.Value = IntroOn ? "On" : "Off";
         _clock.Value = Clock24 ? "On" : "Off";
         _art.Value = ArtOn ? "On" : "Off";
         _folders.Value = _library.GetLibraryFolders().Count is var n and > 0 ? $"{n} folder{(n == 1 ? "" : "s")}" : "None yet";
@@ -137,6 +141,13 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _settings.Set(ISettingsStore.GlobalScope, ArtKey, on ? "true" : "false");
         _art.Value = on ? "On" : "Off";
         Message = on ? "Pictures of games in the Remix will be downloaded when needed." : "OpenMega won't download pictures. Ones already downloaded still show.";
+    }
+
+    private void ToggleIntro()
+    {
+        var on = !IntroOn;
+        _settings.Set(ISettingsStore.GlobalScope, IntroKey, on ? "true" : "false");
+        _intro.Value = on ? "On" : "Off";
     }
 
     private void ToggleClock()
