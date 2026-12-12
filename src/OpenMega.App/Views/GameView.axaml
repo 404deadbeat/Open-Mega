@@ -17,7 +17,7 @@
                 <TextBlock Text="{Binding SystemName}" FontSize="18" Foreground="{StaticResource OmTextMuted}" HorizontalAlignment="Center" />
                 <ProgressBar IsIndeterminate="True" Width="320" Height="6" Margin="0,18,0,0" Foreground="{StaticResource OmAccent}" />
                 <TextBlock Text="{Binding LoadingText}" FontSize="15" Foreground="{StaticResource OmTextDim}" HorizontalAlignment="Center" />
-                <TextBlock Text="Press Right + A together for the menu" FontSize="15" Foreground="{StaticResource OmTextDim}" HorizontalAlignment="Center" Margin="0,30,0,0" />
+                <TextBlock Text="Press Right + Start together for the menu" FontSize="15" Foreground="{StaticResource OmTextDim}" HorizontalAlignment="Center" Margin="0,30,0,0" />
             </StackPanel>
         </Grid>
     </Grid>

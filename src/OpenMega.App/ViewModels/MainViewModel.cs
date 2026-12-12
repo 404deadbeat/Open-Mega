@@ -34,7 +34,7 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>The game screen (Windows): the emulator's picture inside OpenMega.</summary>
     public ViewModelBase? Game { get; }
-    /// <summary>The Right + A menu over a running game.</summary>
+    /// <summary>The Right + Start menu over a running game.</summary>
     public GameMenuViewModel GameMenu { get; }
     public bool GameMenuVisible { get; private set; }
     /// <summary>The window shows (true) or hides (false) the in-game menu.</summary>
@@ -288,7 +288,7 @@ public partial class MainViewModel : ViewModelBase
     {
         if (Environment.GetEnvironmentVariable("OPENMEGA_TRACE") is { Length: > 0 } trace)
             File.AppendAllText(trace, $"{DateTime.Now:HH:mm:ss.fff} {action} playing={Launcher.IsPlaying} menu={GameMenuVisible} page={CurrentPage.GetType().Name}\n");
-        // While a game runs, controllers belong to the game, except Right + A for the in-game menu.
+        // While a game runs, controllers belong to the game, except Right + Start for the in-game menu.
         if (Launcher.IsPlaying)
         {
             if (GameMenuVisible) GameMenu.HandleInput(action);

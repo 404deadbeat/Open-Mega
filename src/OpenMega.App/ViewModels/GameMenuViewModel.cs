@@ -25,7 +25,7 @@ public partial class GameMenuTile : ObservableObject
 }
 
 /// <summary>
-/// The menu that opens over a game with Right + A: a row of tiles, and a second row for
+/// The menu that opens over a game with Right + Start: a row of tiles, and a second row for
 /// save slots and display choices.
 /// </summary>
 public partial class GameMenuViewModel : ViewModelBase

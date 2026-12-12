@@ -27,7 +27,7 @@ public sealed class KeyBindings(ISettingsStore settings)
         (InputAction.Menu, "Hardware Center (Start)"),
         (InputAction.AddGames, "Add Games (View)"),
         (InputAction.Save, "Save cart / disc to this PC (X)"),
-        (InputAction.GameMenu, "In-game menu (Right + A)"),
+        (InputAction.GameMenu, "In-game menu (Right + Start)"),
     ];
 
     private static readonly Dictionary<InputAction, Key[]> Defaults = new()
