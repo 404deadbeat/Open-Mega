@@ -3,6 +3,7 @@ using Nefarius.ViGEm.Client.Exceptions;
 using Nefarius.ViGEm.Client.Targets;
 using Nefarius.ViGEm.Client.Targets.Xbox360;
 using Nefarius.ViGEm.Client.Targets.Xbox360.Exceptions;
+using System.Runtime.InteropServices;
 using OpenMega.Core.Emulation;
 
 namespace OpenMega.App.Input;
@@ -52,23 +53,58 @@ public sealed class VirtualPads : IDisposable
                 pad.AutoSubmitReport = false;
                 pad.Connect();
                 _pads.Add(pad);
-                slots.Add(WaitForSlot(pad));
+                slots.Add(FindSlot(pad, i, slots));
             }
             Slots = slots;
             return slots;
         }
     }
 
-    private static int WaitForSlot(IXbox360Controller pad)
+    /// <summary>
+    /// Which XInput slot the new controller really got. ViGEmBus's own answer (UserIndex) can be wrong when
+    /// a Bluetooth Xbox controller is connected (it said 0; the presses came in on 1), so this looks: it puts
+    /// a tiny, unique value on the left stick (far inside every dead zone), finds the slot showing it, and
+    /// clears it again. Done before the game starts.
+    /// </summary>
+    private static int FindSlot(IXbox360Controller pad, int nth, List<int> taken)
     {
-        // Windows gives the new controller its XInput number a moment after it's plugged in.
-        for (var tries = 0; tries < 50; tries++)
+        var marker = (short)(1201 + nth * 37);
+        pad.SetAxisValue(Xbox360Axis.LeftThumbX, marker);
+        pad.SetAxisValue(Xbox360Axis.LeftThumbY, (short)-marker);
+        try
         {
+            for (var tries = 0; tries < 75; tries++) // up to ~1.5 s: Windows numbers a new controller a moment after it's plugged in
+            {
+                pad.SubmitReport();
+                for (uint slot = 0; slot < 4; slot++)
+                    if (!taken.Contains((int)slot) && XInputGetState(slot, out var s) == 0
+                        && s.ThumbLX == marker && s.ThumbLY == -marker)
+                        return (int)slot;
+                Thread.Sleep(20);
+            }
+            // Not seen: fall back on what the driver says.
             try { return pad.UserIndex; }
-            catch (Exception e) when (e is Xbox360UserIndexNotReportedException or InvalidOperationException) { Thread.Sleep(20); }
+            catch (Exception e) when (e is Xbox360UserIndexNotReportedException or InvalidOperationException) { return -1; }
         }
-        return -1;
+        finally
+        {
+            pad.SetAxisValue(Xbox360Axis.LeftThumbX, 0);
+            pad.SetAxisValue(Xbox360Axis.LeftThumbY, 0);
+            pad.SubmitReport();
+        }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputState
+    {
+        public uint PacketNumber;
+        public ushort Buttons;
+        public byte LeftTrigger, RightTrigger;
+        public short ThumbLX, ThumbLY, ThumbRX, ThumbRY;
+    }
+
+    [DllImport("xinput1_4.dll")]
+    private static extern uint XInputGetState(uint userIndex, out XInputState state);
 
     /// <summary>
     /// The state of <paramref name="player"/>'s controller, as RetroPad buttons (RetroArchRemote ids) and
