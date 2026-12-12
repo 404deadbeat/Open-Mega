@@ -59,7 +59,7 @@ public static partial class LibraryScanner
                 system = SystemInsideZip(path, out var ok);
                 if (!ok) unreadable++;
             }
-            else system = SystemByExtension.GetValueOrDefault(ext);
+            else system = NeedsContentCheck(ext) ? SystemFromContent(path, ext) : SystemByExtension.GetValueOrDefault(ext);
             if (system is null) continue;
 
             var name = Path.GetFileNameWithoutExtension(path);
@@ -81,6 +81,34 @@ public static partial class LibraryScanner
 
         progress?.Report(new ScanProgress(seen, best.Count, root));
         return new ScanResult(best, seen, candidates.Count, candidates.Count - best.Count, bad, unreadable);
+    }
+
+    /// <summary>File types several systems (or other programs) use: the file itself says what it is.</summary>
+    private static bool NeedsContentCheck(string ext) =>
+        ext.Equals(".bin", StringComparison.OrdinalIgnoreCase) || ext.Equals(".iso", StringComparison.OrdinalIgnoreCase) || ext.Equals(".md", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Genesis / 32X cartridges say "SEGA" at 0x100 (so a README.md isn't a game); GameCube discs have
+    /// C2 33 9F 3D at 0x1C. Null when the file doesn't say (a CD track .bin, a PC .iso, a text file).
+    /// </summary>
+    public static string? SystemFromContent(string path, string ext)
+    {
+        if (!NeedsContentCheck(ext)) return null;
+        try
+        {
+            using var f = File.OpenRead(path);
+            var head = new byte[0x110];
+            var n = f.Read(head, 0, head.Length);
+            if (ext.Equals(".iso", StringComparison.OrdinalIgnoreCase))
+                return n >= 0x20 && head[0x1C] == 0xC2 && head[0x1D] == 0x33 && head[0x1E] == 0x9F && head[0x1F] == 0x3D ? "gamecube" : null;
+            // Cartridges are small; a CD track .bin is hundreds of MB.
+            if (f.Length > 16 * 1024 * 1024 || n < 0x110) return null;
+            var sega = System.Text.Encoding.ASCII.GetString(head, 0x100, 16);
+            if (!sega.StartsWith("SEGA", StringComparison.Ordinal) && !sega.StartsWith(" SEGA", StringComparison.Ordinal)) return null;
+            return sega.Contains("32X", StringComparison.Ordinal) ? "sega32x" : "genesis";
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     private static string? SystemInsideZip(string path, out bool readable)

@@ -25,6 +25,30 @@ public sealed class ScannerTests(ITestOutputHelper output)
     public void Flags_bad_dumps(string file, bool bad) => Assert.Equal(bad, LibraryScanner.IsBadDump(file));
 
     [Fact]
+    public void Ambiguous_files_are_identified_by_their_contents()
+    {
+        var dir = Directory.CreateTempSubdirectory("om-scan-").FullName;
+        try
+        {
+            byte[] Cart(string at100) { var b = new byte[0x8000]; System.Text.Encoding.ASCII.GetBytes(at100).CopyTo(b, 0x100); return b; }
+            File.WriteAllBytes(Path.Combine(dir, "Sonic (U) [!].bin"), Cart("SEGA GENESIS    "));
+            File.WriteAllBytes(Path.Combine(dir, "Knuckles Chaotix (U) [!].bin"), Cart("SEGA 32X        "));
+            File.WriteAllBytes(Path.Combine(dir, "Some CD (Track 1).bin"), new byte[0x8000]);
+            File.WriteAllText(Path.Combine(dir, "README.md"), "# Not a Mega Drive game\n" + new string('x', 400));
+            var gc = new byte[0x40]; new byte[] { 0xC2, 0x33, 0x9F, 0x3D }.CopyTo(gc, 0x1C);
+            File.WriteAllBytes(Path.Combine(dir, "Animal Crossing (USA).iso"), gc);
+            File.WriteAllBytes(Path.Combine(dir, "Windows.iso"), new byte[0x40]);
+
+            var found = LibraryScanner.Scan(dir).Games.ToDictionary(g => g.Title, g => g.SystemId);
+            Assert.Equal(3, found.Count);
+            Assert.Equal("genesis", found["Sonic"]);
+            Assert.Equal("sega32x", found["Knuckles Chaotix"]);
+            Assert.Equal("gamecube", found["Animal Crossing"]);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Keeps_best_version_of_each_game()
     {
         var dir = Directory.CreateTempSubdirectory("om-scan-").FullName;
