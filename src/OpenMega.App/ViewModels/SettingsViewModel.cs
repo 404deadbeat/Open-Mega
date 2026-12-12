@@ -58,7 +58,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
         _padMethod = new("", "Remix controllers in games",
-            "Virtual controllers: games see Remix pads as Xbox 360 controllers, and your PC controllers take over when they're unplugged (needs ViGEmBus). Network: RetroArch's built-in way.",
+            "Virtual (needs ViGEmBus): your PC controllers take over when Remix pads unplug. Or Network.",
             TogglePadMethod);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor O-Mega shows on.", () => OpenPicker(PickScreen));
