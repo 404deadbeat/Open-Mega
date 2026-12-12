@@ -34,6 +34,12 @@ public partial class DashboardViewModel
         {
             GameOptionsTitle = c.Company;
             GameOptions.Add(new ChoiceViewModel("Sort systems", "Now: by company", OpenSortChoice));
+            if (TileArt is { } logos)
+            {
+                GameOptions.Add(new ChoiceViewModel("Choose logo from a file", "A picture on this PC, shown on this tile", () => _ = ChooseCompanyLogo(c, logos)));
+                if (logos.HasCompanyLogo(c.Company))
+                    GameOptions.Add(new ChoiceViewModel("Remove my logo", "Show the name again", () => _ = SetCompanyLogo(c, logos.RemoveCompanyLogo(c.Company), $"{c.Company}: logo removed")));
+            }
             GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
             GameOptionIndex = -1;
             GameOptionIndex = 0;
@@ -139,6 +145,20 @@ public partial class DashboardViewModel
         {
             GameOptionsNote = "Couldn't copy it: " + ex.Message;
         }
+    }
+
+    private async Task ChooseCompanyLogo(CompanyTileViewModel c, OpenMega.App.Services.TileArt logos)
+    {
+        if (PickImage is null || await PickImage() is not { } file) return;
+        try { await SetCompanyLogo(c, logos.UseCompanyLogo(c.Company, file), $"{c.Company}: new logo"); }
+        catch (Exception ex) { GameOptionsNote = "Couldn't use that picture: " + ex.Message; }
+    }
+
+    private async Task SetCompanyLogo(CompanyTileViewModel c, Task<Avalonia.Media.Imaging.Bitmap?> load, string done)
+    {
+        c.Picture = await load;
+        CloseGameOptions();
+        ShowStatus(done);
     }
 
     /// <summary>The highlighted system's description and year, when system info is on.</summary>

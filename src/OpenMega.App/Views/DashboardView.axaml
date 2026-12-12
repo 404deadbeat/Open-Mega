@@ -199,8 +199,10 @@
                         <DataTemplate DataType="vm:CompanyTileViewModel">
                             <Border Classes="tile system" Background="{Binding StageBrush}">
                                 <Grid RowDefinitions="*,Auto">
-                                    <TextBlock Text="{Binding Title}" FontSize="44" FontWeight="Black" LetterSpacing="2" Foreground="{Binding AccentBrush}"
+                                    <TextBlock Text="{Binding Title}" FontSize="44" FontWeight="Black" LetterSpacing="2" Foreground="{Binding AccentBrush}" IsVisible="{Binding !HasPicture}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0" />
+                                    <Image Source="{Binding Picture}" IsVisible="{Binding HasPicture}" Stretch="Uniform" Margin="40,28,40,8"
+                                           RenderOptions.BitmapInterpolationMode="HighQuality" />
                                     <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="16,4,16,12">
                                         <Border Width="4" Height="18" CornerRadius="2" Background="{Binding AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding Caption}" FontSize="13" Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />

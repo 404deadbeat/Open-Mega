@@ -462,6 +462,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             var load = tile switch
             {
                 SystemTileViewModel s => art.Console(s.System.Id),
+                CompanyTileViewModel c => art.CompanyLogo(c.Company),
                 GameTileViewModel g => art.BoxArt(g.System.Id, g.Title),
                 _ => null,
             };

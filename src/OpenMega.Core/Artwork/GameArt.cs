@@ -59,6 +59,9 @@ public sealed partial class GameArt(string artworkRoot, HttpClient? http = null)
 
     private string SystemFolder(string systemId) => Path.Combine(artworkRoot, systemId);
 
+    /// <summary>A company's logo the player chose for its tile (Artwork\Companies\Nintendo.png).</summary>
+    public string CompanyLogoPath(string company) => Path.Combine(artworkRoot, "Companies", Safe(company) + ".png");
+
     /// <summary>Box art the player chose for one game (wins over anything found online).</summary>
     public string CustomBoxArtPath(string systemId, string libraryTitle) =>
         Path.Combine(SystemFolder(systemId), "Custom", Safe(libraryTitle) + ".png");

@@ -105,6 +105,33 @@ public sealed class TileArt(GameArt art)
         return BoxArt(systemId, libraryTitle);
     }
 
+    /// <summary>The logo the player chose for a company tile, or null (the tile then shows the name).</summary>
+    public Task<Bitmap?> CompanyLogo(string company) => _cache.GetOrAdd("company|" + company, _ => Task.Run(() =>
+    {
+        var path = art.CompanyLogoPath(company);
+        try { return File.Exists(path) ? new Bitmap(path) : null; }
+        catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException) { return (Bitmap?)null; }
+    }));
+
+    public bool HasCompanyLogo(string company) => File.Exists(art.CompanyLogoPath(company));
+
+    /// <summary>Uses a picture from a file as a company's logo (any common image type; kept as PNG).</summary>
+    public Task<Bitmap?> UseCompanyLogo(string company, string file)
+    {
+        var path = art.CompanyLogoPath(company);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var bmp = new Bitmap(file)) bmp.Save(path);
+        _cache.TryRemove("company|" + company, out _);
+        return CompanyLogo(company);
+    }
+
+    public Task<Bitmap?> RemoveCompanyLogo(string company)
+    {
+        try { File.Delete(art.CompanyLogoPath(company)); } catch (IOException) { }
+        _cache.TryRemove("company|" + company, out _);
+        return CompanyLogo(company);
+    }
+
     /// <summary>Goes back to the box art found online.</summary>
     public Task<Bitmap?> RemoveCustom(string systemId, string libraryTitle)
     {
