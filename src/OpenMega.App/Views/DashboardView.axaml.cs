@@ -31,6 +31,13 @@ public partial class DashboardView : UserControl
         {
             vm.Tiles.CollectionChanged += (_, _) => UpdateColumns(TileList.Bounds.Width);
             vm.PickImage = PickImageAsync;
+            vm.PickPatch = PickPatchAsync;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(DashboardViewModel.GameOptionIndex) || vm.GameOptionIndex < 0) return;
+                var i = vm.GameOptionIndex;
+                Dispatcher.UIThread.Post(() => GameOptionsList.ContainerFromIndex(i)?.BringIntoView(), DispatcherPriority.Background);
+            };
         }
     }
 
@@ -42,6 +49,18 @@ public partial class DashboardView : UserControl
             Title = "Choose box art",
             AllowMultiple = false,
             FileTypeFilter = [Avalonia.Platform.Storage.FilePickerFileTypes.ImageAll],
+        });
+        return result.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private async Task<string?> PickPatchAsync()
+    {
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } sp) return null;
+        var result = await sp.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Choose a patch",
+            AllowMultiple = false,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("Patches (.ips, .bps, .ups)") { Patterns = ["*.ips", "*.bps", "*.ups"] }],
         });
         return result.FirstOrDefault()?.TryGetLocalPath();
     }

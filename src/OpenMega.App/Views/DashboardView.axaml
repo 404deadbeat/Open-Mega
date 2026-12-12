@@ -233,19 +233,20 @@
         </Grid>
         <!-- Y on a game: favourite, remove from library, delete -->
         <Border Grid.ColumnSpan="2" Background="#B3000000" IsVisible="{Binding IsGameOptionsOpen}">
-            <Border Width="560" Padding="28,24" CornerRadius="16" Background="#15181F"
+            <Border Width="640" Padding="28,24" CornerRadius="16" Background="#15181F"
                     BorderBrush="{StaticResource OmStroke}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Spacing="6">
                     <TextBlock Text="{Binding GameOptionsTitle}" FontSize="24" FontWeight="Bold" Margin="4,0,0,12" TextTrimming="CharacterEllipsis" />
-                    <ItemsControl ItemsSource="{Binding GameOptions}">
+                    <ScrollViewer MaxHeight="470" HorizontalScrollBarVisibility="Disabled">
+                    <ItemsControl x:Name="GameOptionsList" ItemsSource="{Binding GameOptions}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:ChoiceViewModel">
                                 <Button Classes="bare" Margin="0,0,0,6"
                                         Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).PickGameOptionCommand}"
                                         CommandParameter="{Binding}">
-                                    <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="500" Padding="18,12">
+                                    <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="570" Padding="18,12">
                                         <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
                                             <TextBlock Grid.Column="1" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="14"
                                                        Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />
                                         </Grid>
@@ -254,6 +255,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </ScrollViewer>
                     <TextBlock Text="{Binding GameOptionsNote}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" Margin="4,6,0,0"
                                IsVisible="{Binding GameOptionsNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Text="{Binding GameOptionsHint}" FontSize="14" Foreground="{StaticResource OmTextMuted}" Margin="4,10,0,0" />

@@ -11,7 +11,7 @@ namespace OpenMega.App.ViewModels;
 public partial class ChoiceViewModel(string label, string? detail, Action choose) : ObservableObject
 {
     public string Label { get; } = label;
-    public string? Detail { get; } = detail;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDetail))] public partial string? Detail { get; set; } = detail;
     public bool HasDetail => Detail is not null;
     public Action Choose { get; } = choose;
     [ObservableProperty] public partial bool IsFocused { get; set; }

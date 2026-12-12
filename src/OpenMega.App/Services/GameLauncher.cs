@@ -28,6 +28,8 @@ public sealed class GameSession
     public int Slot { get; set; } = 1;
     /// <summary>Folder where RetroArch writes save states.</summary>
     public string? StateFolder { get; init; }
+    /// <summary>Cheats and patch it was started with (a restart uses them again).</summary>
+    public LaunchExtras Extras { get; init; } = LaunchExtras.None;
     public bool Ending { get; set; }
 }
 
@@ -76,7 +78,7 @@ public sealed class GameLauncher : IDisposable
     public event Action<string, TimeSpan>? Ended;
 
     /// <summary>Starts <paramref name="romPath"/>. Returns null on success, or what went wrong.</summary>
-    public string? Play(string romPath, string systemId, string title, long? gameId, long profileId, int? loadSlot = null)
+    public string? Play(string romPath, string systemId, string title, long? gameId, long profileId, int? loadSlot = null, LaunchExtras? extras = null)
     {
         if (IsPlaying) return $"“{Session!.Title}” is still running.";
         if (!File.Exists(romPath)) return $"The game file is missing: {romPath}";
@@ -90,6 +92,7 @@ public sealed class GameLauncher : IDisposable
         {
             try { (extra, stateFolder) = RetroArchConfig(emu.Program, systemId, loadSlot, profileId); }
             catch (IOException) { /* fall back to RetroArch's own settings */ }
+            if (extra != null) extra += ExtrasArguments(emu, romPath, extras ?? LaunchExtras.None);
             // The emulator's own options for this system (resolution; N64 drawn 4:3).
             if (CoreOptions.CoreFor(systemId) is { } core && emu.Arguments.Contains(core.CoreDll, StringComparison.OrdinalIgnoreCase))
                 try
@@ -122,6 +125,7 @@ public sealed class GameLauncher : IDisposable
             Title = title, SystemId = systemId, RomPath = romPath, Emulator = emu, GameId = gameId, Process = process,
             Commands = extra != null ? new RetroArchCommands() : null,
             StateFolder = stateFolder,
+            Extras = extras ?? LaunchExtras.None,
             Slot = loadSlot ?? 1,
         };
         Session = session;
@@ -165,6 +169,30 @@ public sealed class GameLauncher : IDisposable
         Session = null;
         MenuOpen = false;
         if (!s.Ending) Ended?.Invoke(s.Title, played);
+    }
+
+    /// <summary>
+    /// Cheats: writes the cheat file RetroArch loads for this game (or takes O-Mega's away when none are on).
+    /// Patch: RetroArch applies it as the game loads (the game file itself is never changed); "none" also
+    /// stops RetroArch picking up a patch file that happens to sit next to the game.
+    /// </summary>
+    private static string ExtrasArguments(EmulatorConfig emu, string romPath, LaunchExtras x)
+    {
+        var raDir = Path.GetDirectoryName(emu.Program)!;
+        if (System.Text.RegularExpressions.Regex.Match(emu.Arguments, @"-L\s+""?([^""]+?\.dll)") is { Success: true } m
+            && CheatFiles.CoreName(raDir, m.Groups[1].Value) is { } core)
+        {
+            var target = Path.Combine(raDir, "cheats", core, Path.GetFileNameWithoutExtension(romPath) + ".cht");
+            try
+            {
+                if (x.CheatSource is { } src && x.Cheats.Count > 0) CheatFiles.Apply(src, target, x.Cheats);
+                else CheatFiles.Apply("", target, []);
+            }
+            catch (IOException) { }
+        }
+        return x.Patch is { } p && File.Exists(p)
+            ? $" --{Path.GetExtension(p).TrimStart('.').ToLowerInvariant()} \"{p}\""
+            : " --no-patch";
     }
 
     /// <summary>A RetroArch game database file (database\rdb\<paramref name="file"/>) from the RetroArch O-Mega uses, or null.</summary>
@@ -306,7 +334,7 @@ public sealed class GameLauncher : IDisposable
         s.Ending = true;
         await Exit();
         for (var i = 0; i < 50 && Session == s; i++) await Task.Delay(100);
-        return Play(s.RomPath, s.SystemId, s.Title, s.GameId, _profileId, saved ? RestartSlot : null);
+        return Play(s.RomPath, s.SystemId, s.Title, s.GameId, _profileId, saved ? RestartSlot : null, s.Extras);
     }
 
     // ───────────── RetroArch settings copy ─────────────
@@ -360,6 +388,8 @@ public sealed class GameLauncher : IDisposable
             // Save states with a screenshot each, starting on slot 1.
             ["savestate_thumbnail_enable"] = "true",
             ["state_slot"] = (loadSlot ?? 1).ToString(),
+            // Cheats chosen on the Start screen: RetroArch loads cheats\<core>\<game>.cht by itself.
+            ["apply_cheats_after_load"] = "true",
         };
         // Remix controllers come in through RetroArch's network remote, one player each. Only the
         // players that have one listen to it; the rest are left to the PC's own controllers.

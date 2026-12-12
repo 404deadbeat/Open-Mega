@@ -114,6 +114,7 @@ public partial class MainViewModel : ViewModelBase
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
         if (profiles != null)
             Launcher.SaveSubfolder = id => profiles.GetAll().OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefault()?.Id == id ? null : Path.Combine("Players", id.ToString());
@@ -142,9 +143,11 @@ public partial class MainViewModel : ViewModelBase
             Dashboard.ShowStatus($"Finished {title} · played {(played.TotalMinutes >= 1 ? $"{(int)played.TotalMinutes} min" : $"{(int)played.TotalSeconds} s")}");
             WindowRestoreRequested?.Invoke();
         };
+        Dashboard.Extras = extras;
         Dashboard.PlayRequested += game =>
         {
-            var error = Launcher.Play(game.FilePath!, game.SystemId, game.Title, game.Id, Dashboard.ProfileId);
+            var error = Launcher.Play(game.FilePath!, game.SystemId, game.Title, game.Id, Dashboard.ProfileId,
+                extras: extras.Load(Dashboard.ProfileId, game));
             Dashboard.ShowStatus(error ?? $"Playing {game.Title}…");
         };
 

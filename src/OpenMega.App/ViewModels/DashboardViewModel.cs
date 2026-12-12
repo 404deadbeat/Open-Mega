@@ -750,7 +750,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             case GameTileViewModel g:
                 if (g.IsDemo || string.IsNullOrEmpty(g.Entry.Game.FilePath))
                     ShowStatus($"“{g.Title}” is a demo entry with no game file. Add your own games with Add Games.");
-                else PlayRequested?.Invoke(g.Entry.Game);
+                else OpenStart(g); // Start Game, cheats, patch
                 break;
         }
     }

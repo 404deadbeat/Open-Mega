@@ -25,6 +25,7 @@ public partial class DashboardViewModel
     private void OpenGameOptions()
     {
         if (SelectedTile is not GameTileViewModel g) return;
+        _optionsBack = null;
         GameOptionsHint = "A choose · ↑↓ move · B back";
         _confirmDelete = false;
         GameOptionsTitle = g.Title;
@@ -54,6 +55,7 @@ public partial class DashboardViewModel
         IsGameOptionsOpen = false;
         _confirmDelete = false;
         _askingEject = false;
+        _optionsBack = null;
     }
 
     [RelayCommand]
@@ -71,7 +73,10 @@ public partial class DashboardViewModel
             case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = null; break;
             case InputAction.Confirm when _askingEject && GameOptions.Count > 0: GameOptions[0].Choose(); break; // A = Yes
             case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
+            case InputAction.Back when _optionsBack is { } back: back(); break; // a sub-list: back to the Start screen
             case InputAction.Back or InputAction.Favorite: CloseGameOptions(); break;
+            case InputAction.PreviousSection: GameOptionIndex = Math.Max(0, GameOptionIndex - 8); break;
+            case InputAction.NextSection: GameOptionIndex = Math.Min(GameOptions.Count - 1, GameOptionIndex + 8); break;
         }
     }
 
