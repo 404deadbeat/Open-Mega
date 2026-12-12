@@ -1,0 +1,63 @@
+using Avalonia.Media;
+using OpenMega.App.Services;
+using OpenMega.Core.Systems;
+
+namespace OpenMega.App.ViewModels;
+
+/// <summary>Epilogue's SN Operator on the hero: its SNES cartridge, A plays it, X saves it to this PC.</summary>
+public partial class DashboardViewModel
+{
+    private SnCart? _sno;
+
+    /// <summary>Plays the SN Operator's cartridge: null when it started, or what went wrong (set by the main view model).</summary>
+    public Func<SnCart, string?>? PlaySn { get; set; }
+
+    /// <summary>Saves the SN Operator's cartridge to this PC: the message to show (set by the main view model).</summary>
+    public Func<SnCart, string>? SaveSn { get; set; }
+
+    /// <summary>The hero shows the SN Operator when no disc or Remix cartridge is up there.</summary>
+    private bool ShowingSn => _sno != null && !ShowingDisc && !(_remixConnected && _cart is { CartridgeInserted: true });
+
+    public void UpdateSnOperator(SnCart? cart)
+    {
+        var was = _sno;
+        _sno = cart;
+        if (cart is { RomPath: not null } && (was?.Checksum != cart.Checksum || was.RomPath is null))
+        {
+            ShowStatus($"SN Operator: {cart.Title}");
+            _preferDisc = false; // the newest thing put in is what the hero shows
+        }
+        else if (cart is null && was is { RomPath: not null }) ShowStatus("SN Operator cartridge removed");
+        ApplyHero();
+    }
+
+    private void ApplySnHero(SnCart sn)
+    {
+        var sys = KnownSystems.Get("snes");
+        HeroLabel = "SN OPERATOR";
+        HasHeroTag = true;
+        HeroTag = sys.ShortName;
+        HeroTagBrush = SystemBrushes.Accent(sys);
+        HeroBrush = SystemBrushes.Hero(sys);
+        HeroTitle = sn.Title;
+        HeroSubtitle = sn.Note ?? (sn.RomPath is null
+            ? "Reading the cartridge…"
+            : string.Join("  ·  ", new[] { "Super Nintendo cartridge", sn.Region, sn.SramPath != null ? "its save comes along" : null }
+                .Where(s => s != null)));
+        HeroHasGame = sn.RomPath != null;
+        if (sn.RomPath != null) ShowArt("snes", sn.Title, sn.Region);
+        else ShowArt(null, null, null);
+    }
+
+    private void PlaySnCart()
+    {
+        if (_sno is not { RomPath: not null } sn || PlaySn is null) { ShowStatus(_sno?.Note ?? HeroTitle); return; }
+        if (PlaySn(sn) is { } error) ShowStatus(error);
+    }
+
+    private void SaveSnCart()
+    {
+        if (_sno is not { RomPath: not null } sn || SaveSn is null) { ShowStatus(_sno?.Note ?? HeroTitle); return; }
+        ShowStatus(SaveSn(sn));
+    }
+}

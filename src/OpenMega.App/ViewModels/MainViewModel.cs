@@ -151,6 +151,8 @@ public partial class MainViewModel : ViewModelBase
             Dashboard.ShowStatus(error ?? $"Playing {game.Title}…");
         };
 
+        if (OperatingSystem.IsWindows()) WireSnOperator(library, settings, dataRoot);
+
         if (remix != null && OperatingSystem.IsWindows())
         {
             var cart = new CartridgeViewModel(remix.Link, Launcher, library, settings, dataRoot, () => Dashboard.ProfileId);
@@ -244,6 +246,51 @@ public partial class MainViewModel : ViewModelBase
     /// it's there: a current version, whose commands the in-game menu relies on. The user's own
     /// RetroArch install is left as it is.
     /// </summary>
+    /// <summary>Epilogue's SN Operator: its SNES cartridge on the dashboard, played with its save, or saved to the library.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void WireSnOperator(ILibraryRepository library, ISettingsStore settings, string dataRoot)
+    {
+        var watcher = new SnOperatorWatcher(dataRoot, () => Launcher.IsPlaying);
+        watcher.Changed += Dashboard.UpdateSnOperator;
+
+        // The cart's own save goes along the first time (later the player's PC save is kept).
+        void SeedSave(SnCart c, string romPath)
+        {
+            if (c.SramPath is null || Launcher.SaveFileFor("snes", romPath, Dashboard.ProfileId) is not { } save || File.Exists(save)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(save)!);
+            File.Copy(c.SramPath, save);
+        }
+
+        Dashboard.PlaySn = c =>
+        {
+            try { SeedSave(c, c.RomPath!); } catch (IOException) { }
+            var error = Launcher.Play(c.RomPath!, "snes", c.Title, null, Dashboard.ProfileId);
+            if (error is null) Dashboard.ShowStatus($"Playing {c.Title}…");
+            return error;
+        };
+        Dashboard.SaveSn = c =>
+        {
+            try
+            {
+                var root = settings.Get(ISettingsStore.GlobalScope, CartridgeViewModel.FolderKey) is { Length: > 0 } f ? f : Path.Combine(dataRoot, "Cartridge Backups");
+                var folder = Path.Combine(root, "Super Nintendo");
+                Directory.CreateDirectory(folder);
+                var name = c.Region != null ? $"{c.Title} ({c.Region})" : c.Title;
+                foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
+                var rom = Path.Combine(folder, name + ".sfc");
+                var already = File.Exists(rom) && new FileInfo(rom).Length == new FileInfo(c.RomPath!).Length;
+                if (!already) File.Copy(c.RomPath!, rom, overwrite: true);
+                if (c.SramPath != null) File.Copy(c.SramPath, Path.ChangeExtension(rom, ".srm"), overwrite: true); // a backup of the cart's save
+                SeedSave(c, rom);
+                if (!library.GetLibrary(Dashboard.ProfileId).Any(e => string.Equals(e.Game.FilePath, rom, StringComparison.OrdinalIgnoreCase)))
+                    library.AddGame(new Game { Title = c.Title, SystemId = "snes", FilePath = rom });
+                Dashboard.ReloadLibrary();
+                return already ? $"{c.Title} is already saved; its save was backed up again." : $"Saved {c.Title} to this PC. It's in your library under Super Nintendo.";
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "Couldn't save it: " + e.Message; }
+        };
+    }
+
     private static void UseOwnRetroArch(OpenMega.Core.Emulation.EmulatorRegistry registry, string dataRoot)
     {
         var own = Path.Combine(dataRoot, "Emulators", "RetroArch", "retroarch.exe");

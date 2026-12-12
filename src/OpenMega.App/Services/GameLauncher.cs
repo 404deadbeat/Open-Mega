@@ -201,6 +201,17 @@ public sealed class GameLauncher : IDisposable
         .Select(e => Path.Combine(Path.GetDirectoryName(e.Program) ?? "", "database", "rdb", file))
         .FirstOrDefault(File.Exists);
 
+    /// <summary>Where RetroArch keeps this player's save for a game file (saves\\[player]\\name.srm), or null.</summary>
+    public string? SaveFileFor(string systemId, string romPath, long profileId)
+    {
+        if (_emulators.For(systemId) is not { IsRetroArch: true } emu) return null;
+        var raDir = Path.GetDirectoryName(emu.Program)!;
+        var dir = ReadSetting(Path.Combine(raDir, "retroarch.cfg"), "savefile_directory") ?? ":\\saves";
+        if (dir.StartsWith(':')) dir = Path.Combine(raDir, dir.TrimStart(':', '\\', '/'));
+        if (SaveSubfolder?.Invoke(profileId) is { } sub) dir = Path.Combine(dir, sub);
+        return Path.Combine(dir, Path.GetFileNameWithoutExtension(romPath) + ".srm");
+    }
+
     /// <summary>Null when the Saturn emulator has the BIOS it needs; otherwise what to tell the player.</summary>
     public string? MissingSaturnBios()
     {

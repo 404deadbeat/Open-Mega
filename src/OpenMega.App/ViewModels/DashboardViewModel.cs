@@ -500,6 +500,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             await RunBusy(ct => SaveDisc(_disc!, p => HeroSaveText = p, ct).ContinueWith(t => (string?)t.Result, ct), save: true);
             return;
         }
+        if (ShowingSn) { SaveSnCart(); return; }
         if (_cart is not { CartridgeInserted: true } || SaveCartridge is null || _startingCart) return;
         _startingCart = true;
         _identifyCts?.Cancel();
@@ -631,6 +632,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         HasHeroSwap = CanSwapSource;
         HeroCanEject = _remixConnected && ShowingDisc && EjectDisc != null;
         HeroSwapText = disc ? "Cartridge" : "Disc";
+        if (ShowingSn) { ApplySnHero(_sno!); return; }
         if (!_remixConnected)
         {
             ClearHero("IN THE REMIX");
@@ -773,6 +775,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             _ = RunBusy(ct => PlayDisc(_disc!, p => HeroPlayText = p, ct), save: false);
             return;
         }
+        if (ShowingSn) { PlaySnCart(); return; }
         if (_cart is { CartridgeInserted: true })
         {
             if (PlayCartridge is null) { OpenScreenRequested?.Invoke("cartridge"); return; }
