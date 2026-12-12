@@ -360,6 +360,8 @@ public sealed class GameLauncher : IDisposable
     {
         if (_remote is null) return;
         for (var p = 0; p < 4; p++) _remote.Clear(p);
+        // Again a moment later, in case a reading was on its way or a packet was lost.
+        _ = Task.Delay(300).ContinueWith(_ => { if (_remote is { } r) for (var p = 0; p < 4; p++) r.Clear(p); });
     }
 
     /// <summary>Remix module controller → RetroPad, laid out like an N64 controller in RetroArch's N64 cores.</summary>

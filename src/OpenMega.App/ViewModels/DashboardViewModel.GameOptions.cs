@@ -1,0 +1,139 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenMega.Core.Models;
+
+namespace OpenMega.App.ViewModels;
+
+/// <summary>Y on a game: favourite it, take it out of the library, or delete its file.</summary>
+public partial class DashboardViewModel
+{
+    public ObservableCollection<ChoiceViewModel> GameOptions { get; } = [];
+    [ObservableProperty] public partial bool IsGameOptionsOpen { get; set; }
+    [ObservableProperty] public partial string GameOptionsTitle { get; set; } = "";
+    [ObservableProperty] public partial string? GameOptionsNote { get; set; }
+    [ObservableProperty] public partial int GameOptionIndex { get; set; }
+
+    private bool _confirmDelete;
+
+    partial void OnGameOptionIndexChanged(int value)
+    {
+        for (var i = 0; i < GameOptions.Count; i++) GameOptions[i].IsFocused = i == value;
+    }
+
+    private void OpenGameOptions()
+    {
+        if (SelectedTile is not GameTileViewModel g) return;
+        _confirmDelete = false;
+        GameOptionsTitle = g.Title;
+        GameOptionsNote = null;
+        GameOptions.Clear();
+        GameOptions.Add(new ChoiceViewModel(g.IsFavorite ? "Remove from Favorites" : "Add to Favorites", null, () => { CloseGameOptions(); ToggleFavorite(); }));
+        GameOptions.Add(new ChoiceViewModel("Remove from library", "The game file stays on this PC", () => RemoveGame(g, deleteFiles: false)));
+        var files = GameFiles(g.Entry.Game.FilePath);
+        if (files.Count > 0)
+            GameOptions.Add(new ChoiceViewModel("Delete game", files.Count == 1 ? "File goes to the Recycle Bin" : $"{files.Count} files go to the Recycle Bin",
+                () => DeleteGame(g)));
+        GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
+        GameOptionIndex = -1;
+        GameOptionIndex = 0;
+        IsGameOptionsOpen = true;
+    }
+
+    private void CloseGameOptions()
+    {
+        IsGameOptionsOpen = false;
+        _confirmDelete = false;
+    }
+
+    [RelayCommand]
+    private void PickGameOption(ChoiceViewModel choice)
+    {
+        GameOptionIndex = GameOptions.IndexOf(choice);
+        choice.Choose();
+    }
+
+    private void GameOptionsInput(InputAction action)
+    {
+        switch (action)
+        {
+            case InputAction.Up when GameOptionIndex > 0: GameOptionIndex--; _confirmDelete = false; GameOptionsNote = null; break;
+            case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = null; break;
+            case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
+            case InputAction.Back or InputAction.Favorite: CloseGameOptions(); break;
+        }
+    }
+
+    private void DeleteGame(GameTileViewModel g)
+    {
+        // Two presses, so a game isn't deleted by accident.
+        if (!_confirmDelete)
+        {
+            _confirmDelete = true;
+            GameOptionsNote = "Press A again to delete. It goes to the Recycle Bin, so it can be put back from there.";
+            return;
+        }
+        RemoveGame(g, deleteFiles: true);
+    }
+
+    private void RemoveGame(GameTileViewModel g, bool deleteFiles)
+    {
+        var files = deleteFiles ? GameFiles(g.Entry.Game.FilePath) : [];
+        var failed = new List<string>();
+        foreach (var f in files)
+        {
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(f,
+                        Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs,
+                        Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                failed.Add(Path.GetFileName(f));
+            }
+        }
+        if (failed.Count > 0)
+        {
+            GameOptionsNote = $"Couldn't delete {string.Join(", ", failed)}. Is the game running, or the file open somewhere else?";
+            _confirmDelete = false;
+            return;
+        }
+
+        _library.RemoveGame(g.Id);
+        CloseGameOptions();
+        ReloadLibrary();
+        ShowStatus(deleteFiles ? $"Deleted “{g.Title}” (it's in the Recycle Bin)" : $"Removed “{g.Title}” from your library");
+    }
+
+    /// <summary>The game's file plus the tracks a .cue, .gdi or .m3u points to: all of it goes when the game is deleted.</summary>
+    private static List<string> GameFiles(string? path)
+    {
+        var files = new List<string>();
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return files;
+        files.Add(path);
+        var folder = Path.GetDirectoryName(path)!;
+        try
+        {
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            IEnumerable<string> parts = ext switch
+            {
+                ".cue" => File.ReadLines(path).Select(l => l.Trim())
+                    .Where(l => l.StartsWith("FILE ", StringComparison.OrdinalIgnoreCase))
+                    .Select(l => l.Split('"') is { Length: >= 3 } q ? q[1] : l.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? ""),
+                ".gdi" => File.ReadLines(path).Skip(1)
+                    .Select(l => l.Contains('"') ? l.Split('"')[1] : l.Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(4) ?? ""),
+                ".m3u" => File.ReadLines(path).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')),
+                _ => [],
+            };
+            foreach (var p in parts.Where(p => p.Length > 0))
+            {
+                var full = Path.GetFullPath(Path.Combine(folder, p));
+                if (File.Exists(full) && !files.Contains(full, StringComparer.OrdinalIgnoreCase)) files.Add(full);
+            }
+        }
+        catch (IOException) { }
+        return files;
+    }
+}

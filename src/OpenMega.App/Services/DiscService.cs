@@ -136,7 +136,7 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
     private string? FindSaved(DiscInfo disc)
     {
         var folder = SystemFolder(disc);
-        return Directory.Exists(folder) ? Directory.GetFiles(folder, $"*({Code(disc)}).cue").FirstOrDefault() : null;
+        return Directory.Exists(folder) ? Directory.GetFiles(folder, $"*({Code(disc)}).cue", SearchOption.AllDirectories).FirstOrDefault() : null;
     }
 
     private static string Code(DiscInfo disc) => DiscDatabase.Normalize(disc.ProductCode ?? disc.VolumeLabel ?? "DISC");

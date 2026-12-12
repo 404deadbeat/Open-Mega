@@ -68,6 +68,14 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         cmd.Parameters.AddWithValue("$a", ToDb(g.AddedAt));
         cmd.Parameters.AddWithValue("$demo", g.IsDemo ? 1 : 0);
         g.Id = (long)cmd.ExecuteScalar()!;
+        if (g.FilePath != null)
+        {
+            // Added on purpose: no longer a removed game.
+            using var un = c.CreateCommand();
+            un.CommandText = "DELETE FROM removed_games WHERE file_path = $f;";
+            un.Parameters.AddWithValue("$f", g.FilePath);
+            un.ExecuteNonQuery();
+        }
         return g.Id;
     }
 
@@ -84,6 +92,12 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
                 existing.Add("t|" + r.GetString(0) + "|" + r.GetString(1));
                 if (r.GetString(2).Length > 0) existing.Add("p|" + r.GetString(2));
             }
+        }
+        using (var q = c.CreateCommand())
+        {
+            q.CommandText = "SELECT file_path FROM removed_games;";
+            using var r = q.ExecuteReader();
+            while (r.Read()) existing.Add("p|" + r.GetString(0));
         }
 
         using var tx = c.BeginTransaction();
@@ -115,6 +129,23 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         }
         tx.Commit();
         return added;
+    }
+
+    public void RemoveGame(long gameId)
+    {
+        using var c = db.Open();
+        using var tx = c.BeginTransaction();
+        using var cmd = c.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$id", gameId);
+        cmd.CommandText = """
+            INSERT OR IGNORE INTO removed_games(file_path) SELECT file_path FROM games WHERE id = $id AND file_path IS NOT NULL;
+            DELETE FROM collection_games WHERE game_id = $id;
+            DELETE FROM profile_games WHERE game_id = $id;
+            DELETE FROM games WHERE id = $id;
+            """;
+        cmd.ExecuteNonQuery();
+        tx.Commit();
     }
 
     public int RemoveDemoGames()

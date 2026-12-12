@@ -82,6 +82,10 @@ public sealed class OpenMegaDatabase
         """
         ALTER TABLE profiles ADD COLUMN avatar_path TEXT;
         """,
+        // v3 — games the player removed: a folder rescan doesn't add them back
+        """
+        CREATE TABLE removed_games(file_path TEXT PRIMARY KEY COLLATE NOCASE);
+        """,
     ];
 
     private void Migrate()

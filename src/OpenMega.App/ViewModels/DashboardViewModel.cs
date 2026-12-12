@@ -754,6 +754,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     public void HandleInput(InputAction action)
     {
+        if (IsGameOptionsOpen) { GameOptionsInput(action); return; }
         switch (Focus)
         {
             case DashboardFocus.Menu: MenuInput(action); break;
@@ -768,7 +769,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             var i = sections.IndexOf(CurrentMenu) + (action == InputAction.NextSection ? 1 : -1);
             SelectMenu(sections[(i + sections.Count) % sections.Count]);
         }
-        if (action is InputAction.Favorite or InputAction.Save && Focus != DashboardFocus.Hero) ToggleFavorite();
+        // Y on a game: its options (favourite, remove, delete). X: favourite straight away.
+        if (action == InputAction.Favorite && Focus != DashboardFocus.Hero && SelectedTile is GameTileViewModel) OpenGameOptions();
+        else if (action is InputAction.Favorite or InputAction.Save && Focus != DashboardFocus.Hero) ToggleFavorite();
     }
 
     private void MenuInput(InputAction action)

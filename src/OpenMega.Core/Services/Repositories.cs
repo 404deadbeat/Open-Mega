@@ -10,6 +10,8 @@ public interface ILibraryRepository
     int AddGames(IEnumerable<Game> games);
     /// <summary>Removes the placeholder demo entries. Returns the number removed.</summary>
     int RemoveDemoGames();
+    /// <summary>Takes a game out of the library (and everyone's favourites and history). A folder rescan won't add its file back; adding it on purpose does.</summary>
+    void RemoveGame(long gameId);
     void AddLibraryFolder(string path);
     IReadOnlyList<string> GetLibraryFolders();
     int CountGames();

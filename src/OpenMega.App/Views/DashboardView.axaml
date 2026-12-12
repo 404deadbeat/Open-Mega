@@ -215,7 +215,8 @@
                     <StackPanel Orientation="Horizontal">
                         <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Select" />
                         <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
-                        <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Favorite" />
+                        <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Options" />
+                        <Border Classes="glyph"><TextBlock Text="X" /></Border><TextBlock Classes="hint" Text="Favorite" />
                         <Border Classes="glyph"><TextBlock Text="✥" /></Border><TextBlock Classes="hint" Text="Move" />
                         <Border Classes="glyph"><TextBlock Text="G" /></Border><TextBlock Classes="hint" Text="Add Games" />
                     </StackPanel>
@@ -226,5 +227,34 @@
                 </Grid>
             </Border>
         </Grid>
+        <!-- Y on a game: favourite, remove from library, delete -->
+        <Border Grid.ColumnSpan="2" Background="#B3000000" IsVisible="{Binding IsGameOptionsOpen}">
+            <Border Width="560" Padding="28,24" CornerRadius="16" Background="#15181F"
+                    BorderBrush="{StaticResource OmStroke}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding GameOptionsTitle}" FontSize="24" FontWeight="Bold" Margin="4,0,0,12" TextTrimming="CharacterEllipsis" />
+                    <ItemsControl ItemsSource="{Binding GameOptions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChoiceViewModel">
+                                <Button Classes="bare" Margin="0,0,0,6"
+                                        Command="{Binding $parent[UserControl].((vm:DashboardViewModel)DataContext).PickGameOptionCommand}"
+                                        CommandParameter="{Binding}">
+                                    <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="500" Padding="18,12">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Label}" FontSize="18" FontWeight="SemiBold" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="14"
+                                                       Foreground="{StaticResource OmTextMuted}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding GameOptionsNote}" FontSize="15" Foreground="{StaticResource OmAccent}" TextWrapping="Wrap" Margin="4,6,0,0"
+                               IsVisible="{Binding GameOptionsNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="A choose · ↑↓ move · B back" FontSize="14" Foreground="{StaticResource OmTextMuted}" Margin="4,10,0,0" />
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </UserControl>

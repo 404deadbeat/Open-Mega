@@ -38,6 +38,7 @@ public partial class App : Application
                 hardware = new OpenMega.Hardware.HardwareMonitor([remix], TimeSpan.FromSeconds(3));
                 remix.Link.Changed += hardware.ScanNow; // module/cartridge/controller changes show up at once
             }
+            OpenMega.Hardware.RemixLink.LogPath = Path.Combine(paths.DataRoot, "Logs", "remix.log");
             var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware, remix, profiles);
             desktop.Exit += (_, _) => { if (OperatingSystem.IsWindows()) OpenMega.App.Services.DisplayModes.RestoreAll(); hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); main.Launcher.Dispose(); };
             desktop.MainWindow = new MainWindow(settings) { DataContext = main };

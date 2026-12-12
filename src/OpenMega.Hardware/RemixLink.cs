@@ -164,7 +164,7 @@ public sealed partial class RemixLink : IDisposable
                     {
                         Send(port, InfoCommand);
                         WaitForReply(port, 40);
-                        nextInfo = DateTime.UtcNow.AddSeconds(1);
+                        nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
                     }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
@@ -185,6 +185,25 @@ public sealed partial class RemixLink : IDisposable
             lock (_gate) { try { _port?.Dispose(); } catch { } _port = null; PortName = null; _connectedPorts = []; }
             Changed?.Invoke();
         }
+    }
+
+    private int _logPads;
+
+    /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
+    public static string? LogPath { get; set; }
+
+    private static void Log(string line)
+    {
+        if (LogPath is null) return;
+        try
+        {
+            var info = new FileInfo(LogPath);
+            if (info.Exists && info.Length > 256 * 1024) info.Delete();
+            Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+            File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {line}\n");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void Send(IRemixControlPort port, byte[] command) => port.Write(command, 0, command.Length);
@@ -505,6 +524,8 @@ public sealed partial class RemixLink : IDisposable
             if (!ports.SequenceEqual(_connectedPorts))
             {
                 _connectedPorts = ports.ToArray();
+                Log($"ports now [{string.Join(",", _connectedPorts)}] info {Convert.ToHexString(p)}");
+                _logPads = 6;
                 Changed?.Invoke();
             }
         }
@@ -514,9 +535,17 @@ public sealed partial class RemixLink : IDisposable
             var count = (p.Length - 1) / 4;
             if ((p[0] | p[1]) != 0 && Environment.GetEnvironmentVariable("OPENMEGA_PADLOG") is { Length: > 0 } padLog)
                 File.AppendAllText(padLog, $"{DateTime.Now:HH:mm:ss.fff} remix reply 19 {p.Length:X2} {Convert.ToHexString(p)}\n");
+            if (_logPads > 0) { _logPads--; Log($"pads {Convert.ToHexString(p)} (ports [{string.Join(",", _connectedPorts)}])"); }
+            // The reply has one reading per port with a controller, in port order. Right after a
+            // controller is plugged in or out the count no longer matches the ports we know of, and
+            // there's no telling whose reading is whose: skip it until the next port check (≤ 250 ms).
+            var connected = _connectedPorts;
+            if (count != connected.Length) return;
             for (var k = 0; k < count; k++)
             {
-                var portNo = k < _connectedPorts.Length ? _connectedPorts[k] : k + 1;
+                var portNo = connected[k];
+                // FF FF FF FF: no controller after all.
+                if ((p[k * 4] & p[k * 4 + 1] & p[k * 4 + 2] & p[k * 4 + 3]) == 0xFF) continue;
                 PadState?.Invoke(new RemixPadState(portNo, p[k * 4], p[k * 4 + 1], (sbyte)p[k * 4 + 2], (sbyte)p[k * 4 + 3]));
             }
         }

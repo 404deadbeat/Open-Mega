@@ -51,4 +51,23 @@ public class RemixLinkTests
         Assert.Equal(-4, states[1].StickX);
         Assert.Equal(-28, states[1].StickY);
     }
+
+    [Fact]
+    public void Readings_that_dont_match_the_known_ports_are_dropped()
+    {
+        using var link = new RemixLink();
+        // Ports 1 and 2 have controllers…
+        link.Feed(0x19, 0x0D, 0x05, 0x00, 0x00, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x30);
+        var states = new List<RemixPadState>();
+        link.PadState += states.Add;
+
+        // …port 1 is pulled out: one reading arrives before the next port check. Whose is it? Unknown.
+        link.Feed(0x19, 0x05, 0x80, 0x00, 0x50, 0x50, 0x30);
+        Assert.Empty(states);
+
+        // The port check catches up: the reading is port 2's.
+        link.Feed(0x19, 0x0D, 0xFF, 0xFF, 0xFF, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x30);
+        link.Feed(0x19, 0x05, 0x80, 0x00, 0x00, 0x00, 0x30);
+        Assert.Equal(2, Assert.Single(states).Port);
+    }
 }
