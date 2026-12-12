@@ -22,17 +22,30 @@ public sealed class OpenMegaLogo : Viewbox
     public OpenMegaLogo()
     {
         Stretch = Stretch.Uniform;
+        Build();
+    }
 
-        const double markSize = OpenMegaMark.Grid;
-        const double textX = markSize + 7;
-        const double textY = 2;
+    /// <summary>How big the round mark is next to the words (1 = normal).</summary>
+    public double MarkScale
+    {
+        get => _markScale;
+        set { _markScale = value; Build(); }
+    }
+    private double _markScale = 1;
+
+    private void Build()
+    {
+        var markSize = OpenMegaMark.Grid * _markScale;
+        var textX = markSize + 7;
+        var lift = Math.Max(0, (markSize - OpenMegaMark.Grid) / 2); // the words sit level with the middle of a bigger mark
+        var textY = 2.0;
         var openW = PixelArt.MeasureWord("O-", Cell); // "O-" in the cyan of the old "OPEN"
         var megaX = textX + openW + 1 * Cell;
         var totalW = megaX + PixelArt.MeasureWord("MEGA", Cell) - textX;
 
-        var root = new Canvas { Width = textX + totalW + 8, Height = 28 };
+        var root = new Canvas { Width = textX + totalW + 8, Height = 28 + 2 * lift };
 
-        OpenMegaMark.Draw(root, 0, 2, 1, scanlines: true);
+        OpenMegaMark.Draw(root, 0, 2, _markScale, scanlines: true);
 
         var words = new Canvas
         {
@@ -41,7 +54,7 @@ public sealed class OpenMegaLogo : Viewbox
             RenderTransformOrigin = new RelativePoint(0, 1, RelativeUnit.Relative),
         };
         Canvas.SetLeft(words, textX);
-        Canvas.SetTop(words, 0);
+        Canvas.SetTop(words, lift);
 
         // Drop shadow first, then the colored letters on top.
         var shadow = Enumerable.Repeat(Shadow, 7).ToList();
