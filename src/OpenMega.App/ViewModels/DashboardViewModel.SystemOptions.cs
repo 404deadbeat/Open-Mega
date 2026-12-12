@@ -43,7 +43,7 @@ public partial class DashboardViewModel
         if (SelectedTile is not SystemTileViewModel s) return;
         GameOptionsTitle = s.System.Name;
         GameOptions.Add(new ChoiceViewModel(SystemInfoOn ? "Hide system info" : "Show system info",
-            "The system's description and the year it came out, above the games", () =>
+            "Its description and year, above the games", () =>
             {
                 _settings.Set(_scope, SystemInfoKey, SystemInfoOn ? "false" : "true");
                 CloseGameOptions();
