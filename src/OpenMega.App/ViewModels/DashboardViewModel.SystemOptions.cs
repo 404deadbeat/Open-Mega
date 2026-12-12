@@ -167,18 +167,52 @@ public partial class DashboardViewModel
         var folder = BiosFolder?.Invoke();
         _optionsBack = OpenSystemOptions;
         GameOptionsTitle = $"{system.ShortName} BIOS files";
-        GameOptionsNote = folder is null ? "RetroArch isn't set up yet, so there's nowhere to put BIOS files."
-            : $"{(bios.Required ? "Needed. " : "Optional. ")}{bios.Note} Use your own console's BIOS. A chooses a file.";
-        GameOptionsHint = "A choose a file · ↑↓ move · B back";
+        var choosable = BiosChoice.CanChoose(system.Id);
+        var activeKey = BiosChoice.KeyPrefix + system.Id;
+        var active = choosable ? _settings.Get(ISettingsStore.GlobalScope, activeKey) : null;
+        if (active != null && (folder == null || !File.Exists(Path.Combine(folder, active)))) active = null; // its file is gone: automatic
+        _stickyNote = folder is null ? "RetroArch isn't set up yet, so there's nowhere to put BIOS files."
+            : $"{(bios.Required ? "Needed. " : "Optional. ")}{bios.Note} Use your own console's BIOS."
+              + (choosable ? " A on an added BIOS makes it the one in use; games from other regions may not start with it." : " A chooses a file.");
+        GameOptionsNote = _stickyNote;
+        GameOptionsHint = choosable ? "A use / add · Y replace file · ↑↓ move · B back" : "A choose a file · ↑↓ move · B back";
         var index = Math.Max(0, GameOptionIndex);
         GameOptions.Clear();
+        if (choosable)
+            GameOptions.Add(new ChoiceViewModel("Automatic", active == null ? "In use ✓  Each game gets its own region's BIOS" : "Each game gets its own region's BIOS",
+                () => SetActiveBios(system, null)) { IsCurrent = active == null });
         foreach (var f in bios.Files)
         {
             var have = folder != null && File.Exists(Path.Combine(folder, f.File));
-            GameOptions.Add(new ChoiceViewModel(f.Label, have ? $"Added ✓  ({f.File})" : $"Missing  ({f.File})", () => _ = AddBios(system, f)));
+            var canUse = have && BiosChoice.CanChoose(system.Id, f.File);
+            var inUse = canUse && string.Equals(active, f.File, StringComparison.OrdinalIgnoreCase);
+            var detail = !have ? $"Missing  ({f.File})" : inUse ? $"In use ✓  ({f.File})" : $"Added ✓  ({f.File})";
+            GameOptions.Add(new ChoiceViewModel(f.Label, detail, canUse ? () => SetActiveBios(system, f.File) : () => _ = AddBios(system, f))
+            {
+                IsCurrent = inUse,
+                Alternate = () => _ = AddBios(system, f),
+            });
         }
         GameOptionIndex = -1;
         GameOptionIndex = Math.Min(index, GameOptions.Count - 1);
+    }
+
+    /// <summary>Opens a system's BIOS list straight away (test mode: OPENMEGA_OPEN_BIOS=saturn).</summary>
+    public void ShowBiosList(string systemId)
+    {
+        OpenBiosList(KnownSystems.Get(systemId));
+        IsGameOptionsOpen = true;
+    }
+
+    /// <summary>Makes <paramref name="file"/> the system's BIOS for every game (null: automatic, by each game's region).</summary>
+    private void SetActiveBios(GameSystem system, string? file)
+    {
+        var key = BiosChoice.KeyPrefix + system.Id;
+        _settings.Set(ISettingsStore.GlobalScope, key, file ?? "auto");
+        OpenBiosList(system);
+        var label = file is null ? null : SystemInfo.BiosFor(system.Id)?.Files.FirstOrDefault(f => f.File == file)?.Label;
+        GameOptionsNote = label is null ? "Automatic: each game gets its own region's BIOS." : $"{label} is now used for every {system.ShortName} game.";
+        ShowStatus($"{system.ShortName} BIOS: {label ?? "automatic"}");
     }
 
     /// <summary>Copies the file the player picks into the system folder under the name the emulator expects.</summary>

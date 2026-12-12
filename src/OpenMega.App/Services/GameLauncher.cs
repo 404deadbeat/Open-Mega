@@ -107,6 +107,15 @@ public sealed class GameLauncher : IDisposable
                     CoreOptions.Write(opt, values);
                 }
                 catch (IOException) { }
+            // The BIOS the player made active (a region), or automatic.
+            var activeBios = _settings.Get(ISettingsStore.GlobalScope, BiosChoice.KeyPrefix + systemId);
+            if (BiosChoice.OptionFor(systemId, activeBios) is { } region && emu.Arguments.Contains(region.CoreDll, StringComparison.OrdinalIgnoreCase))
+                try
+                {
+                    var opt = Path.Combine(Path.GetDirectoryName(emu.Program)!, "config", region.OptionsName, region.OptionsName + ".opt");
+                    CoreOptions.Write(opt, new Dictionary<string, string> { [region.Key] = region.Value });
+                }
+                catch (IOException) { }
         }
 
         Process process;

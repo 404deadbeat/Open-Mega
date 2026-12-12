@@ -14,6 +14,8 @@ public partial class ChoiceViewModel(string label, string? detail, Action choose
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDetail))] public partial string? Detail { get; set; } = detail;
     public bool HasDetail => Detail is not null;
     public Action Choose { get; } = choose;
+    /// <summary>Y on the row (e.g. replace a BIOS file), or null.</summary>
+    public Action? Alternate { get; init; }
     [ObservableProperty] public partial bool IsFocused { get; set; }
     [ObservableProperty] public partial bool IsCurrent { get; set; }
 

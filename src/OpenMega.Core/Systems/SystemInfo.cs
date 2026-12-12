@@ -54,7 +54,7 @@ public static class SystemInfo
             new("bios_CD_E.bin", "Europe BIOS", [128 * K]),
             new("bios_CD_J.bin", "Japan BIOS", [128 * K]),
         ]),
-        ["saturn"] = new(false, "Without one, O-Mega uses the emulator's built-in BIOS, which some games don't like.",
+        ["saturn"] = new(true, "Beetle Saturn needs one; normally each game uses its own region's BIOS.",
         [
             new("saturn_bios.bin", "Saturn BIOS (YabaSanshiro)", [512 * K]),
             new("mpr-17933.bin", "USA / Europe BIOS (Beetle Saturn)", [512 * K]),

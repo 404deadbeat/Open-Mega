@@ -233,6 +233,8 @@ public partial class MainViewModel : ViewModelBase
         }
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CurrentPage)) MaybeOfferSetup(); };
         Avalonia.Threading.Dispatcher.UIThread.Post(MaybeOfferSetup, Avalonia.Threading.DispatcherPriority.Background);
+        if (Environment.GetEnvironmentVariable("OPENMEGA_OPEN_BIOS") is { Length: > 0 } biosSystem) // test mode
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => Dashboard.ShowBiosList(biosSystem), Avalonia.Threading.DispatcherPriority.Background);
 
         Dashboard.OpenScreenRequested += Open;
         Settings.OpenScreenRequested += Open;
