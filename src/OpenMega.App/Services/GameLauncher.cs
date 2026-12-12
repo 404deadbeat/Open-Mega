@@ -1,3 +1,4 @@
+using OpenMega.App.Input;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Avalonia.Threading;
@@ -168,6 +169,7 @@ public sealed class GameLauncher : IDisposable
         s.Commands?.Dispose();
         Session = null;
         MenuOpen = false;
+        _virtual?.Disconnect();
         if (!s.Ending) Ended?.Invoke(s.Title, played);
     }
 
@@ -416,6 +418,28 @@ public sealed class GameLauncher : IDisposable
         _remixPlayers = _remix is { IsOpen: true } ? Math.Min(4, _remix.ConnectedPorts.Count) : 0;
         o["network_remote_enable"] = _remixPlayers > 0 ? "true" : "false";
         for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = p <= _remixPlayers ? "true" : "false";
+        // With ViGEmBus installed: virtual Xbox 360 controllers instead (RetroArch reads them every frame).
+        // Players 1..N get them; the rest get the PC's own controllers, in order.
+        _usingVirtual = false;
+        if (_remixPlayers > 0 && VirtualPadsWanted && VirtualPadsDriver() is { } pads)
+        {
+            var slots = pads.Connect(_remixPlayers);
+            if (slots.All(s => s >= 0))
+            {
+                _usingVirtual = true;
+                o["network_remote_enable"] = "false";
+                for (var p = 1; p <= 4; p++) o[$"network_remote_enable_user_p{p}"] = "false";
+                o["input_joypad_driver"] = "xinput";
+                var others = Enumerable.Range(0, 4).Except(slots).ToList();
+                for (var p = 1; p <= 4; p++)
+                    o[$"input_player{p}_joypad_index"] = (p <= slots.Count ? slots[p - 1] : others[p - slots.Count - 1]).ToString();
+            }
+            else pads.Disconnect();
+        }
+        if (_remixPlayers > 0)
+            RemixLink.Log(_usingVirtual
+                ? $"Game controllers: virtual Xbox 360 (XInput {string.Join(", ", _virtual!.Slots)}) for {_remixPlayers} Remix player(s)"
+                : $"Game controllers: RetroArch network remote for {_remixPlayers} Remix player(s)" + (VirtualPadsWanted ? " (ViGEmBus not installed)" : ""));
         foreach (var kv in DisplayOptions.Load(_settings, systemId).RetroArchSettings()) o[kv.Key] = kv.Value;
         // Run-ahead (from the user's own retroarch.cfg) needs save states the N64 core can't make reliably:
         // with it on, RetroArch crashes about two seconds into every N64 game.
@@ -467,6 +491,7 @@ public sealed class GameLauncher : IDisposable
 
     private void ReleaseRemixPlayers()
     {
+        _virtual?.ReleaseAll();
         if (_remote is null) return;
         for (var p = 0; p < 4; p++) _remote.Clear(p);
         // Again a moment later, in case a reading was on its way or a packet was lost.
@@ -481,10 +506,10 @@ public sealed class GameLauncher : IDisposable
         var player = _remix.ConnectedPorts.ToList().IndexOf(s.Port);
         // A reading for a port with nothing in it (just unplugged) belongs to no player.
         if (player < 0 || player >= _remixPlayers) return;
-        if (MenuOpen) { _remote.Update(player, 0, [0, 0, 0, 0]); return; }
+        if (MenuOpen) { SendPad(player, 0, [0, 0, 0, 0]); return; }
         // SNES pad (EM02): RetroArch's RetroPad numbers its buttons in the SNES pad's own order.
         // (The Polymega button opens O-Mega's game menu, so the game never sees it.)
-        if (s.IsSnes) { _remote.Update(player, (ushort)(s.Snes & ~SnesButtons.Polymega), [0, 0, 0, 0]); return; }
+        if (s.IsSnes) { SendPad(player, (ushort)(s.Snes & ~SnesButtons.Polymega), [0, 0, 0, 0]); return; }
 
         ushort b = 0;
         void Set(bool on, int id) { if (on) b |= (ushort)(1 << id); }
@@ -504,8 +529,39 @@ public sealed class GameLauncher : IDisposable
         // C buttons sit on the right stick in RetroArch's N64 cores.
         short cx = (short)((s.CRight ? 32767 : 0) - (s.CLeft ? 32767 : 0));
         short cy = (short)((s.CDown ? 32767 : 0) - (s.CUp ? 32767 : 0));
-        _remote.Update(player, b, [Axis(s.StickX), Axis(-s.StickY), cx, cy]);
+        SendPad(player, b, [Axis(s.StickX), Axis(-s.StickY), cx, cy]);
     }
+
+    /// <summary>A Remix player's controller to the game: the virtual controller if there is one, else RetroArch's network remote.</summary>
+    private void SendPad(int player, ushort retroPad, ReadOnlySpan<short> axes)
+    {
+        if (_usingVirtual && _virtual is { } v) v.Set(player, retroPad, axes);
+        else _remote?.Update(player, retroPad, axes);
+    }
+
+    // ───────────── virtual controllers (ViGEmBus) ─────────────
+
+    /// <summary>Global setting: "network" = always RetroArch's network remote; anything else = virtual controllers when ViGEmBus is installed.</summary>
+    public const string PadMethodKey = "input.remixPadMethod";
+
+    private VirtualPads? _virtual;
+    private bool _virtualTried;
+    private volatile bool _usingVirtual;
+
+    public bool VirtualPadsWanted => _settings.Get(ISettingsStore.GlobalScope, PadMethodKey) != "network";
+
+    /// <summary>The ViGEmBus connection, or null when the driver isn't installed (checked once).</summary>
+    public VirtualPads? VirtualPadsDriver()
+    {
+        if (!_virtualTried) { _virtualTried = true; _virtual = VirtualPads.TryCreate(); }
+        return _virtual;
+    }
+
+    /// <summary>Whether the running game gets Remix controllers as virtual controllers.</summary>
+    public bool UsingVirtualPads => _usingVirtual && IsPlaying;
+
+    /// <summary>The XInput slots the virtual controllers hold (O-Mega's own menus ignore them: the Remix pads already count).</summary>
+    public IReadOnlyList<int> VirtualSlots => _virtual?.Slots ?? [];
 
     /// <summary>OpenMega is closing: close the game it started too (its window lives inside OpenMega's).</summary>
     public void Dispose()
@@ -519,5 +575,6 @@ public sealed class GameLauncher : IDisposable
                 try { s.Process.Kill(); } catch (InvalidOperationException) { }
         }
         _remote?.Dispose();
+        _virtual?.Dispose();
     }
 }

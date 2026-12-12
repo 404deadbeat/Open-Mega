@@ -117,6 +117,7 @@ public partial class MainViewModel : ViewModelBase
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
         dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).

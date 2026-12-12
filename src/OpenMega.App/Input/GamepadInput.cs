@@ -62,8 +62,11 @@ public sealed class GamepadInput : IDisposable
 
         ushort combined = 0;
         double scroll = 0;
+        var ignored = IgnoredSlots?.Invoke() ?? [];
         for (uint i = 0; i < 4 && _available; i++)
         {
+            // O-Mega's own virtual controllers (Remix pads passed to a game): their presses already count.
+            if (ignored.Contains((int)i)) { _connected[i] = false; _previous[i] = 0; continue; }
             if (!_connected[i] && !probe) continue;
             XInputState s;
             uint r;
@@ -166,6 +169,9 @@ public sealed class GamepadInput : IDisposable
 
     /// <summary>Extra controllers polled every tick: (slot, XInput-layout buttons).</summary>
     public Func<IReadOnlyList<(int Slot, ushort Buttons)>>? ExternalSource { get; set; }
+
+    /// <summary>XInput slots to leave alone (O-Mega's virtual controllers for the Remix pads).</summary>
+    public Func<IReadOnlyList<int>>? IgnoredSlots { get; set; }
 
     private void Fire(InputAction a) => Input?.Invoke(a);
 

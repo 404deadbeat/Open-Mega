@@ -314,7 +314,7 @@ public sealed partial class RemixLink : IDisposable
         Log($"says: {s}");
     }
 
-    private static void Log(string line)
+    public static void Log(string line)
     {
         if (LogPath is null) return;
         try
