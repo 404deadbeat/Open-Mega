@@ -53,22 +53,32 @@ public class RemixLinkTests
     }
 
     [Fact]
-    public void Readings_that_dont_match_the_known_ports_are_dropped()
+    public void N64_readings_belong_to_the_port_that_was_asked()
     {
+        // From remix-n64-pads-20261212-110331.pcap: 17 0C reads port 1, 17 0F port 4.
+        Assert.Equal(new byte[] { 0x17, 0x0C }, RemixLink.PollCommandFor(1));
+        Assert.Equal(new byte[] { 0x17, 0x0F }, RemixLink.PollCommandFor(4));
         using var link = new RemixLink();
-        // Ports 1 and 2 have controllers…
-        link.Feed(0x19, 0x0D, 0x05, 0x00, 0x00, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x30);
+        // A controller in port 1 only (the case that didn't work: 17 0F read empty port 4).
+        link.Feed(0x19, 0x0D, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x70);
         var states = new List<RemixPadState>();
         link.PadState += states.Add;
+        link.AskedPort(1);
+        link.Feed(0x19, 0x05, 0x80, 0x00, 0x00, 0x00, 0x70);   // A
+        Assert.Equal(1, Assert.Single(states).Port);
+        Assert.Equal(0x80, states[0].Buttons1);
+    }
 
-        // …port 1 is pulled out: one reading arrives before the next port check. Whose is it? Unknown.
-        link.Feed(0x19, 0x05, 0x80, 0x00, 0x50, 0x50, 0x30);
+    [Fact]
+    public void N64_reading_for_a_port_without_a_controller_is_dropped()
+    {
+        using var link = new RemixLink();
+        link.Feed(0x19, 0x0D, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x70);
+        var states = new List<RemixPadState>();
+        link.PadState += states.Add;
+        link.AskedPort(4);
+        link.Feed(0x19, 0x05, 0xFF, 0xFF, 0xFF, 0xFF, 0x70);   // empty port 4: what beta67 saw
         Assert.Empty(states);
-
-        // The port check catches up: the reading is port 2's.
-        link.Feed(0x19, 0x0D, 0xFF, 0xFF, 0xFF, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x30);
-        link.Feed(0x19, 0x05, 0x80, 0x00, 0x00, 0x00, 0x30);
-        Assert.Equal(2, Assert.Single(states).Port);
     }
 
     [Fact]

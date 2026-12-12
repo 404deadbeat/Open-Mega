@@ -51,7 +51,9 @@ public enum SnesButtons : ushort
 ///             length-prefixed text: 00 LEN ascii.
 ///   0x17 0x00 controller info for the 4 ports → 19 0D + 3 bytes per port (FF FF FF = empty,
 ///             05 00 xx = N64 controller) + status byte.
-///   0x17 0x0F read controllers → 19 LEN + 4 bytes per connected controller + status byte.
+///   0x17 0x04..07  sent once when a controller appears in port 1..4 → 19 04 + 05 00 00 + status.
+///   0x17 0x0C..0F  read the controller in port 1..4 → 19 05 + 4 bytes (buttons, buttons, stick X, stick Y)
+///             + status. (0x0F is port 4 only: capture remix-n64-pads-20261212-110331.pcap.)
 ///   0x06      → 07: turns the SNES module's controller reports on. Needed before 0x11 answers, and again
 ///             after a cartridge read (the Polymega app sends it then too).
 ///   0x11      SNES module (EM02) controllers → AB 21 + 2 bytes per port (2 ports), active low: 00 00 = no pad,
@@ -65,7 +67,7 @@ public enum SnesButtons : ushort
 ///             (N64 cartridges start at 0x10000000). The bytes arrive on port A.
 ///
 /// This class sends ONLY what the Polymega app was seen sending:
-///   always       the RTS wake pulse, 0x17 0x00 and 0x17 0x0F (module + N64 controllers), 06 + 0x11 (SNES controllers);
+///   always       the RTS wake pulse, 0x17 0x00, 0x17 0x04..07 and 0x17 0x0C..0F (module + N64 controllers), 06 + 0x11 (SNES controllers);
 ///   on request   02 01, the "PLMEMC" hello, 01 01 and 04 / 05 / 0A to read an N64 or SNES cartridge
 ///                (SNES: then 01 00, as the Polymega app sends after reading),
 ///                (<see cref="ReadCartridge"/>), only when the user asks to play or save it.
@@ -75,7 +77,11 @@ public enum SnesButtons : ushort
 public sealed partial class RemixLink : IDisposable
 {
     private static readonly byte[] InfoCommand = [0x17, 0x00];
-    private static readonly byte[] PollCommand = [0x17, 0x0F];
+    /// <summary>Reads the N64 controller in one port (1-4): 17 0C..0F.</summary>
+    internal static byte[] PollCommandFor(int portNo) => [0x17, (byte)(0x0B + portNo)];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<int> _n64Greet = new();
+    private int _n64Next;
+    private volatile int _pollingPort;
     private static readonly byte[] SnesPollCommand = [0x11];
     /// <summary>Turns the SNES module's controller reports on (answered 07); until then 11 gets no answer.</summary>
     private static readonly byte[] SnesPadsOnCommand = [0x06];
@@ -269,7 +275,22 @@ public sealed partial class RemixLink : IDisposable
                         Log("SNES controller reports on (06)");
                     }
                     var polled = _replies;
-                    Send(port, snes ? SnesPollCommand : PollCommand);
+                    if (snes) Send(port, SnesPollCommand);
+                    else
+                    {
+                        // N64: one controller per command, by port (17 0C..0F = ports 1-4), as the Polymega app does.
+                        // A controller that just appeared first gets its port's 17 04..07, once.
+                        var ports = _connectedPorts;
+                        if (ports.Length == 0) { WaitForReply(port, 20); continue; }
+                        if (_n64Greet.TryDequeue(out var fresh) && ports.Contains(fresh))
+                        {
+                            Send(port, [0x17, (byte)(0x03 + fresh)]);
+                            WaitForReply(port, 30);
+                        }
+                        var portNo = ports[_n64Next++ % ports.Length];
+                        _pollingPort = portNo;
+                        Send(port, PollCommandFor(portNo));
+                    }
                     WaitForReply(port, 30);
                     // No answers for a while (the module was swapped, or a cartridge read switched reports off): 06 again.
                     // A pad unplugged mid-game can do this too: then nothing is held any more.
@@ -656,6 +677,8 @@ public sealed partial class RemixLink : IDisposable
 
     /// <summary>Feeds bytes as if they came from the Remix (for tests).</summary>
     internal void Feed(params byte[] bytes) { _rx.AddRange(bytes); Parse(); }
+    /// <summary>For tests: the N64 port the last 17 0C..0F asked about.</summary>
+    internal void AskedPort(int portNo) => _pollingPort = portNo;
 
     /// <summary>Splits the incoming bytes into controller replies (19 LEN ...) and text (00 LEN ascii).</summary>
     private void Parse()
@@ -745,6 +768,7 @@ public sealed partial class RemixLink : IDisposable
                 if (p[port * 3] != 0xFF) ports.Add(port + 1);
             if (!ports.SequenceEqual(_connectedPorts))
             {
+                foreach (var fresh in ports.Except(_connectedPorts)) _n64Greet.Enqueue(fresh); // its 17 04..07, once
                 _connectedPorts = ports.ToArray();
                 Log($"ports now [{string.Join(",", _connectedPorts)}] info {Convert.ToHexString(p)}");
                 _logPads = 6;
@@ -761,6 +785,14 @@ public sealed partial class RemixLink : IDisposable
             // The reply has one reading per port with a controller, in port order. Right after a
             // controller is plugged in or out the count no longer matches the ports we know of, and
             // there's no telling whose reading is whose: skip it until the next port check (≤ 250 ms).
+            // One reading: the port that was just asked (17 0C..0F).
+            if (count == 1 && _pollingPort is var asked and > 0)
+            {
+                if (!_connectedPorts.Contains(asked)) return;
+                if ((p[0] & p[1] & p[2] & p[3]) == 0xFF) return; // no controller after all
+                PadState?.Invoke(new RemixPadState(asked, p[0], p[1], (sbyte)p[2], (sbyte)p[3]));
+                return;
+            }
             var connected = _connectedPorts;
             if (count != connected.Length) return;
             for (var k = 0; k < count; k++)
