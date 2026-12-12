@@ -8,8 +8,8 @@ public class RetroArchRemoteTests
     [Fact]
     public void Sends_at_most_one_message_per_frame_with_buttons_first()
     {
-        long now = 1000;
-        var sent = new List<(long At, int Device, int Id, ushort State)>();
+        double now = 1000;
+        var sent = new List<(double At, int Device, int Id, ushort State)>();
         using var remote = new RetroArchRemote(1, () => now, (_, device, _, id, state) => sent.Add((now, device, id, state)));
 
         // B + Right pressed and the stick moved, all in one reading.
@@ -29,9 +29,22 @@ public class RetroArchRemoteTests
     }
 
     [Fact]
+    public void A_held_button_is_sent_again_every_frame()
+    {
+        double now = 1000;
+        var sent = new List<(double At, int Id, ushort State)>();
+        using var remote = new RetroArchRemote(1, () => now, (_, _, _, id, state) => sent.Add((now, id, state)));
+        // Right held for one second, readings every 3 ms.
+        for (var t = 0; t < 334; t++) { remote.Update(0, 1 << RetroArchRemote.Right, [0, 0, 0, 0]); now += 3; }
+        Assert.InRange(sent.Count, 59, 61);                       // one a frame: never a gap, never a queue
+        Assert.All(sent, s => Assert.Equal((RetroArchRemote.Right, (ushort)1), (s.Id, s.State)));
+        Assert.All(sent.Zip(sent.Skip(1)), pair => Assert.InRange(pair.Second.At - pair.First.At, 14, 19));
+    }
+
+    [Fact]
     public void Refreshes_one_message_at_a_time_when_nothing_changes()
     {
-        long now = 1000;
+        double now = 1000;
         var sent = 0;
         using var remote = new RetroArchRemote(1, () => now, (_, _, _, _, _) => sent++);
         for (var t = 0; t < 1000; t++) { now += 3; remote.Pump(); } // 3 seconds, nothing pressed

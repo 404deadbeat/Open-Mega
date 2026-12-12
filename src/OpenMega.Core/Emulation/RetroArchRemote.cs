@@ -13,9 +13,11 @@ namespace OpenMega.Core.Emulation;
 /// = 20 bytes with padding, little-endian. Device 1 = joypad button, 5 = analog axis.
 ///
 /// RetroArch takes ONE message per player each frame (input_driver.c: a single recvfrom per user per
-/// poll). Anything sent faster waits in the socket's queue and every later press waits behind it, so this
-/// sends at most one message per player per frame: button changes first, then stick movement (latest value
-/// only), then, when there's nothing else, one refresh message now and then in case a message was lost.
+/// poll). Anything sent faster waits in the socket's queue and every later press waits behind it. And on
+/// Windows a frame with no message RESETS all of that player's buttons (it checks errno, which Winsock
+/// doesn't set). So while anything is held this sends one message every frame, no more: button changes
+/// first, then stick movement (latest value only), then the held buttons and sticks again, in turn.
+/// With nothing held, just one refresh message now and then.
 /// </summary>
 public sealed class RetroArchRemote : IDisposable
 {
@@ -24,35 +26,40 @@ public sealed class RetroArchRemote : IDisposable
     public const int B = 0, Y = 1, Select = 2, Start = 3, Up = 4, Down = 5, Left = 6, Right = 7,
         A = 8, X = 9, L = 10, R = 11, L2 = 12, R2 = 13, L3 = 14, R3 = 15;
 
-    /// <summary>A little over one 60 Hz frame, so RetroArch always finishes a message before the next arrives.</summary>
-    public const long MinGapMs = 17;
+    /// <summary>
+    /// One 60 Hz frame. A hair longer than RetroArch's frame (60.1 Hz for SNES) so no queue builds up; the
+    /// rare frame it then misses is put right by the next message.
+    /// </summary>
+    public const double MinGapMs = 16.7;
     /// <summary>When nothing has changed, one refresh message this often (a full round takes 20 of them).</summary>
-    public const long RefreshMs = 250;
+    public const double RefreshMs = 250;
 
     private readonly UdpClient _udp = new();
     private readonly IPEndPoint[] _targets;
     private readonly Lock _gate = new();
     private readonly Player[] _players;
     private readonly Timer? _pump;
-    private readonly Func<long> _now;
+    private readonly Func<double> _now;
     private readonly Action<int, int, int, int, ushort> _send;
 
     private sealed class Player
     {
         public ushort Buttons, SentButtons;
         public readonly short[] Axes = new short[4], SentAxes = new short[4];
-        public long LastSend = long.MinValue / 2, LastRefresh;
-        public int NextRefresh;
+        public double LastSend = double.MinValue, LastRefresh;
+        public int NextRefresh, NextHeld;
     }
 
     public RetroArchRemote(int players = 4) : this(players, null, null) { }
 
     /// <summary>For tests: a clock and a sender in place of the real ones (no timer then: call <see cref="Pump"/>).</summary>
-    internal RetroArchRemote(int players, Func<long>? now, Action<int, int, int, int, ushort>? send)
+    internal RetroArchRemote(int players, Func<double>? now, Action<int, int, int, int, ushort>? send)
     {
         _targets = Enumerable.Range(0, players).Select(p => new IPEndPoint(IPAddress.Loopback, BasePort + p)).ToArray();
         _players = Enumerable.Range(0, players).Select(_ => new Player()).ToArray();
-        _now = now ?? (() => Environment.TickCount64);
+        // Stopwatch, not TickCount64: that one only moves every ~15.6 ms on Windows.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        _now = now ?? (() => clock.Elapsed.TotalMilliseconds);
         _send = send ?? SendUdp;
         // Sends what's still waiting when no new readings come in (a pad unplugged, the game menu opened).
         if (now is null) _pump = new Timer(_ => Pump(), null, 5, 5);
@@ -106,18 +113,32 @@ public sealed class RetroArchRemote : IDisposable
             Emit(player, p, now, 5, a / 2, a % 2, unchecked((ushort)p.Axes[a]));
             return;
         }
-        // 3. Now and then, one message repeating the current state (16 buttons, then 4 axes, round and round).
+        // 3. Something held: again, every frame, or RetroArch lets go of it (held buttons and sticks in turn).
+        var held = new List<int>(20);
+        for (var id = 0; id < 16; id++) if ((p.SentButtons & (1 << id)) != 0) held.Add(id);
+        for (var a = 0; a < 4; a++) if (p.SentAxes[a] != 0) held.Add(16 + a);
+        if (held.Count > 0)
+        {
+            var k = held[p.NextHeld++ % held.Count];
+            if (k < 16) Emit(player, p, now, 1, 0, k, 1);
+            else Emit(player, p, now, 5, (k - 16) / 2, (k - 16) % 2, unchecked((ushort)p.SentAxes[k - 16]));
+            return;
+        }
+        // 4. Nothing held: now and then, one message repeating the current state (16 buttons, then 4 axes, round and round).
         if (now - p.LastRefresh < RefreshMs) return;
         p.LastRefresh = now;
-        var k = p.NextRefresh;
-        p.NextRefresh = (k + 1) % 20;
-        if (k < 16) Emit(player, p, now, 1, 0, k, (ushort)((p.SentButtons >> k) & 1));
-        else Emit(player, p, now, 5, (k - 16) / 2, (k - 16) % 2, unchecked((ushort)p.SentAxes[k - 16]));
+        var r = p.NextRefresh;
+        p.NextRefresh = (r + 1) % 20;
+        if (r < 16) Emit(player, p, now, 1, 0, r, (ushort)((p.SentButtons >> r) & 1));
+        else Emit(player, p, now, 5, (r - 16) / 2, (r - 16) % 2, unchecked((ushort)p.SentAxes[r - 16]));
     }
 
-    private void Emit(int player, Player p, long now, int device, int index, int id, ushort state)
+    private void Emit(int player, Player p, double now, int device, int index, int id, ushort state)
     {
-        p.LastSend = now;
+        // Keep a steady beat: the next message is due one gap after this one was due, not after it went out
+        // (readings come every ~3 ms, so "16.7 ms since the last" would really mean every 18 ms, and RetroArch
+        // would miss messages). After a pause, start again from now.
+        p.LastSend = now - p.LastSend < MinGapMs * 2 ? p.LastSend + MinGapMs : now;
         _send(player, device, index, id, state);
     }
 
