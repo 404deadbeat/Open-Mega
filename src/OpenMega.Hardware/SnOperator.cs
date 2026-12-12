@@ -11,6 +11,9 @@ public sealed record SnesCartStatus(bool Inserted, ushort Checksum, byte RomSize
     public int SramBytes => SramSizeCode is >= 1 and <= 8 ? 1024 << SramSizeCode : 0;
 }
 
+/// <summary>An Epilogue Operator that's plugged in. CanRead: O-Mega knows its read commands (the SN Operator).</summary>
+public sealed record OperatorDevice(string Name, string Port, bool CanRead);
+
 /// <summary>A SNES game read from the SN Operator, checked against its own header.</summary>
 public sealed record SnesCartImage(byte[] Rom, string Title, ushort Checksum, bool ChecksumOk, bool HiRom);
 
@@ -31,6 +34,43 @@ public static class SnOperator
     private static readonly byte[] StatusCmd = Command("04", "b3556b81");
     private static readonly byte[] ReadGame = Command("0000000008000008", "9e410a4b");
     private static readonly byte[] ReadSave = Command("0200000008000008", "a8b0087c");
+
+    /// <summary>
+    /// Whichever Epilogue Operator is plugged in (SN, GB, ...): the name it reports ("GB Operator") and its
+    /// serial port. The SN Operator comes first when several are, since O-Mega can read its cartridges.
+    /// </summary>
+    public static OperatorDevice? FindOperator()
+    {
+        using var usb = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\USB");
+        if (usb is null) return null;
+        var present = SerialPort.GetPortNames();
+        var found = new List<OperatorDevice>();
+        foreach (var dev in usb.GetSubKeyNames().Where(k => k.StartsWith("VID_16D0&PID_", StringComparison.OrdinalIgnoreCase) && k.EndsWith("&MI_00", StringComparison.OrdinalIgnoreCase)))
+        {
+            var baseId = dev[..^6];
+            string? port = null;
+            using (var serial = usb.OpenSubKey(dev))
+                foreach (var inst in serial?.GetSubKeyNames() ?? [])
+                {
+                    using var p = serial!.OpenSubKey($@"{inst}\Device Parameters");
+                    if (p?.GetValue("PortName") is string name && present.Contains(name, StringComparer.OrdinalIgnoreCase)) port = name;
+                }
+            if (port is null) continue;
+            string? title = null;
+            foreach (var other in usb.GetSubKeyNames().Where(k => k.StartsWith(baseId + "&MI_", StringComparison.OrdinalIgnoreCase)))
+            {
+                using var iface = usb.OpenSubKey(other);
+                foreach (var inst in iface?.GetSubKeyNames() ?? [])
+                {
+                    using var i = iface!.OpenSubKey(inst);
+                    if (i?.GetValue("FriendlyName") is string fn && fn.EndsWith("Operator", StringComparison.OrdinalIgnoreCase)) title = fn;
+                }
+            }
+            if (title is null) continue; // some other device that shares the vendor number
+            found.Add(new OperatorDevice(title, port, baseId.EndsWith("PID_123E", StringComparison.OrdinalIgnoreCase)));
+        }
+        return found.OrderBy(d => !d.CanRead).FirstOrDefault();
+    }
 
     /// <summary>The SN Operator's serial port ("COM9"), or null when it isn't plugged in.</summary>
     public static string? FindPort()

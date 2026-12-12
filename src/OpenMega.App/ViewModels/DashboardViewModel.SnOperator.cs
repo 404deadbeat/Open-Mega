@@ -8,14 +8,16 @@ namespace OpenMega.App.ViewModels;
 public partial class DashboardViewModel
 {
     private SnCart? _sno;
-    private bool _snConnected;
+    private string? _operatorName;
+    private bool _snConnected => _operatorName != null;
 
-    /// <summary>The SN Operator was plugged in or unplugged: it counts as a module, top left.</summary>
-    public void SetSnConnected(bool connected)
+    /// <summary>An Epilogue Operator (SN, GB, ...) was plugged in or out: it counts as a module, top left.</summary>
+    public void SetOperator(string? name)
     {
-        if (_snConnected == connected) return;
-        _snConnected = connected;
-        ShowStatus(connected ? "SN Operator module connected" : "SN Operator module disconnected");
+        if (_operatorName == name) return;
+        var old = _operatorName;
+        _operatorName = name;
+        ShowStatus(name != null ? $"{name} module connected" : $"{old} module disconnected");
         UpdateModuleText();
     }
 
@@ -26,7 +28,7 @@ public partial class DashboardViewModel
         {
             (true, true) => "2 modules connected",
             (true, false) => "Module connected",
-            (false, true) => "SN Operator module connected",
+            (false, true) => $"{_operatorName} module connected",
             _ => "Module not connected",
         };
         RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected || _snConnected ? "#22D3C5" : "#5C6272"));
@@ -57,7 +59,7 @@ public partial class DashboardViewModel
     private void ApplySnHero(SnCart sn)
     {
         var sys = KnownSystems.Get("snes");
-        HeroLabel = "SN OPERATOR";
+        HeroLabel = "LOADED IN THE MODULE \u00b7 SN OPERATOR";
         HasHeroTag = true;
         HeroTag = sys.ShortName;
         HeroTagBrush = SystemBrushes.Accent(sys);

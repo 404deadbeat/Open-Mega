@@ -221,7 +221,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [ObservableProperty] public partial string? StatusMessage { get; set; }
 
     // Hero banner: what's in the Remix
-    [ObservableProperty] public partial string HeroLabel { get; set; } = "IN THE REMIX";
+    [ObservableProperty] public partial string HeroLabel { get; set; } = "LOADED IN THE MODULE";
     [ObservableProperty] public partial string HeroTag { get; set; } = "";
     [ObservableProperty] public partial bool HasHeroTag { get; set; }
     [ObservableProperty] public partial IBrush HeroTagBrush { get; set; } = Brushes.Transparent;
@@ -634,19 +634,19 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         if (ShowingSn) { ApplySnHero(_sno!); return; }
         if (!_remixConnected)
         {
-            ClearHero("IN THE REMIX");
-            HeroTitle = "Remix not connected";
-            HeroSubtitle = "Connect the Polymega Remix over USB to play games from it.";
+            ClearHero("LOADED IN THE MODULE");
+            HeroTitle = "No module loaded";
+            HeroSubtitle = "Connect the Polymega Remix or an Epilogue Operator over USB to play games from it.";
         }
         else if (RemixExtensionPolymegaRunning())
         {
-            ClearHero("IN THE REMIX");
+            ClearHero("LOADED IN THE MODULE");
             HeroTitle = "Remix in use";
             HeroSubtitle = "Another app is using the Remix right now. Close it and O-Mega reconnects.";
         }
         else if (disc && _disc is null)
         {
-            ClearHero("IN THE REMIX · DISC DRIVE");
+            ClearHero("LOADED IN THE MODULE · DISC DRIVE");
             HeroTitle = "No disc";
             HeroSubtitle = "Put a game disc in the Remix drive.";
         }
@@ -656,7 +656,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             // redump's name: "Jade Cocoon - Story of the Tamamayu (USA)" → title + region.
             var (name, nameRegion) = _discEntry is { } e ? OpenMega.Core.Artwork.GameArt.FromFileTitle(e.Name) : (null, null);
             var region = nameRegion ?? _discEntry?.Region ?? OpenMega.Core.Artwork.GameArt.DiscRegion(d.ProductCode);
-            HeroLabel = "IN THE REMIX · DISC DRIVE";
+            HeroLabel = "LOADED IN THE MODULE · DISC DRIVE";
             HasHeroTag = sys != null;
             HeroTag = sys?.ShortName ?? "";
             HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
@@ -673,7 +673,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             var sys = c.SystemId != null ? KnownSystems.Get(c.SystemId) : null;
             var module = c.ModuleName != null ? $"{c.ModuleName} {c.ModuleType} module" : $"{c.ModuleType} module";
-            HeroLabel = "IN THE REMIX · " + module.ToUpperInvariant();
+            HeroLabel = "LOADED IN THE MODULE · " + module.ToUpperInvariant();
             HasHeroTag = sys != null;
             HeroTag = sys?.ShortName ?? c.ModuleType;
             HeroTagBrush = sys != null ? SystemBrushes.Accent(sys) : Brushes.Transparent;
@@ -698,7 +698,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         }
         else
         {
-            ClearHero("IN THE REMIX · CART MODULE");
+            ClearHero("LOADED IN THE MODULE · CART MODULE");
             HeroTitle = "No cart module";
             HeroSubtitle = "Attach a cart module to the Remix to play cartridges.";
         }

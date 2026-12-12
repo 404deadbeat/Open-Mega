@@ -21,11 +21,11 @@ public sealed class SnOperatorWatcher : IDisposable
 
     public SnCart? Current { get; private set; }
 
-    /// <summary>The SN Operator's serial port while it's plugged in, else null.</summary>
-    public string? Port { get; private set; }
+    /// <summary>The Epilogue Operator plugged in (SN, GB, ...), else null.</summary>
+    public OperatorDevice? Device { get; private set; }
 
-    /// <summary>Plugged in or unplugged (UI thread).</summary>
-    public event Action<bool>? ConnectedChanged;
+    /// <summary>An Operator was plugged in, swapped or unplugged (UI thread). Null: none.</summary>
+    public event Action<OperatorDevice?>? DeviceChanged;
 
     /// <summary>The cartridge changed (UI thread). Null: no SN Operator, or no cartridge in it.</summary>
     public event Action<SnCart?>? Changed;
@@ -59,15 +59,15 @@ public sealed class SnOperatorWatcher : IDisposable
 
     private void Check(CancellationToken ct)
     {
-        var port = SnOperator.FindPort();
-        if (port != Port)
+        var device = SnOperator.FindOperator();
+        if (device != Device)
         {
-            var connected = port != null;
-            var changed = (Port != null) != connected;
-            Port = port;
-            if (changed) Dispatcher.UIThread.Post(() => ConnectedChanged?.Invoke(connected));
+            Device = device;
+            Dispatcher.UIThread.Post(() => DeviceChanged?.Invoke(device));
         }
-        if (port is null) { Set(null); return; }
+        // Only the SN Operator's commands are known (from Playback); others are shown, not read.
+        if (device is not { CanRead: true }) { Set(null); return; }
+        var port = device.Port;
         var status = SnOperator.Status(port);
         if (!status.Inserted) { Set(null); return; }
         if (Current is { RomPath: not null } c && c.Checksum == status.Checksum) return; // same cartridge, already read

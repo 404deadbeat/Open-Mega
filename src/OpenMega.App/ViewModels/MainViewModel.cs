@@ -251,8 +251,8 @@ public partial class MainViewModel : ViewModelBase
     private void WireSnOperator(ILibraryRepository library, ISettingsStore settings, string dataRoot)
     {
         var watcher = new SnOperatorWatcher(dataRoot, () => Launcher.IsPlaying);
-        watcher.Changed += c => { Dashboard.UpdateSnOperator(c); Hardware.SetSnOperator(watcher.Port, c); };
-        watcher.ConnectedChanged += connected => { Dashboard.SetSnConnected(connected); Hardware.SetSnOperator(watcher.Port, watcher.Current); };
+        watcher.Changed += c => { Dashboard.UpdateSnOperator(c); Hardware.SetSnOperator(watcher.Device, c); };
+        watcher.DeviceChanged += d => { Dashboard.SetOperator(d?.Name); Hardware.SetSnOperator(d, watcher.Current); };
         Hardware.SetSnOperator(null, null);
 
         // The cart's own save goes along the first time (later the player's PC save is kept).

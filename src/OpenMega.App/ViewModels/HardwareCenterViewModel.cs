@@ -57,14 +57,18 @@ public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
     }
 
     /// <summary>Epilogue's SN Operator: a card of its own, below the Remix.</summary>
-    public void SetSnOperator(string? port, OpenMega.App.Services.SnCart? cart)
+    public void SetSnOperator(OpenMega.Hardware.OperatorDevice? device, OpenMega.App.Services.SnCart? cart)
     {
-        var connected = port != null;
+        var connected = device != null;
+        var port = device?.Port;
+        var name = "Epilogue " + (device?.Name ?? "Operator");
+        var canRead = device is { CanRead: true };
         var reading = cart is { RomPath: null, Note: null };
         var slot = !connected ? "\u2014"
+            : !canRead ? "Recognised. Reading its cartridges needs a recording of Epilogue's Playback reading one."
             : cart is null ? "Empty. Put a Super Nintendo cartridge in."
             : cart.Note ?? (reading ? "Reading the cartridge\u2026" : cart.Title);
-        var snap = new HardwareSnapshot("snoperator", "Epilogue SN Operator", connected, connected ? "Connected" : "Not connected",
+        var snap = new HardwareSnapshot("operator", name, connected, connected ? "Connected" : "Not connected",
         [
             new HardwareComponent("USB connection", connected ? $"{port}. O-Mega only sends the read commands Epilogue's Playback uses." : "Not detected. Check the USB cable.", connected),
             new HardwareComponent("Cartridge slot", slot, cart is { RomPath: not null }),
@@ -73,11 +77,13 @@ public partial class HardwareCenterViewModel : ViewModelBase, IInputHandler
         _sn = new HardwareCardViewModel(snap)
         {
             PanelTitle = "CARTRIDGE",
-            HasDisc = cart is { RomPath: not null },
+            HasDisc = canRead && cart is { RomPath: not null },
             DiscTitle = cart?.Title ?? "",
             DiscLine = cart is null ? "" : string.Join("  \u00b7  ", new[] { "Super Nintendo", cart.Region, $"Checksum {cart.Checksum:X4}" }.Where(x => x != null)),
             PanelNote = "On the dashboard, A plays it and X saves it to this PC.",
-            EmptyText = connected ? "No cartridge. Put one in and it shows up here." : "Plug in the SN Operator and its cartridge shows up here.",
+            EmptyText = !connected ? "Plug in an Epilogue Operator and its cartridge shows up here."
+                : !canRead ? $"O-Mega can't read the {device!.Name}'s cartridges yet."
+                : "No cartridge. Put one in and it shows up here.",
         };
         Rebuild();
     }
