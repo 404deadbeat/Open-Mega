@@ -179,6 +179,34 @@ public partial class MainViewModel : ViewModelBase
             Dashboard.DiscRemoved = discs.DiscRemoved;
             Dashboard.SaveDisc = discs.SaveNow;
             Dashboard.LookupDisc = discs.Lookup;
+
+            // The controller driver that ships with O-Mega: offered once per start, when a module with
+            // controller ports is in and the driver isn't there.
+            Dashboard.InstallControllerDriver = async () =>
+            {
+                var error = await ControllerDriver.Install();
+                if (error is null) Launcher.RecheckVirtualPads();
+                OpenMega.Hardware.RemixLink.Log("Controller driver install: " + (error ?? "done"));
+                return error;
+            };
+            Dashboard.NeverOfferDriver = () => settings.Set(ISettingsStore.GlobalScope, ControllerDriver.OfferKey, "never");
+            var driverChecked = false;
+            void MaybeOfferDriver()
+            {
+                if (driverChecked || CurrentPage != Dashboard || Launcher.IsPlaying || !Dashboard.CanOfferDriver) return;
+                if (settings.Get(ISettingsStore.GlobalScope, ControllerDriver.OfferKey) == "never" || !Launcher.VirtualPadsWanted) return;
+                var system = OpenMega.Hardware.RemixLink.DescribeModule(remix.Link.ModuleType).SystemId;
+                if (system is not ("snes" or "n64")) return;
+                driverChecked = true;
+                if (ControllerDriver.Installed() || !ControllerDriver.CanInstall) return;
+                Dashboard.OfferControllerDriver();
+            }
+            remix.Link.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(MaybeOfferDriver);
+            PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CurrentPage)) MaybeOfferDriver(); };
+            Settings.InstallDriver = Dashboard.InstallControllerDriver;
+            // For checking how it looks (test mode): offer it straight away.
+            if (Environment.GetEnvironmentVariable("OPENMEGA_OFFER_DRIVER") == "1")
+                Avalonia.Threading.Dispatcher.UIThread.Post(Dashboard.OfferControllerDriver);
         }
 
         Dashboard.OpenScreenRequested += Open;

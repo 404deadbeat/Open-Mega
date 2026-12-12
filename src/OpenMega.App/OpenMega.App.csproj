@@ -36,4 +36,8 @@
     <ProjectReference Include="..\OpenMega.Data\OpenMega.Data.csproj" />
     <ProjectReference Include="..\OpenMega.Hardware\OpenMega.Hardware.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- ViGEmBus installer (BSD 3-Clause), offered to the user for virtual controllers. -->
+    <None Include="ThirdParty\ViGEmBus\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

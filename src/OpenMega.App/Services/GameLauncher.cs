@@ -570,6 +570,13 @@ public sealed class GameLauncher : IDisposable
         return _virtual;
     }
 
+    /// <summary>The driver was just installed: look for it again at the next game (not while one is running).</summary>
+    public void RecheckVirtualPads()
+    {
+        if (IsPlaying || _virtual != null) return;
+        _virtualTried = false;
+    }
+
     /// <summary>Whether the running game gets Remix controllers as virtual controllers.</summary>
     public bool UsingVirtualPads => _usingVirtual && IsPlaying;
 

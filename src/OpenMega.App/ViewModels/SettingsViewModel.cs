@@ -134,14 +134,34 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
             : "Built-in (ViGEmBus not installed)";
     }
 
-    private void TogglePadMethod()
+    /// <summary>Installs the controller driver that ships with O-Mega: null when done, otherwise why not (set by the main view model).</summary>
+    public Func<Task<string?>>? InstallDriver { get; set; }
+    private bool _installing;
+
+    private async void TogglePadMethod()
     {
-        var virtualOn = !VirtualWanted;
+        if (_installing) return;
+        var installed = ViGEmInstalled();
+        // Virtual wanted but no driver: A installs it (rather than switching away).
+        var virtualOn = VirtualWanted && !installed || !VirtualWanted;
         _settings.Set(ISettingsStore.GlobalScope, Services.GameLauncher.PadMethodKey, virtualOn ? "virtual" : "network");
         RefreshPadMethod();
-        Message = !virtualOn ? "Remix controllers will use the built-in way (no driver) from the next game."
-            : ViGEmInstalled() ? "Remix controllers will be virtual Xbox 360 controllers from the next game."
-            : "Virtual controllers need the ViGEmBus driver. Until it's installed, games use the built-in way. (Installed it just now? Restart O-Mega.)";
+        if (!virtualOn) { Message = "Remix controllers will use the built-in way (no driver) from the next game."; return; }
+        if (installed) { Message = "Remix controllers will be virtual Xbox 360 controllers from the next game."; return; }
+        if (InstallDriver is null)
+        {
+            Message = "Virtual controllers need the ViGEmBus driver. Until it's installed, games use the built-in way.";
+            return;
+        }
+        _installing = true;
+        Message = "Installing the controller driver… Approve Windows' permission prompt (it may be blinking on the taskbar).";
+        try
+        {
+            var error = await InstallDriver();
+            RefreshPadMethod();
+            Message = error ?? "Controller driver installed. Remix controllers are virtual Xbox 360 controllers from the next game.";
+        }
+        finally { _installing = false; }
     }
 
     private void ToggleRemix()

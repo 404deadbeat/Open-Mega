@@ -72,6 +72,7 @@ public partial class DashboardViewModel
     private void CloseGameOptions()
     {
         IsGameOptionsOpen = false;
+        _stickyNote = null;
         _confirmDelete = false;
         _askingEject = false;
         _optionsBack = null;
@@ -88,8 +89,8 @@ public partial class DashboardViewModel
     {
         switch (action)
         {
-            case InputAction.Up when GameOptionIndex > 0: GameOptionIndex--; _confirmDelete = false; GameOptionsNote = null; break;
-            case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = null; break;
+            case InputAction.Up when GameOptionIndex > 0: GameOptionIndex--; _confirmDelete = false; GameOptionsNote = _stickyNote; break;
+            case InputAction.Down when GameOptionIndex < GameOptions.Count - 1: GameOptionIndex++; _confirmDelete = false; GameOptionsNote = _stickyNote; break;
             case InputAction.Confirm when _askingEject && GameOptions.Count > 0: GameOptions[0].Choose(); break; // A = Yes
             case InputAction.Confirm when GameOptionIndex >= 0: GameOptions[GameOptionIndex].Choose(); break;
             case InputAction.Back when _optionsBack is { } back: back(); break; // a sub-list: back to the Start screen
