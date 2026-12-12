@@ -19,6 +19,7 @@ public partial class ProfileCardViewModel : ObservableObject
     public Bitmap? Photo { get; init; }
     public bool HasPhoto => Photo != null;
     public bool IsCurrent { get; init; }
+    public bool IsFavorite { get; init; }
     [ObservableProperty] public partial bool IsFocused { get; set; }
 }
 
@@ -41,6 +42,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
 
     private readonly IProfileRepository _profiles;
     private readonly Func<long, string> _profileFolder;
+    private readonly ISettingsStore? _settings;
+    public const string FavoriteKey = "profiles.favorite";
     private long _currentId;
     private UserProfile? _editing;
     private bool _confirmDelete;
@@ -49,6 +52,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
     public ObservableCollection<ProfileEditRowViewModel> EditRows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
     [ObservableProperty] public partial bool IsEditing { get; set; }
+    /// <summary>Shown when the app opens: pick who's playing, then on to the dashboard.</summary>
+    [ObservableProperty] public partial bool IsStartup { get; set; }
     [ObservableProperty] public partial string EditName { get; set; } = "";
     [ObservableProperty] public partial string EditTitle { get; set; } = "";
     [ObservableProperty] public partial Bitmap? EditPhoto { get; set; }
@@ -59,6 +64,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
     partial void OnEditPhotoChanged(Bitmap? value) => OnPropertyChanged(nameof(HasEditPhoto));
 
     public event Action? BackRequested;
+    /// <summary>A player was picked on the startup screen: go on into the app.</summary>
+    public event Action? StartupFinished;
     /// <summary>The player to switch to (also after their name or photo changed).</summary>
     public event Action<UserProfile>? ProfileChosen;
     /// <summary>Set by the view: lets the user pick a picture file.</summary>
@@ -66,10 +73,23 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
     /// <summary>Set by the view: puts the keyboard in the name box.</summary>
     public Action? FocusNameBox { get; set; }
 
-    public ProfilesViewModel(IProfileRepository profiles, Func<long, string> profileFolder)
+    public ProfilesViewModel(IProfileRepository profiles, Func<long, string> profileFolder, ISettingsStore? settings = null)
     {
+        _settings = settings;
         _profiles = profiles;
         _profileFolder = profileFolder;
+    }
+
+    /// <summary>The favourite player, if one is set and still exists.</summary>
+    public long? FavoriteId =>
+        long.TryParse(_settings?.Get(ISettingsStore.GlobalScope, FavoriteKey), out var id) && _profiles.GetAll().Any(p => p.Id == id) ? id : null;
+
+    /// <summary>The "who's playing?" screen when the app opens, with the favourite picked.</summary>
+    public void StartUp(long currentId)
+    {
+        IsStartup = true;
+        Refresh(currentId);
+        if (FavoriteId is { } fav) Rebuild(fav);
     }
 
     public void Refresh(long currentId)
@@ -85,7 +105,7 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         foreach (var c in Cards) c.Photo?.Dispose();
         Cards.Clear();
         foreach (var p in _profiles.GetAll().OrderBy(p => p.CreatedAt))
-            Cards.Add(new ProfileCardViewModel { Profile = p, Photo = LoadPhoto(p.AvatarPath, 240), IsCurrent = p.Id == _currentId });
+            Cards.Add(new ProfileCardViewModel { Profile = p, Photo = LoadPhoto(p.AvatarPath, 240), IsCurrent = !IsStartup && p.Id == _currentId, IsFavorite = p.Id == FavoriteId });
         Cards.Add(new ProfileCardViewModel());
         var i = Cards.ToList().FindIndex(c => c.Profile?.Id == focusId);
         SetFocus(i < 0 ? 0 : i);
@@ -107,7 +127,7 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
             case InputAction.Right when FocusIndex < Cards.Count - 1: SetFocus(FocusIndex + 1); break;
             case InputAction.Confirm: Choose(Cards[FocusIndex]); break;
             case InputAction.Favorite or InputAction.Save or InputAction.Menu when Cards[FocusIndex].Profile is { } p: StartEdit(p); break;
-            case InputAction.Back: BackRequested?.Invoke(); break;
+            case InputAction.Back when !IsStartup: BackRequested?.Invoke(); break;
         }
     }
 
@@ -119,6 +139,7 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         {
             _profiles.MarkUsed(p.Id);
             ProfileChosen?.Invoke(p);
+            if (IsStartup) { IsStartup = false; _currentId = p.Id; StartupFinished?.Invoke(); }
             return;
         }
         // Add player: "Player 2", "Player 3"… then straight into editing it.
@@ -144,6 +165,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         EditTitle = $"Edit {p.Name}";
         EditRows.Clear();
         EditRows.Add(new ProfileEditRowViewModel("name", "Name") { Value = p.Name });
+        EditRows.Add(new ProfileEditRowViewModel("favorite", FavoriteId == p.Id ? "Favorite player" : "Set as favorite")
+            { Value = FavoriteId == p.Id ? "★ Picked first when the app opens. A to unset" : "Picked first when the app opens" });
         EditRows.Add(new ProfileEditRowViewModel("photo", "Photo") { Value = p.AvatarPath != null ? "Change…" : "Add a photo…" });
         if (p.AvatarPath != null) EditRows.Add(new ProfileEditRowViewModel("nophoto", "Remove photo"));
         EditRows.Add(new ProfileEditRowViewModel("color", "Colour") { Value = "Next colour" });
@@ -191,6 +214,11 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         Message = null;
         switch (row.Id)
         {
+            case "favorite":
+                _settings?.Set(ISettingsStore.GlobalScope, FavoriteKey, FavoriteId == p.Id ? "" : p.Id.ToString());
+                Message = FavoriteId == p.Id ? $"{p.Name} is now the favorite player." : $"{p.Name} is no longer the favorite.";
+                Reopen(p);
+                break;
             case "name":
                 FocusNameBox?.Invoke();
                 Message = "Type a name, then press Enter.";

@@ -26,7 +26,22 @@
 
         <StackPanel Grid.Row="1" Margin="0,30,0,24" Spacing="6">
             <TextBlock Text="{Binding EditTitle}" IsVisible="{Binding IsEditing}" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Players" IsVisible="{Binding !IsEditing}" FontSize="38" FontWeight="Bold" />
+            <TextBlock Text="Players" FontSize="38" FontWeight="Bold">
+                <TextBlock.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="!IsStartup" />
+                        <Binding Path="!IsEditing" />
+                    </MultiBinding>
+                </TextBlock.IsVisible>
+            </TextBlock>
+            <TextBlock Text="Who's playing?" FontSize="38" FontWeight="Bold">
+                <TextBlock.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                        <Binding Path="IsStartup" />
+                        <Binding Path="!IsEditing" />
+                    </MultiBinding>
+                </TextBlock.IsVisible>
+            </TextBlock>
             <TextBlock Text="Each player has their own favourites, play history and settings. Everyone shares the games."
                        FontSize="15" Foreground="{StaticResource OmTextMuted}" />
         </StackPanel>
@@ -55,6 +70,8 @@
                                            TextTrimming="CharacterEllipsis" MaxWidth="190" />
                                 <TextBlock Text="Playing now" FontSize="13" Foreground="{StaticResource OmAccent}"
                                            HorizontalAlignment="Center" IsVisible="{Binding IsCurrent}" />
+                                <TextBlock Text="★ Favorite" FontSize="13" Foreground="#F5C542"
+                                           HorizontalAlignment="Center" IsVisible="{Binding IsFavorite}" />
                             </StackPanel>
                         </Border>
                     </Button>
@@ -98,11 +115,12 @@
         <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Height="64">
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding !IsEditing}">
                 <Border Classes="glyph"><TextBlock Text="A" /></Border>
-                <TextBlock Text="Switch player" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <TextBlock Text="Play" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" IsVisible="{Binding IsStartup}" />
+                <TextBlock Text="Switch player" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" IsVisible="{Binding !IsStartup}" />
                 <Border Classes="glyph"><TextBlock Text="Y" /></Border>
-                <TextBlock Text="Edit" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
-                <Border Classes="glyph"><TextBlock Text="B" /></Border>
-                <TextBlock Text="Back" FontSize="16" VerticalAlignment="Center" />
+                <TextBlock Text="Options" FontSize="16" VerticalAlignment="Center" Margin="0,0,20,0" />
+                <Border Classes="glyph" IsVisible="{Binding !IsStartup}"><TextBlock Text="B" /></Border>
+                <TextBlock Text="Back" FontSize="16" VerticalAlignment="Center" IsVisible="{Binding !IsStartup}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding IsEditing}">
                 <Border Classes="glyph"><TextBlock Text="A" /></Border>

@@ -59,6 +59,12 @@ public sealed class GameLauncher : IDisposable
         }
     }
 
+    /// <summary>
+    /// Each player's own save folder under RetroArch's saves and states (null = the shared ones,
+    /// which the first player keeps so existing saves stay theirs). Set by the main view model.
+    /// </summary>
+    public Func<long, string?>? SaveSubfolder { get; set; }
+
     public GameSession? Session { get; private set; }
     public bool IsPlaying => Session is { Process.HasExited: false };
     /// <summary>While the in-game menu is open, controllers drive the menu instead of the game.</summary>
@@ -82,7 +88,7 @@ public sealed class GameLauncher : IDisposable
         string? stateFolder = null;
         if (emu.IsRetroArch)
         {
-            try { (extra, stateFolder) = RetroArchConfig(emu.Program, systemId, loadSlot); }
+            try { (extra, stateFolder) = RetroArchConfig(emu.Program, systemId, loadSlot, profileId); }
             catch (IOException) { /* fall back to RetroArch's own settings */ }
         }
 
@@ -275,7 +281,7 @@ public sealed class GameLauncher : IDisposable
     /// The copy hides RetroArch's own window parts and menu (OpenMega shows the game and its menu),
     /// turns on the controls OpenMega uses, and lowers input delay.
     /// </summary>
-    private (string Arguments, string StateFolder) RetroArchConfig(string retroarchExe, string systemId, int? loadSlot)
+    private (string Arguments, string StateFolder) RetroArchConfig(string retroarchExe, string systemId, int? loadSlot, long profileId)
     {
         var raDir = Path.GetDirectoryName(retroarchExe)!;
         var source = Path.Combine(raDir, "retroarch.cfg");
@@ -329,6 +335,18 @@ public sealed class GameLauncher : IDisposable
 
         var lines = File.Exists(source) ? File.ReadAllLines(source).ToList() : [];
         var stateDir = ReadSetting(lines, "savestate_directory") ?? ":\\states";
+        if (SaveSubfolder?.Invoke(profileId) is { } sub)
+        {
+            // This player's own saves and save states.
+            string Resolve(string d) => d.StartsWith(':') ? Path.Combine(raDir, d.TrimStart(':', '\\', '/')) : d;
+            var saves = Path.Combine(Resolve(ReadSetting(lines, "savefile_directory") ?? ":\\saves"), sub);
+            var ownStates = Path.Combine(Resolve(stateDir), sub);
+            Directory.CreateDirectory(saves);
+            Directory.CreateDirectory(ownStates);
+            o["savefile_directory"] = saves;
+            o["savestate_directory"] = ownStates;
+            stateDir = ownStates;
+        }
         for (var i = 0; i < lines.Count; i++)
         {
             var key = lines[i].Split('=', 2)[0].Trim();

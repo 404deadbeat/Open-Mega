@@ -56,14 +56,15 @@ public partial class MainViewModel : ViewModelBase
         Dashboard = dashboard;
         if (profiles != null)
         {
-            var players = new ProfilesViewModel(profiles, id => Path.Combine(dataRoot, "Profiles", id.ToString()));
+            var players = new ProfilesViewModel(profiles, id => Path.Combine(dataRoot, "Profiles", id.ToString()), settings);
             players.BackRequested += () => CurrentPage = Dashboard;
             players.ProfileChosen += p =>
             {
                 var switched = p.Id != Dashboard.ProfileId;
                 Dashboard.SetProfile(p);
-                if (switched) CurrentPage = Dashboard; // picked a player: back to their games
+                if (switched && !players.IsStartup) CurrentPage = Dashboard; // picked a player: back to their games
             };
+            players.StartupFinished += () => CurrentPage = Dashboard;
             Profiles = players;
         }
         Library = new LibraryViewModel(library);
@@ -92,6 +93,13 @@ public partial class MainViewModel : ViewModelBase
         dashboard.TileArt = tileArt;
         Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };
         CurrentPage = dashboard;
+        // When the app opens: who's playing? (after the intro), then the dashboard. Not for test runs.
+        if (Profiles != null && Program.Options.ScreenshotPath is null && Program.Options.Play is null
+            || Profiles != null && Environment.GetEnvironmentVariable("OPENMEGA_PICKER") == "1")
+        {
+            Profiles.StartUp(dashboard.ProfileId);
+            CurrentPage = Profiles;
+        }
 
         // Emulators: on first run, add RetroArch's cores if RetroArch is on this PC.
         var registry = new OpenMega.Core.Emulation.EmulatorRegistry(settings);
@@ -106,6 +114,9 @@ public partial class MainViewModel : ViewModelBase
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
+        // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
+        if (profiles != null)
+            Launcher.SaveSubfolder = id => profiles.GetAll().OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefault()?.Id == id ? null : Path.Combine("Players", id.ToString());
         GameMenu = new GameMenuViewModel(Launcher, settings);
         GameMenu.CloseRequested += CloseGameMenu;
         if (OperatingSystem.IsWindows())
