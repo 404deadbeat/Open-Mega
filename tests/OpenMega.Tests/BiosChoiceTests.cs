@@ -48,5 +48,6 @@ public class GameCubeOptionsTests
         Assert.Equal(("dolphin", "dolphin-emu"), OpenMega.Core.Emulation.CoreOptions.CoreFor("gamecube"));
         var o = OpenMega.Core.Emulation.CoreOptions.For("gamecube", new OpenMega.Core.Emulation.DisplayOptions());
         Assert.Equal("2", o["dolphin_shader_compilation_mode"]);
+        Assert.Equal("disabled", o["dolphin_osd_enabled"]);
     }
 }

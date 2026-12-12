@@ -153,6 +153,8 @@ public static class CoreOptions
                 // Async UberShaders: new effects are drawn at once while their fast shader is built in the
                 // background, instead of the game stopping to build it (the stutter of "Synchronous", 0).
                 o["dolphin_shader_compilation_mode"] = "2";
+                // Dolphin's own yellow on-screen messages ("Video Info: ...") cover the game as it starts.
+                o["dolphin_osd_enabled"] = "disabled";
                 break;
             case "ps1" when d.Resolution > 0:
                 o["beetle_psx_hw_internal_resolution"] = d.Resolution switch { 1 => "1x(native)", 2 => "2x", 3 => "4x", _ => "8x" };
