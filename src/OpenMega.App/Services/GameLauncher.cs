@@ -463,9 +463,10 @@ public sealed class GameLauncher : IDisposable
             RemixLink.Log($"Game controllers: RetroArch network remote for {_remixPlayers} Remix player(s)"
                           + (VirtualPadsWanted ? " (ViGEmBus not installed)" : ""));
         foreach (var kv in DisplayOptions.Load(_settings, systemId).RetroArchSettings()) o[kv.Key] = kv.Value;
-        // Run-ahead (from the user's own retroarch.cfg) needs save states the N64 core can't make reliably:
-        // with it on, RetroArch crashes about two seconds into every N64 game.
-        if (systemId == "n64") o["run_ahead_enabled"] = "false";
+        // Run-ahead (from the user's own retroarch.cfg) needs save states these cores can't make reliably.
+        // N64: RetroArch crashes about two seconds into every game. GameCube (Dolphin): with cheats applied
+        // after loading as well, Dolphin crashes as the disc boots.
+        if (systemId is "n64" or "gamecube") o["run_ahead_enabled"] = "false";
 
         var lines = File.Exists(source) ? File.ReadAllLines(source).ToList() : [];
         var stateDir = ReadSetting(lines, "savestate_directory") ?? ":\\states";
