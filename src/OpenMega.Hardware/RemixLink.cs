@@ -162,8 +162,12 @@ public sealed partial class RemixLink : IDisposable
                 {
                     if (DateTime.UtcNow >= nextInfo)
                     {
+                        var before = _replies;
                         Send(port, InfoCommand);
                         WaitForReply(port, 40);
+                        // Note when the Remix stops answering and starts again (e.g. while a module is swapped).
+                        var answered = _replies != before;
+                        if (answered != _answering) { _answering = answered; Log(answered ? "answering again" : "stopped answering"); }
                         nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
                     }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
@@ -188,6 +192,7 @@ public sealed partial class RemixLink : IDisposable
     }
 
     private int _logPads;
+    private bool _answering = true;
 
     /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
     public static string? LogPath { get; set; }
@@ -499,6 +504,7 @@ public sealed partial class RemixLink : IDisposable
     private void OnText(string s)
     {
         lock (_textLog) _textLog.Append(s).Append('\n');
+        Log($"says: {s}"); // every message the Remix sends (module swaps, cartridges), to learn how it reports them
         var changed = false;
         if (EmType().Match(s) is { Success: true } m && ModuleType != m.Groups[1].Value)
         {
