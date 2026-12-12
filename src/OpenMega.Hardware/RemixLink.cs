@@ -243,7 +243,9 @@ public sealed partial class RemixLink : IDisposable
     private void LogSaid(string s)
     {
         // Other modules' everyday answer to the status check; "stopped answering" / "answering again" cover it.
-        if (s.Contains("Command Error", StringComparison.OrdinalIgnoreCase) || s.Trim() == "Ping OK") return;
+        // They can arrive joined to other news ("… Command Error … Initializing Hardware … EM Type: SNES"): keep the rest.
+        s = Regex.Replace(s, @"\*\* Command Error found, purge RX buffer\.*|Ping OK", "").Trim();
+        if (s.Length == 0) return;
         if (s == _lastSaid) { _repeats++; return; }
         if (_repeats > 0) Log($"  (said that {_repeats} more time{(_repeats == 1 ? "" : "s")})");
         _lastSaid = s;
@@ -578,6 +580,7 @@ public sealed partial class RemixLink : IDisposable
         if (EmType().Match(s) is { Success: true } m && ModuleType != m.Groups[1].Value)
         {
             ModuleType = m.Groups[1].Value;
+            Log($"module now {ModuleType}");
             changed = true;
         }
         if (s.Contains("Game Inserted", StringComparison.OrdinalIgnoreCase) && !CartridgeInserted) { CartridgeInserted = true; changed = true; }
