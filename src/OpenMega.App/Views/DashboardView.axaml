@@ -96,7 +96,7 @@
                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,40,0"
                                RenderOptions.BitmapInterpolationMode="HighQuality" />
                         <StackPanel VerticalAlignment="Bottom" Margin="44,0,44,34" Spacing="10">
-                            <TextBlock Text="{Binding HeroLabel}" FontSize="13" FontWeight="Bold" LetterSpacing="2"
+                            <TextBlock Text="{Binding HeroLabel}" IsVisible="{Binding HeroLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="13" FontWeight="Bold" LetterSpacing="2"
                                        Foreground="{StaticResource OmTextMuted}" />
                             <StackPanel Orientation="Horizontal" Spacing="16">
                                 <Border Background="{Binding HeroTagBrush}" CornerRadius="3" Padding="10,3" VerticalAlignment="Center"

@@ -59,7 +59,7 @@ public partial class DashboardViewModel
     private void ApplySnHero(SnCart sn)
     {
         var sys = KnownSystems.Get("snes");
-        HeroLabel = "LOADED IN THE MODULE \u00b7 SN OPERATOR";
+        HeroLabel = "SN OPERATOR";
         HasHeroTag = true;
         HeroTag = sys.ShortName;
         HeroTagBrush = SystemBrushes.Accent(sys);
