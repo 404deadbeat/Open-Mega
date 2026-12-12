@@ -246,7 +246,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     private string? _artFor;
     private CancellationTokenSource? _identifyCts;
     [ObservableProperty] public partial IBrush RemixDotBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
-    [ObservableProperty] public partial string RemixText { get; set; } = "Remix: checking…";
+    [ObservableProperty] public partial string RemixText { get; set; } = "Module: checking…";
 
     public string ProfileName => _profile.Name;
     public string ProfileInitial => _profile.Name[..1].ToUpperInvariant();
@@ -451,8 +451,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         _remixConnected = remix.IsConnected;
         _disc = remix.Disc;
 
-        if (wasConnected != _remixConnected && RemixText != "Remix: checking…")
-            ShowStatus(_remixConnected ? "Remix connected" : "Remix disconnected");
+        if (wasConnected != _remixConnected && RemixText != "Module: checking…")
+            ShowStatus(_remixConnected ? "Module connected" : "Module disconnected");
         if (_disc != null && (oldDisc is null || oldDisc.ProductCode != _disc.ProductCode || oldDisc.Title != _disc.Title))
         {
             ShowStatus($"Disc inserted: {_disc.Title ?? _disc.SystemName}");
@@ -478,7 +478,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             if (_disc != null) _preferDisc = true; // cart out: show the disc
         }
 
-        RemixText = _remixConnected ? "Remix connected" : "Remix not connected";
+        RemixText = _remixConnected ? "Module connected" : "Module not connected";
         RemixDotBrush = new SolidColorBrush(Color.Parse(_remixConnected ? "#22D3C5" : "#5C6272"));
         if (_cart is not { CartridgeInserted: true }) { _cartGame = null; _identifyCts?.Cancel(); }
         else if (oldCart is not { CartridgeInserted: true } || _cart.ModuleType != oldCart.ModuleType) _ = IdentifyAsync(_cart);
