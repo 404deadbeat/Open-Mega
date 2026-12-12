@@ -16,18 +16,18 @@
                     <Grid ColumnDefinitions="*,Auto">
                         <!-- The player: Up from the menu, A opens Players (switch, add, name, photo) -->
                         <Button Classes="bare" Command="{Binding OpenProfilesCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <Border CornerRadius="22" Padding="4,4,14,4" BorderThickness="2" Margin="0,0,10,0"
+                            <Border CornerRadius="28" Padding="4,4,16,4" BorderThickness="2" Margin="0,0,10,0"
                                     Classes.profilefocus="{Binding IsProfileFocused}">
                                 <Grid ColumnDefinitions="Auto,*">
-                                    <Grid Width="34" Height="34">
+                                    <Grid Width="46" Height="46">
                                         <Ellipse Fill="{Binding ProfileBrush}" />
-                                        <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="15" Foreground="#0B0C10"
+                                        <TextBlock Text="{Binding ProfileInitial}" FontWeight="Bold" FontSize="20" Foreground="#0B0C10"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasProfilePhoto}" />
                                         <Ellipse IsVisible="{Binding HasProfilePhoto}">
                                             <Ellipse.Fill><ImageBrush Source="{Binding ProfilePhoto}" Stretch="UniformToFill" /></Ellipse.Fill>
                                         </Ellipse>
                                     </Grid>
-                                    <TextBlock Grid.Column="1" Text="{Binding ProfileName}" FontSize="16" FontWeight="SemiBold"
+                                    <TextBlock Grid.Column="1" Text="{Binding ProfileName}" FontSize="21" FontWeight="SemiBold"
                                                VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
                                 </Grid>
                             </Border>
@@ -57,9 +57,6 @@
 
                 <StackPanel Grid.Row="2" Spacing="10">
                     <c:OpenMegaLogo Height="54" HorizontalAlignment="Left" />
-                    <Border Background="{StaticResource OmSurfaceRaised}" CornerRadius="6" Padding="8,3" HorizontalAlignment="Left">
-                        <TextBlock Text="BETA" FontSize="11" FontWeight="Bold" Foreground="{StaticResource OmTextMuted}" LetterSpacing="1.5" />
-                    </Border>
                 </StackPanel>
             </Grid>
         </Border>
