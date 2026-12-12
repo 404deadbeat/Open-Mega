@@ -96,7 +96,8 @@ public partial class MainViewModel : ViewModelBase
         if (settings.Get(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.EmulatorRegistry.SettingsKey) is null
             && OpenMega.Core.Emulation.RetroArch.Find() is { } retroarch)
             registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
-        else AddNewRetroArchCores(registry);
+        UseOwnRetroArch(registry, dataRoot);
+        AddNewRetroArchCores(registry);
         Emulators = new EmulatorsViewModel(registry);
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
@@ -216,6 +217,31 @@ public partial class MainViewModel : ViewModelBase
         GameMenu.Open();
         GameMenuVisible = true;
         GameMenuShown?.Invoke(true);
+    }
+
+    /// <summary>
+    /// OpenMega's own RetroArch (Data\Emulators\RetroArch) is used for every RetroArch entry when
+    /// it's there: a current version, whose commands the in-game menu relies on. The user's own
+    /// RetroArch install is left as it is.
+    /// </summary>
+    private static void UseOwnRetroArch(OpenMega.Core.Emulation.EmulatorRegistry registry, string dataRoot)
+    {
+        var own = Path.Combine(dataRoot, "Emulators", "RetroArch", "retroarch.exe");
+        if (!File.Exists(own)) return;
+        var list = registry.Load();
+        if (!list.Any(e => e.IsRetroArch))
+        {
+            registry.Save(list.Concat(OpenMega.Core.Emulation.RetroArch.EntriesFor(own)));
+            return;
+        }
+        var changed = false;
+        foreach (var e in list.Where(e => e.IsRetroArch && !string.Equals(e.Program, own, StringComparison.OrdinalIgnoreCase)))
+        {
+            e.Program = own;
+            e.WorkingFolder = "";
+            changed = true;
+        }
+        if (changed) registry.Save(list);
     }
 
     /// <summary>

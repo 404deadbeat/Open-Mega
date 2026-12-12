@@ -120,13 +120,18 @@ public sealed class GameLauncher : IDisposable
     {
         if (s.Commands is not { } cmd || !cmd.WaitUntilRunning(20000)) return;
         Thread.Sleep(300);
+        // Newer RetroArch starts on its own slot whatever the settings say: step to the bottom
+        // ("auto", below 0) and up once, so OpenMega knows it's on slot 0.
+        for (var i = 0; i < 12; i++) { cmd.Send("STATE_SLOT_MINUS"); Thread.Sleep(20); }
+        cmd.Send("STATE_SLOT_PLUS");
+        s.Slot = 0;
+        Thread.Sleep(100);
         var options = DisplayOptions.Load(_settings, s.SystemId);
         if (options.Filter.Length > 0) ApplyFilter(s, options.Filter);
         if (loadSlot is { } slot)
         {
-            cmd.Send("LOAD_STATE");
+            cmd.Send($"LOAD_STATE_SLOT {slot}");
             Thread.Sleep(300);
-            SelectSlot(s, 1);
             TryDelete(StatePath(s, slot));
             TryDelete(StatePath(s, slot) + ".png");
         }
@@ -168,7 +173,7 @@ public sealed class GameLauncher : IDisposable
         var before = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
         await Task.Run(() =>
         {
-            SelectSlot(s, slot);
+            SelectSlot(s, slot); // there's no "save to slot n" command, only steps
             cmd.Send("SAVE_STATE");
         });
         for (var i = 0; i < 40; i++)
@@ -184,8 +189,7 @@ public sealed class GameLauncher : IDisposable
         if (Session is not { Commands: { } cmd } s) return;
         await Task.Run(() =>
         {
-            SelectSlot(s, slot);
-            cmd.Send("LOAD_STATE");
+            cmd.Send($"LOAD_STATE_SLOT {slot}");
         });
     }
 
@@ -304,6 +308,10 @@ public sealed class GameLauncher : IDisposable
             ["quit_press_twice"] = "false",
             ["menu_enable_widgets"] = "false",
             ["video_font_enable"] = "false",
+            // No on-screen touch controller (newer RetroArch shows one by default).
+            ["input_overlay_enable"] = "false",
+            ["input_overlay_enable_autopreferred"] = "false",
+            ["input_overlay_show_mouse_cursor"] = "false",
             // Less input delay: no frames queued up ahead of the screen.
             ["video_hard_sync"] = "true",
             ["video_hard_sync_frames"] = "0",
