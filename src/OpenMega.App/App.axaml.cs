@@ -33,7 +33,7 @@ public partial class App : Application
             OpenMega.Hardware.HardwareMonitor? hardware = null;
             if (OperatingSystem.IsWindows())
             {
-                // The Remix link is on unless turned off in Settings.
+                // The module loader (Remix link) is on unless turned off in Settings.
                 remix = new OpenMega.Hardware.RemixExtension(() => settings.Get(ISettingsStore.GlobalScope, SettingsViewModel.RemixLinkKey) != "false");
                 hardware = new OpenMega.Hardware.HardwareMonitor([remix], TimeSpan.FromSeconds(3));
                 remix.Link.Changed += hardware.ScanNow; // module/cartridge/controller changes show up at once

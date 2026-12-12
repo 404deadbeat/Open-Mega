@@ -88,7 +88,7 @@ public sealed partial class RemixExtension : IHardwareExtension
         string linkDetail;
         bool linkOk = Link.IsOpen && Link.ModuleType != null;
         if (polymega) linkDetail = "The Polymega app is using the Remix. OpenMega reconnects when it closes.";
-        else if (!_linkEnabled()) linkDetail = "Off. Turn on “Remix link” in Settings to use modules and controller ports.";
+        else if (!_linkEnabled()) linkDetail = "Off. Turn on “Module loader” in Settings to use modules and controller ports.";
         else if (!connected) linkDetail = "Not connected";
         else if (Link.ModuleType is { } mt)
             linkDetail = $"{(moduleName != null ? moduleName + " · " : "")}{mt} module · {(Link.CartridgeInserted ? "cartridge inserted" : "no cartridge")}";

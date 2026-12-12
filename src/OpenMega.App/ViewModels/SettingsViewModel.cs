@@ -55,7 +55,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
 
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
-        _remix = new("HARDWARE", "Remix link", "Use the Element Module and its controller ports. Pauses while the Polymega app is open.", ToggleRemix);
+        _remix = new("HARDWARE", "Module loader", "Use the Element Module and its controller ports. Pauses while the Polymega app is open.", ToggleRemix);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor OpenMega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
