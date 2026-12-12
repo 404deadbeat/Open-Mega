@@ -79,8 +79,8 @@ public partial class DashboardViewModel
     /// <summary>The colours a system or company tile can have (null: its usual one).</summary>
     private static readonly (string Name, string? Hex)[] TileColorChoices =
     [
-        ("Default", null), ("Red", "#E60012"), ("Orange", "#F07818"), ("Yellow", "#E8B820"), ("Green", "#2E9E4A"),
-        ("Xbox green", "#107C10"), ("Teal", "#14A098"), ("Blue", "#1F5FD6"), ("PlayStation blue", "#003791"),
+        ("Default", null), ("Red", "#E60012"), ("Orange", "#F07818"), ("Yellow", "#E8B820"), ("Light green", "#2E9E4A"),
+        ("Green", "#107C10"), ("Teal", "#14A098"), ("Blue", "#1F5FD6"), ("Navy blue", "#003791"),
         ("Purple", "#6A3FC1"), ("Pink", "#D6418C"), ("Grey", "#5A606B"), ("Black", "#202228"),
     ];
 
