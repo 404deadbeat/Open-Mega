@@ -160,6 +160,16 @@ public sealed partial class RemixLink : IDisposable
                 if (!_io.Wait(100)) continue;
                 try
                 {
+                    // Only the N64 module answers the controller commands (others reply "Command Error"): with any
+                    // other module, or none, O-Mega sends nothing and just listens. The Remix announces a module put in
+                    // by itself ("Initializing Hardware … EM Type: SNES").
+                    if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (_connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
+                        _misses = 0;
+                        WaitForReply(port, 50); // reads anything it says
+                        continue;
+                    }
                     if (DateTime.UtcNow >= nextInfo)
                     {
                         var before = _replies;
@@ -168,15 +178,19 @@ public sealed partial class RemixLink : IDisposable
                         // Note when the Remix stops answering and starts again (e.g. while a module is swapped).
                         var answered = _replies != before;
                         if (answered != _answering) { _answering = answered; Log(answered ? "answering again" : "stopped answering"); }
+                        // The N64 module says nothing when it's pulled out; it just stops answering. About a second of
+                        // silence means it's gone (cartridge reads pause these checks, so they don't count).
+                        _misses = answered ? 0 : _misses + 1;
+                        if (_misses == 4)
+                        {
+                            Log("module removed");
+                            ModuleType = null;
+                            CartridgeInserted = false;
+                            _connectedPorts = [];
+                            Changed?.Invoke();
+                            continue;
+                        }
                         nextInfo = DateTime.UtcNow.AddMilliseconds(250); // soon notices an unplugged controller
-                    }
-                    // Controllers are only read through the N64 module (the only one seen with them). Other modules
-                    // answer the read with "Command Error", so they get just the status check above.
-                    if (ModuleType is null || !ModuleType.Contains("N64", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (_connectedPorts.Length > 0) { _connectedPorts = []; Changed?.Invoke(); }
-                        Thread.Sleep(50);
-                        continue;
                     }
                     // Ask again the moment the last answer is in, so the freshest state is always waiting
                     // when the emulator reads input. A round trip takes ~2 ms through FTDI's library.
@@ -201,6 +215,7 @@ public sealed partial class RemixLink : IDisposable
 
     private int _logPads;
     private bool _answering = true;
+    private int _misses;
 
     /// <summary>Where controller-port changes are noted (Data\\Logs\\remix.log), for tracking down controller trouble.</summary>
     public static string? LogPath { get; set; }
