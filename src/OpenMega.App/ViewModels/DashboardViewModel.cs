@@ -193,8 +193,6 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [
         new("mygames", "Games Library"),
         new("favorites", "Favorites"),
-        new("recent", "Recently Played"),
-        new("added", "Recently Added"),
         new("addgames", "Add Games", isAction: true),
         new("hardware", "USB Hardware", isAction: true),
         new("settings", "Settings", isAction: true),
@@ -641,6 +639,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             HeroTitle = name ?? d.Title ?? d.VolumeLabel ?? "Unknown disc";
             HeroSubtitle = string.Join("  ·  ", new[] { $"{d.SystemName} disc", d.ProductCode, region }
                 .Where(s => !string.IsNullOrWhiteSpace(s)));
+            if (d.SystemName == "Sega Dreamcast")
+                HeroSubtitle += "\nA PC drive can't read the game part of a Dreamcast disc. Play it from a copy in your games folder.";
             HeroBrush = sys != null ? SystemBrushes.Hero(sys) : new SolidColorBrush(Color.Parse("#101217"));
             HeroHasGame = sys != null;
             ShowArt(sys?.Id, name ?? d.Title, region);

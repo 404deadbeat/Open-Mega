@@ -42,10 +42,10 @@ public static partial class DiscIdentifier
             if (Ascii(s, 0x00, 16).StartsWith("SEGA SEGASATURN"))
                 return new DiscInfo(drive, label, "saturn", KnownSystems.Get("saturn").Name,
                     Ascii(s, 0x20, 10), NullIfEmpty(Ascii(s, 0x60, 112)) ?? label);
-            // Dreamcast: only burned discs (CD-R) show their header to a normal drive; a pressed
-            // GD-ROM keeps the game in an area a PC drive can't read. Recognised, not played from here.
+            // Dreamcast: a PC drive reads only the small first area of a GD-ROM (this header);
+            // the game itself is in an area it can't read. Recognised, not played from here.
             if (Ascii(s, 0x00, 16).StartsWith("SEGA SEGAKATANA"))
-                return new DiscInfo(drive, label, null, "Dreamcast (play it from a copy in your games folder)",
+                return new DiscInfo(drive, label, null, "Sega Dreamcast",
                     NullIfEmpty(Ascii(s, 0x40, 10)), NullIfEmpty(Ascii(s, 0x80, 128)) ?? label);
             if (Ascii(s, 0x00, 16).StartsWith("SEGADISCSYSTEM"))
                 return new DiscInfo(drive, label, "segacd", KnownSystems.Get("segacd").Name,
