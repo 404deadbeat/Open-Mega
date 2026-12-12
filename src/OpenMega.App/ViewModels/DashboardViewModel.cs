@@ -39,6 +39,24 @@ public abstract partial class TileViewModel : ObservableObject
     [ObservableProperty] public partial Avalonia.Media.Imaging.Bitmap? Picture { get; set; }
     public bool HasPicture => Picture != null;
     partial void OnPictureChanged(Avalonia.Media.Imaging.Bitmap? value) => OnPropertyChanged(nameof(HasPicture));
+
+    /// <summary>A colour the player chose for this tile (#RRGGBB), or null for its usual one.</summary>
+    [ObservableProperty] public partial string? CustomColor { get; set; }
+    partial void OnCustomColorChanged(string? value) => OnPropertyChanged(nameof(TileBackground));
+
+    protected virtual IBrush DefaultBackground => StageBrush;
+
+    /// <summary>Behind a system or company tile: the player's colour, or the usual one.</summary>
+    public IBrush TileBackground => CustomColor is { } hex && Color.TryParse(hex, out var c)
+        ? Shade(c, Color.FromRgb((byte)(c.R * 0.6), (byte)(c.G * 0.6), (byte)(c.B * 0.6)))
+        : DefaultBackground;
+
+    protected static IBrush Shade(Color from, Color to) => new LinearGradientBrush
+    {
+        StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
+        EndPoint = new Avalonia.RelativePoint(0, 1, Avalonia.RelativeUnit.Relative),
+        GradientStops = { new GradientStop(from, 0), new GradientStop(to, 1) },
+    };
 }
 
 public sealed class SystemTileViewModel(GameSystem system, int count) : TileViewModel
@@ -64,14 +82,7 @@ public sealed class CompanyTileViewModel(string company, GameSystem first, int s
         ["Nintendo"] = (Color.Parse("#E60012"), Color.Parse("#8C000B")),
     };
 
-    public IBrush CompanyBrush => TileColors.TryGetValue(Company, out var c)
-        ? new LinearGradientBrush
-        {
-            StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
-            EndPoint = new Avalonia.RelativePoint(0, 1, Avalonia.RelativeUnit.Relative),
-            GradientStops = { new GradientStop(c.From, 0), new GradientStop(c.To, 1) },
-        }
-        : StageBrush;
+    protected override IBrush DefaultBackground => TileColors.TryGetValue(Company, out var c) ? Shade(c.From, c.To) : StageBrush;
 }
 
 public partial class GameTileViewModel(LibraryEntry entry) : TileViewModel
@@ -389,7 +400,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             {
                 // One tile per company, in the order their first system appears.
                 foreach (var c in systems.GroupBy(g => KnownSystems.Get(g.Key).Manufacturer))
-                    Tiles.Add(new CompanyTileViewModel(c.Key, KnownSystems.Get(c.First().Key), c.Count(), c.Sum(g => g.Count())));
+                    Tiles.Add(new CompanyTileViewModel(c.Key, KnownSystems.Get(c.First().Key), c.Count(), c.Sum(g => g.Count())) { CustomColor = TileColorFor("company:" + c.Key) });
                 GridTitle = "Games Library";
                 GridSubtitle = $"{games} on {systems.Count} system{(systems.Count == 1 ? "" : "s")} from {Tiles.Count} compan{(Tiles.Count == 1 ? "y" : "ies")}";
             }
@@ -397,7 +408,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             {
                 var company = SortByCompany ? _openCompany : null;
                 foreach (var g in systems.Where(g => company is null || KnownSystems.Get(g.Key).Manufacturer == company))
-                    Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()));
+                    Tiles.Add(new SystemTileViewModel(KnownSystems.Get(g.Key), g.Count()) { CustomColor = TileColorFor("system:" + g.Key) });
                 GridTitle = company ?? "Games Library";
                 GridSubtitle = company is null
                     ? $"{games} on {Tiles.Count} system{(Tiles.Count == 1 ? "" : "s")}"

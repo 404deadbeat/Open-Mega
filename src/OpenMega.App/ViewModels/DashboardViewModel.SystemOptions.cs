@@ -33,6 +33,7 @@ public partial class DashboardViewModel
         if (SelectedTile is CompanyTileViewModel c)
         {
             GameOptionsTitle = c.Company;
+            GameOptions.Add(new ChoiceViewModel("Tile color", ColorName(c.CustomColor), () => OpenTileColors(c, "company:" + c.Company)));
             GameOptions.Add(new ChoiceViewModel("Sort systems", "Now: by company", OpenSortChoice));
             if (TileArt is { } logos)
             {
@@ -65,11 +66,51 @@ public partial class DashboardViewModel
             if (photos.HasConsolePhoto(s.System.Id))
                 GameOptions.Add(new ChoiceViewModel("Remove my photo", "Go back to the console photo", () => _ = SetTilePicture(s, photos.RemoveConsolePhoto(s.System.Id), $"{s.System.ShortName}: photo removed")));
         }
+        GameOptions.Add(new ChoiceViewModel("Tile color", ColorName(s.CustomColor), () => OpenTileColors(s, "system:" + s.System.Id)));
         GameOptions.Add(new ChoiceViewModel("Sort systems", SortByCompany ? "Now: by company" : "Now: as they are", OpenSortChoice));
         GameOptions.Add(new ChoiceViewModel("Cancel", null, CloseGameOptions));
         GameOptionIndex = -1;
         GameOptionIndex = 0;
         IsGameOptionsOpen = true;
+    }
+
+    private const string TileColorKey = "dashboard.tileColor.";
+
+    /// <summary>The colours a system or company tile can have (null: its usual one).</summary>
+    private static readonly (string Name, string? Hex)[] TileColorChoices =
+    [
+        ("Default", null), ("Red", "#E60012"), ("Orange", "#F07818"), ("Yellow", "#E8B820"), ("Green", "#2E9E4A"),
+        ("Xbox green", "#107C10"), ("Teal", "#14A098"), ("Blue", "#1F5FD6"), ("PlayStation blue", "#003791"),
+        ("Purple", "#6A3FC1"), ("Pink", "#D6418C"), ("Grey", "#5A606B"), ("Black", "#202228"),
+    ];
+
+    private string? TileColorFor(string key) => _settings.Get(_scope, TileColorKey + key) is { Length: > 0 } hex ? hex : null;
+
+    private static string ColorName(string? hex) =>
+        TileColorChoices.FirstOrDefault(c => string.Equals(c.Hex, hex, StringComparison.OrdinalIgnoreCase)).Name ?? hex ?? "Default";
+
+    /// <summary>A list of colours: A puts one on the tile straight away, so several can be tried; B goes back.</summary>
+    private void OpenTileColors(TileViewModel tile, string key, int highlight = -1)
+    {
+        _optionsBack = OpenSystemOptions;
+        GameOptionsTitle = $"{tile.Title}: tile color";
+        GameOptionsNote = null;
+        GameOptionsHint = "A use this color · ↑↓ move · B back";
+        GameOptions.Clear();
+        foreach (var (name, hex) in TileColorChoices)
+        {
+            var inUse = string.Equals(tile.CustomColor, hex, StringComparison.OrdinalIgnoreCase);
+            GameOptions.Add(new ChoiceViewModel(name, inUse ? "✓ In use" : hex is null ? "Its usual color" : null, () =>
+            {
+                var index = GameOptionIndex;
+                tile.CustomColor = hex;
+                _settings.Set(_scope, TileColorKey + key, hex ?? "");
+                OpenTileColors(tile, key, index);
+            }));
+        }
+        GameOptionIndex = -1;
+        GameOptionIndex = highlight >= 0 ? highlight
+            : Math.Max(0, Array.FindIndex(TileColorChoices, c => string.Equals(c.Hex, tile.CustomColor, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>All systems in one list, or grouped by the company that made them.</summary>

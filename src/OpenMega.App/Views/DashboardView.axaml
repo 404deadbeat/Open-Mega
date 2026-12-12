@@ -178,7 +178,7 @@
                     <ListBox.DataTemplates>
                         <!-- System tile: the console on a dark stage lit in the system's colour, name underneath -->
                         <DataTemplate DataType="vm:SystemTileViewModel">
-                            <Border Classes="tile system" Background="{Binding StageBrush}">
+                            <Border Classes="tile system" Background="{Binding TileBackground}">
                                 <Grid RowDefinitions="*,Auto">
                                     <TextBlock Text="{Binding Title}" FontSize="52" FontWeight="Black" LetterSpacing="2"
                                                IsVisible="{Binding !HasPicture}" Foreground="{Binding AccentBrush}"
@@ -197,7 +197,7 @@
                         </DataTemplate>
                         <!-- Company tile (systems sorted by company): its name, lit in its first system's colour -->
                         <DataTemplate DataType="vm:CompanyTileViewModel">
-                            <Border Classes="tile system" Background="{Binding CompanyBrush}">
+                            <Border Classes="tile system" Background="{Binding TileBackground}">
                                 <Grid RowDefinitions="*,Auto">
                                     <TextBlock Text="{Binding Title}" FontSize="44" FontWeight="Black" LetterSpacing="2" Foreground="{Binding AccentBrush}" IsVisible="{Binding !HasPicture}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0" />
