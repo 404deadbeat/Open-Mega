@@ -174,6 +174,7 @@ public partial class MainViewModel : ViewModelBase
             var discs = new DiscService(Launcher, library, dataRoot, () => Dashboard.ProfileId, discDb);
             discs.LibraryChanged += Dashboard.ReloadLibrary;
             Dashboard.PlayDisc = discs.PlayNow;
+            Dashboard.DiscRemoved = discs.DiscRemoved;
             Dashboard.SaveDisc = discs.SaveNow;
             Dashboard.LookupDisc = discs.Lookup;
         }

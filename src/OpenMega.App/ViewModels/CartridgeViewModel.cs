@@ -134,8 +134,8 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
     }
 
     /// <summary>
-    /// Plays the cartridge straight from the dashboard. If this PC already has a copy of this exact
-    /// cartridge it starts at once; otherwise it reads the cartridge first (a few seconds).
+    /// Plays the cartridge straight from the dashboard.
+    /// Reads the cartridge first (a few seconds), every time: the library is where the saved copy plays from.
     /// Returns null when the game started, or what went wrong.
     /// </summary>
     public async Task<string?> PlayNow(Action<string> progress, CancellationToken ct)
@@ -145,12 +145,8 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
             if (!HasLabel || _snes != null != _link.IsSnesModule) { progress("Reading the label…"); await ReadLabel(ct); }
             if (!HasLabel) return "The cartridge didn't read cleanly. Reseat it in the module and try again.";
 
-            if (SavedCopyMatches())
-            {
-                var game = _library.GetLibrary(_profileId()).FirstOrDefault(e => string.Equals(e.Game.FilePath, SavedPath, StringComparison.OrdinalIgnoreCase));
-                return _launcher.Play(SavedPath, SystemId, Title, game?.Game.Id, _profileId());
-            }
-
+            // Always from the cartridge itself; the saved copy is what the library plays. Same file name as the
+            // saved copy, so both share one save file.
             var rom = await Task.Run(() => ReadChecked((done, total) =>
                 Dispatcher.UIThread.Post(() => progress($"Reading the cartridge… {100 * done / total}%")), ct), ct);
             var folder = Path.Combine(_dataRoot, "Cache", "Cartridge");

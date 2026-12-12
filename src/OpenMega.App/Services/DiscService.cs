@@ -30,6 +30,11 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
     public static string NameFor(DiscInfo disc, DiscEntry? entry) =>
         entry?.Name ?? disc.Title ?? disc.VolumeLabel ?? disc.ProductCode ?? "Disc";
 
+    private string? _copiedThisTime;
+
+    /// <summary>The disc came out: the next Play copies the disc in the drive again.</summary>
+    public void DiscRemoved() => _copiedThisTime = null;
+
     public async Task<string?> PlayNow(DiscInfo disc, Action<string> progress, CancellationToken ct)
     {
         if (disc.SystemId == "dreamcast") return await PlayDreamcast(disc, ct);
@@ -41,17 +46,18 @@ public sealed class DiscService(GameLauncher launcher, ILibraryRepository librar
             var name = NameFor(disc, entry);
             var title = GameArt.FromFileTitle(name).Title;
 
-            if (FindSaved(disc) is { } saved)
-                return Play(saved, disc, title, library.GetLibrary(profileId()).FirstOrDefault(e => Same(e.Game.FilePath, saved))?.Game.Id);
-
+            // Always from the disc in the drive, never the saved copy (the library plays that). The copy taken
+            // from it is reused only while this disc stays in; a disc put in again is copied again.
             var cacheFolder = Path.Combine(dataRoot, "Cache", "Disc");
             // Same name as the saved copy, so RetroArch keeps one save file whether it plays from here or the library.
             var cached = Path.Combine(cacheFolder, $"{Safe(name)} ({Code(disc)}).cue");
-            if (!File.Exists(cached))
+            if (!File.Exists(cached) || _copiedThisTime is not { } done || !Same(done, cached))
             {
+                _copiedThisTime = null;
                 Directory.CreateDirectory(cacheFolder);
                 foreach (var old in Directory.GetFiles(cacheFolder)) TryDelete(old);
                 if (await CopyDisc(disc, Path.ChangeExtension(cached, ".bin"), entry, "Copying the disc", progress, ct) is { } error) return error;
+                _copiedThisTime = cached;
             }
             return Play(cached, disc, title, null);
         }

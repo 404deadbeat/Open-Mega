@@ -171,6 +171,8 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
 
     /// <summary>Copies (if needed) and plays the disc: (disc, progress, cancel) → an error, or null.</summary>
     public Func<DiscInfo, Action<string>, CancellationToken, Task<string?>>? PlayDisc { get; set; }
+    /// <summary>The disc came out of the drive.</summary>
+    public Action? DiscRemoved { get; set; }
 
     /// <summary>Saves the disc to this PC: (disc, progress, cancel) → the message to show.</summary>
     public Func<DiscInfo, Action<string>, CancellationToken, Task<string>>? SaveDisc { get; set; }
@@ -475,7 +477,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             _discEntry = null;
             _ = LookupDiscAsync(_disc);
         }
-        else if (_disc is null) { _discEntry = null; _discLookupCts?.Cancel(); }
+        else if (_disc is null) { _discEntry = null; _discLookupCts?.Cancel(); if (oldDisc != null) DiscRemoved?.Invoke(); }
         if (_disc is null && oldDisc != null && remix.Cartridge is { CartridgeInserted: true }) _preferDisc = false; // disc out: show the cart
 
         var oldCart = _cart;

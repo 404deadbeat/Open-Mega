@@ -101,14 +101,14 @@ public sealed class SnOperatorWatcher : IDisposable
         if (!status.Inserted) { Set(null); return; }
         if (Current is { RomPath: not null } c && c.Checksum == status.Checksum) return; // same cartridge, already read
 
-        // Read before? Use the copy (the checksum names it).
         Directory.CreateDirectory(_cacheFolder);
         // One folder per cartridge (named by its checksum), the game inside named like the saved copy,
         // so playing from the cart and from the library share one save.
         var folder = Path.Combine(_cacheFolder, status.Checksum.ToString("X4"));
         Directory.CreateDirectory(folder);
-        var cached = Directory.EnumerateFiles(folder, "*.sfc").FirstOrDefault();
-        if (cached is null)
+        // Read from the cartridge each time it goes in, so what plays is what is in the slot now.
+        foreach (var old in Directory.EnumerateFiles(folder, "*.sfc")) Forget(old);
+        string cached;
         {
             Set(new SnCart("Reading the cartridge…", null, status.Checksum, null, null, null));
             var image = SnOperator.ReadRom(port, null, ct);
@@ -166,8 +166,9 @@ public sealed class SnOperatorWatcher : IDisposable
 
         var folder = Path.Combine(_gbCacheFolder, status.Id.ToString("X4"));
         Directory.CreateDirectory(folder);
-        var cached = Directory.EnumerateFiles(folder).FirstOrDefault(f => f.EndsWith(".gb", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase));
-        if (cached is null)
+        // Read from the cartridge each time it goes in, so what plays is what is in the slot now.
+        foreach (var old in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".gb", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase))) Forget(old);
+        string cached;
         {
             Set(new SnCart("Reading the cartridge…", null, status.Id, null, null, null, "gb"));
             var image = SnOperator.ReadGbRom(port, null, ct);
@@ -195,6 +196,8 @@ public sealed class SnOperatorWatcher : IDisposable
         var system = cached.EndsWith(".gbc", StringComparison.OrdinalIgnoreCase) ? "gbc" : "gb";
         Set(new SnCart(shown, region, status.Id, cached, savePath, null, system));
     }
+
+    private static void Forget(string path) { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
     /// <summary>The game's name in RetroArch's database, found by the copy's CRC, e.g. "Legend of Zelda, The - Oracle of Ages (USA)".</summary>
     private string? Known(string database, byte[] rom) =>
