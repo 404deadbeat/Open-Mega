@@ -190,8 +190,8 @@ public partial class MainViewModel : ViewModelBase
             Dashboard.SaveDisc = discs.SaveNow;
             Dashboard.LookupDisc = discs.Lookup;
 
-            // The controller driver that ships with O-Mega: offered once per start, when a module with
-            // controller ports is in and the driver isn't there.
+            // The controller driver that ships with O-Mega: asked the first time the dashboard opens, until the
+            // user says yes or no (B asks again next start).
             Dashboard.InstallControllerDriver = async () =>
             {
                 var error = await ControllerDriver.Install();
@@ -205,8 +205,6 @@ public partial class MainViewModel : ViewModelBase
             {
                 if (driverChecked || CurrentPage != Dashboard || Launcher.IsPlaying || !Dashboard.CanOfferDriver) return;
                 if (settings.Get(ISettingsStore.GlobalScope, ControllerDriver.OfferKey) == "never" || !Launcher.VirtualPadsWanted) return;
-                var system = OpenMega.Hardware.RemixLink.DescribeModule(remix.Link.ModuleType).SystemId;
-                if (system is not ("snes" or "n64")) return;
                 driverChecked = true;
                 if (ControllerDriver.Installed() || !ControllerDriver.CanInstall) return;
                 Dashboard.OfferControllerDriver();

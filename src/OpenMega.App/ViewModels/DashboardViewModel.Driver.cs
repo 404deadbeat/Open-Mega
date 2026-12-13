@@ -21,20 +21,23 @@ public partial class DashboardViewModel
         _optionsBack = null;
         _confirmDelete = false;
         _askingEject = false;
-        GameOptionsTitle = "Install the controller driver?";
-        _stickyNote = "Remix controllers work best as virtual Xbox controllers: no lag, and your PC controller takes over "
-                      + "when they're unplugged. This installs ViGEmBus, a free, open-source driver that comes with O-Mega. "
-                      + "Windows asks for permission once.";
+        GameOptionsTitle = "Install the controller driver (ViGEmBus)?";
+        _stickyNote = "ViGEmBus is a free, open-source Windows driver that comes with O-Mega. It lets O-Mega show the "
+                      + "controllers plugged into your Remix to other programs as ordinary Xbox controllers.\n\n"
+                      + "You only need it for games that run outside O-Mega's own player, in RetroArch or xemu: there it means "
+                      + "less lag, and your PC controller takes over when a Remix controller is unplugged. Games in O-Mega's "
+                      + "player don't need it, and without it RetroArch games still get Remix controllers another way.\n\n"
+                      + "Installing asks Windows for permission once. You can install it later in Settings, and remove it "
+                      + "from Windows' Installed apps list.";
         GameOptionsNote = _stickyNote;
-        GameOptionsHint = "A choose · ↑↓ move · B not now";
+        GameOptionsHint = "A choose · ↑↓ move · B ask me next time";
         GameOptions.Clear();
-        GameOptions.Add(new ChoiceViewModel("Install now", null, () => _ = RunDriverInstall()));
-        GameOptions.Add(new ChoiceViewModel("Not now", null, CloseGameOptions));
-        GameOptions.Add(new ChoiceViewModel("Don't ask again", null, () =>
+        GameOptions.Add(new ChoiceViewModel("Yes, install it", null, () => _ = RunDriverInstall()));
+        GameOptions.Add(new ChoiceViewModel("No thanks", null, () =>
         {
             NeverOfferDriver?.Invoke();
             CloseGameOptions();
-            ShowStatus("OK. Settings → Remix controllers in games can install it later.");
+            ShowStatus("OK. Settings → Remix controllers in games can install it any time.");
         }));
         GameOptionIndex = -1;
         GameOptionIndex = 0;
