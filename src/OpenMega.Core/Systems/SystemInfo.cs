@@ -35,6 +35,8 @@ public static class SystemInfo
         ["ps2"] = "Sony's DVD-based console from 2000, which also plays most PlayStation games.",
         ["neogeo"] = "SNK's arcade system from 1990. The same games ran in arcades (MVS) and on the home console (AES).",
         ["atari2600"] = "Atari's cartridge console from 1977, first sold as the Video Computer System (VCS).",
+        ["lynx"] = "Atari's colour handheld from 1989, designed by the makers of the Amiga.",
+        ["3do"] = "A CD console standard from 1993, made by Panasonic, GoldStar and Sanyo to the 3DO Company's design.",
         ["xbox"] = "Microsoft's first console, released in 2001, with a built-in hard drive.",
     };
 
@@ -72,6 +74,16 @@ public static class SystemInfo
         ["gba"] = new(false, "Without it, the emulator uses its own built-in BIOS.",
         [
             new("gba_bios.bin", "Game Boy Advance BIOS", [16 * K]),
+        ]),
+        ["3do"] = new(true, "3DO games need one 3DO BIOS.",
+        [
+            new("panafz10.bin", "Panasonic FZ-10 BIOS", [1024 * K]),
+            new("panafz1.bin", "Panasonic FZ-1 BIOS", [1024 * K]),
+            new("goldstar.bin", "GoldStar GDO-101M BIOS", [1024 * K]),
+        ]),
+        ["lynx"] = new(false, "Handy has its own; the real boot ROM is optional.",
+        [
+            new("lynxboot.img", "Lynx boot ROM", [512]),
         ]),
         ["neogeo"] = new(true, "Neo Geo games need the Neo Geo BIOS set.",
         [

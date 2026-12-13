@@ -55,7 +55,13 @@ public sealed unsafe class LibretroCore : IDisposable
     public PixelFormat Format { get; private set; } = PixelFormat.Rgb1555;
     public double Fps { get; private set; } = 60;
     public double SampleRate { get; private set; } = 44100;
-    public float AspectRatio { get; private set; }
+    /// <summary>The screen shape the core asked for, turned with the picture (see <see cref="Rotation"/>).</summary>
+    public float AspectRatio { get => Rotation % 2 == 1 && _aspect > 0 ? 1 / _aspect : _aspect; private set => _aspect = value; }
+    private float _aspect;
+
+    /// <summary>Quarter turns counter-clockwise the core asked for (games played with the handheld turned sideways).</summary>
+    public int Rotation { get; private set; }
+    private int[] _unturned = [];
 
     /// <summary>The newest picture as BGRA pixels (Width × Height), redrawn by each Run.</summary>
     public int[] Frame { get; private set; } = [];
@@ -374,6 +380,8 @@ public sealed unsafe class LibretroCore : IDisposable
         switch (cmd & ~Env.Experimental)
         {
             case Env.SetRotation:
+                Rotation = (int)(*(uint*)data & 3);
+                return true;
             case Env.SetPerformanceLevel:
             case Env.SetInputDescriptors:
             case Env.SetSupportNoGame:
@@ -577,6 +585,7 @@ public sealed unsafe class LibretroCore : IDisposable
             Frame = frame;
             Width = w;
             Height = h;
+            if (Rotation != 0) Turn();
             FrameReady?.Invoke();
             return;
         }
@@ -613,7 +622,26 @@ public sealed unsafe class LibretroCore : IDisposable
                 }
             }
         }
+        if (Rotation != 0) Turn();
         FrameReady?.Invoke();
+    }
+
+    /// <summary>Turns <see cref="Frame"/> by <see cref="Rotation"/> quarter turns counter-clockwise.</summary>
+    private void Turn()
+    {
+        int w = Width, h = Height;
+        (_unturned, Frame) = (Frame, _unturned.Length == w * h ? _unturned : new int[w * h]);
+        var src = _unturned;
+        var dst = Frame;
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                dst[Rotation switch
+                {
+                    1 => (w - 1 - x) * h + y,           // 90° counter-clockwise
+                    2 => (h - 1 - y) * w + (w - 1 - x), // 180°
+                    _ => x * h + (h - 1 - y),           // 270° (90° clockwise)
+                }] = src[y * w + x];
+        if (Rotation != 2) (Width, Height) = (h, w);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

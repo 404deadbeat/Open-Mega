@@ -25,7 +25,7 @@ public partial class GameViewModel : ViewModelBase
     /// <summary>Where the picture goes in the game spot: RetroArch games get the system's shape; others fill it.</summary>
     public (int X, int Y, int W, int H) Layout(int width, int height) =>
         Session is { IsRetroArch: true } or { IsBuiltIn: true } && Session is { } s && DisplayFor?.Invoke(s.SystemId) is { } d
-            ? d.Viewport(width, height, s.SystemId)
+            ? d.Viewport(width, height, s.SystemId, s.Player?.Turned == true)
             : (0, 0, width, height);
 
     /// <summary>The screen shape or pixel-perfect changed: the view reshapes the game.</summary>

@@ -65,6 +65,7 @@ public sealed class DisplayOptions
     {
         "gb" or "gbc" or "gamegear" or "gg" => (10.0 / 9, 144),
         "gba" => (3.0 / 2, 160),
+        "lynx" => (160.0 / 102, 102),
         "ngp" or "ngpc" => (20.0 / 19, 152),
         "sms" or "sg1000" => (4.0 / 3, 192),
         "snes" or "genesis" or "sega32x" or "segacd" or "tg16" or "tgcd" or "neogeo" or "saturn" => (4.0 / 3, 224),
@@ -74,11 +75,13 @@ public sealed class DisplayOptions
     /// <summary>
     /// Where the game's picture goes in a host area of <paramref name="width"/>×<paramref name="height"/> pixels:
     /// the system's own shape (or stretched to fill), and whole-number sizes when pixel-perfect is on.
+    /// <paramref name="turned"/>: the game is played with the handheld on its side (the shape turns with it).
     /// </summary>
-    public (int X, int Y, int W, int H) Viewport(int width, int height, string systemId)
+    public (int X, int Y, int W, int H) Viewport(int width, int height, string systemId, bool turned = false)
     {
         if (width <= 0 || height <= 0) return (0, 0, Math.Max(width, 1), Math.Max(height, 1));
         var (aspect, lines) = ScreenOf(systemId);
+        if (turned) (aspect, lines) = (1 / aspect, (int)Math.Round(lines * aspect));
         var stretch = Aspect == AspectMode.Widescreen;
         int w, h;
         if (PixelPerfect)

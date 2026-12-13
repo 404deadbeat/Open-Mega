@@ -59,7 +59,14 @@ public static partial class LibraryScanner
                 system = SystemInsideZip(path, out var ok);
                 if (!ok) unreadable++;
             }
+            else if (ext.Equals(".7z", StringComparison.OrdinalIgnoreCase))
+            {
+                system = SystemInside7z(path, root, out var ok);
+                if (!ok) unreadable++;
+            }
             else system = NeedsContentCheck(ext) ? SystemFromContent(path, ext) : SystemByExtension.GetValueOrDefault(ext);
+            // Disc images several systems share: the folder they're in says which (".\\PS2\\game.iso").
+            if (system is null && DiscImages.Contains(ext)) system = SystemFromFolders(path, root);
             if (system is null) continue;
 
             var name = Path.GetFileNameWithoutExtension(path);
@@ -109,6 +116,55 @@ public static partial class LibraryScanner
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Disc images found loose; their system comes from the folder (a .bin is a track of a .cue).</summary>
+    private static readonly HashSet<string> DiscImages = new(StringComparer.OrdinalIgnoreCase) { ".cue", ".chd", ".iso", ".pbp", ".cdi" };
+
+    /// <summary>Folder names that say which system the disc games in them are for (longer names first).</summary>
+    private static readonly (string System, string[] Names)[] FolderNames =
+    [
+        ("ps2", ["playstation 2", "playstation2", "ps2"]),
+        ("ps1", ["playstation 1", "playstation", "psx", "ps1"]),
+        ("segacd", ["sega cd", "segacd", "mega cd", "mega-cd", "megacd"]),
+        ("saturn", ["saturn"]),
+        ("dreamcast", ["dreamcast"]),
+        ("tgcd", ["turbografx-cd", "turbografx cd", "pc engine cd", "pc-engine cd", "pcecd", "tgcd"]),
+        ("3do", ["3do"]),
+        ("gamecube", ["gamecube", "gcube", "ngc"]),
+        ("xbox", ["original xbox", "xbox og", "xbox"]),
+    ];
+
+    /// <summary>The system a folder on the way to <paramref name="path"/> is named after (nearest first), or null.</summary>
+    public static string? SystemFromFolders(string path, string root)
+    {
+        var stop = Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd('\\', '/'));
+        for (var dir = Path.GetDirectoryName(path); dir != null && dir != stop; dir = Path.GetDirectoryName(dir))
+        {
+            var name = Path.GetFileName(dir).ToLowerInvariant();
+            // "Xbox 360" isn't the Xbox.
+            if (name.Contains("360")) continue;
+            foreach (var (system, names) in FolderNames)
+                if (names.Any(n => Regex.IsMatch(name, $@"(^|[^a-z0-9]){Regex.Escape(n)}($|[^a-z0-9])")))
+                    return system;
+        }
+        return null;
+    }
+
+    /// <summary>A .7z's system: from the files inside, or for a disc image inside, from the folder.</summary>
+    private static string? SystemInside7z(string path, string root, out bool readable)
+    {
+        readable = true;
+        try
+        {
+            using var archive = SharpCompress.Archives.SevenZip.SevenZipArchive.OpenArchive(path);
+            var names = archive.Entries.Where(e => !e.IsDirectory).Select(e => e.Key ?? "").ToList();
+            foreach (var name in names)
+                if (SystemByExtension.TryGetValue(Path.GetExtension(name), out var s)) return s;
+            return names.Any(n => DiscImages.Contains(Path.GetExtension(n)) || n.EndsWith(".gdi", StringComparison.OrdinalIgnoreCase))
+                ? SystemFromFolders(path, root) : null;
+        }
+        catch { readable = false; return null; }
     }
 
     private static string? SystemInsideZip(string path, out bool readable)

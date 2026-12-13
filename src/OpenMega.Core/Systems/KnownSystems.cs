@@ -27,6 +27,8 @@ public static class KnownSystems
         new("ps2",      "PlayStation 2",                 "PS2",     "Sony",     2000, "#3B5BDB", [".iso", ".chd", ".cso"]),
         new("neogeo",   "Neo Geo",                       "NEO",     "SNK",      1990, "#D6A300", [".zip"]),
         new("atari2600","Atari 2600",                    "2600",    "Atari",    1977, "#C2410C", [".a26"]),
+        new("lynx",     "Atari Lynx",                    "LYNX",    "Atari",    1989, "#B45309", [".lnx", ".lyx"]),
+        new("3do",      "3DO Interactive Multiplayer",   "3DO",     "Panasonic",1993, "#4F6BED", [".iso", ".cue", ".chd"]),
         new("xbox",     "Xbox",                          "XBOX",    "Microsoft",2001, "#2E9E3E", [".iso", ".xiso"]),
     ];
 

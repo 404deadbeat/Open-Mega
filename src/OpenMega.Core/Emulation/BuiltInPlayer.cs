@@ -24,6 +24,8 @@ public static class BuiltInPlayer
         ("dolphin", "Dolphin", ["gamecube"]),
         ("fbneo", "FinalBurn Neo", ["neogeo"]),
         ("pcsx2", "LRPS2 (PCSX2)", ["ps2"]),
+        ("handy", "Handy", ["lynx"]),
+        ("opera", "Opera", ["3do"]),
     ];
 
     public static bool IsOn(IEnumerable<EmulatorConfig> list) => list.Any(e => e.IsBuiltIn);

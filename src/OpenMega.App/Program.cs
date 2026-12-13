@@ -112,7 +112,7 @@ sealed class Program
                 $"save RAM {core.SaveRam.Length} bytes · save state {core.SaveState()?.Length ?? 0} bytes · options {core.Options.Count}\n" +
                 (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PEEK") is { Length: > 0 } peek && core.SystemRam.Length > Convert.ToInt32(peek, 16)
                     ? $"memory {peek} = {core.SystemRam[Convert.ToInt32(peek, 16)]:X2}\n" : "") +
-                $"stick reads: {core.AnalogReads} · rumble asked: {core.RumbleAsked}\n" + stateCheck + "\n" +
+                $"stick reads: {core.AnalogReads} · rumble asked: {core.RumbleAsked} · turned {core.Rotation} quarter(s)\n" + stateCheck + "\n" +
                 (core.LastMessage is { } m ? "message: " + m + "\n" : ""));
             return 0;
         }

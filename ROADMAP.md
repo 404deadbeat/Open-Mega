@@ -51,7 +51,14 @@ RetroArch stays available per system the whole way through, so nothing that work
    player: Sega CD, TurboGrafx-CD, Neo Geo (FinalBurn Neo), PS2 (LRPS2), untested: no games or BIOS here. A missing
    BIOS is reported before the game starts (GameLauncher.MissingBios). player.knownCores now holds core:system pairs.
    RetroArch is still used for: cheat lists (its cheats folder), HD smoothing and Composite filters, and saves while
-   it's there (they stay in its folders).
+. **More systems** (beta85): Atari Lynx (Handy) and 3DO (Opera; needs panafz10.bin, panafz1.bin or goldstar.bin).
+   .7z games: the scanner reads what's inside, and the player unpacks them once into Data\Unpacked\<name> (a marker
+   file notes the archive's size and date, so a replaced .7z unpacks again). Disc images (.cue, .chd, .iso, .pbp,
+   .cdi) take their system from the folder they're in ("PS2", "Sega Saturn", "Gcube Games"…; "Xbox 360" isn't the
+   Xbox). Sideways games: a picture taller than wide, or a core's rotation request (SET_ROTATION, turned in
+   LibretroCore.Turn), gets a tall screen (DisplayOptions.Viewport turned). Tested: Lynx Gauntlet (tall) and
+   Ninja Gaiden, 32X Mortal Kombat II, 2600 Warlords; 3DO and PS2 stop at the missing-BIOS message (no BIOS here).
+   Jaguar CD has no libretro core (BigPEmu would run as a separate program, like xemu).
 
 ## Our own emulator build
 O-Mega already downloads and manages its own RetroArch and cores (beta70). Building them ourselves is still

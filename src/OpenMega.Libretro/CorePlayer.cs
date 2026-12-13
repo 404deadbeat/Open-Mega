@@ -31,6 +31,8 @@ public sealed class CorePlayer : IDisposable
 
     /// <summary>A patch file to apply as the game loads (the game file isn't changed), or null.</summary>
     public string? Patch { get; init; }
+    /// <summary>Unpacks a .7z game (archive, the files the core takes) and returns the game file in it; run on the game thread.</summary>
+    public Func<string, IReadOnlyCollection<string>, string>? Unpack7z { get; init; }
     /// <summary>The game's other discs, handed to the core after it loads (games on several discs).</summary>
     public IReadOnlyList<string> OtherDiscs { get; init; } = [];
     /// <summary>The discs the core holds (0 until it runs, or when it can't change discs), and the one in the drive.</summary>
@@ -69,6 +71,8 @@ public sealed class CorePlayer : IDisposable
     public string? Error { get; private set; }
     public string CoreName { get; private set; } = "";
     public float AspectRatio { get; private set; } = 4f / 3;
+    /// <summary>The game is played with the handheld on its side (the emulator turns the picture a quarter turn).</summary>
+    public bool Turned { get; private set; }
     public bool Paused => _paused;
     /// <summary>Raised (on the game thread) once the game is running, or has failed to.</summary>
     public event Action? Ready;
@@ -313,6 +317,8 @@ public sealed class CorePlayer : IDisposable
                 if (_closeTrayIn > 0 && --_closeTrayIn == 0) core.CloseTray();
                 for (var p = 0; p < 4; p++) SendRumble(p, core.Rumble[p][0], core.Rumble[p][1]);
                 AspectRatio = core.AspectRatio;
+                // On its side: the emulator turned the picture, or sends it taller than wide itself (Handy does).
+                Turned = core.Rotation % 2 == 1 || core.AspectRatio is > 0 and < 1;
                 var runMs = clock.Elapsed.TotalMilliseconds - runStart;
 
                 if (audio.IsOpen) audio.WaitForRoom(_stop.Token);
@@ -397,6 +403,9 @@ public sealed class CorePlayer : IDisposable
     /// <summary>The game file to hand the core: a .zip is unpacked first unless the core takes zips itself.</summary>
     private string GameFile(LibretroCore core)
     {
+        if (_game.EndsWith(".7z", StringComparison.OrdinalIgnoreCase) && Unpack7z is { } unpack
+            && !core.Extensions.Contains("7z", StringComparer.OrdinalIgnoreCase))
+            return unpack(_game, core.Extensions);
         if (!_game.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || core.Extensions.Contains("zip", StringComparer.OrdinalIgnoreCase))
             return _game;
         using var zip = ZipFile.OpenRead(_game);

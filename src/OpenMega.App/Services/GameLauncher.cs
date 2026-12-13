@@ -214,6 +214,7 @@ public sealed class GameLauncher : IDisposable
             LoadStateAtStart = startState,
             Pads = () => MenuOpen ? [] : GamePads?.Invoke(!StickOnly(systemId)) ?? [],
             Rumble = GamepadInput.SetRumble,
+            Unpack7z = (archive, extensions) => Unpacked.Get(archive, extensions, _dataRoot),
             Mute = Environment.GetEnvironmentVariable("OPENMEGA_MUTE") == "1",
         };
         _profileId = profileId;
