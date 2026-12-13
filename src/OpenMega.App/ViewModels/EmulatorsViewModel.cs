@@ -55,6 +55,9 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
 
     public EmulatorsViewModel(EmulatorRegistry registry) => _registry = registry;
 
+    /// <summary>O-Mega's own cores folder (set by the main view model).</summary>
+    public string? OwnCores { get; set; }
+
     /// <summary>Starts the RetroArch download and setup (set by the main view model).</summary>
     public Action? SetUp { get; set; }
 
@@ -77,17 +80,17 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
         var playerOn = BuiltInPlayer.IsOn(_list);
         Rows.Add(new EmulatorRowViewModel
         {
-            Title = "O-Mega's own player (preview)",
-            Detail = "Plays NES, SNES, Genesis, Master System, 32X, Game Boy, GBA, TurboGrafx-16 and Atari 2600 games "
-                     + "inside O-Mega, without RetroArch, using the cores you have. Same save files as RetroArch. "
-                     + "Save states and filters still need RetroArch for now.",
+            Title = "O-Mega's own player",
+            Detail = "Plays games inside O-Mega, without RetroArch: NES, SNES, N64, GameCube, Genesis, Sega CD, 32X, Master "
+                     + "System, Saturn, Dreamcast, PlayStation, PS2, Game Boy, GBA, TurboGrafx-16 and CD, Neo Geo and Atari 2600. "
+                     + "Its emulators are in O-Mega's Emulators\\Cores folder. Same save files as RetroArch.",
             Value = playerOn ? "On" : "Off",
             Action = () => SetPlayer(!playerOn),
         });
         if (SetUp is { } setUp)
             Rows.Add(new EmulatorRowViewModel
             {
-                Title = "Download RetroArch", Detail = "Downloads RetroArch and a core for each system from libretro, and adds them here.",
+                Title = "Download the emulators", Detail = "Downloads the player's emulator for each system from libretro (about 43 MB) and turns the player on.",
                 Action = setUp,
             });
         foreach (var e in _list)
@@ -120,16 +123,16 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
 
     private void SetPlayer(bool on)
     {
-        var cores = BuiltInPlayer.CoresFolder(_list);
+        var cores = BuiltInPlayer.CoresFolder(_list, OwnCores);
         if (on && cores is null)
         {
-            Message = "O-Mega's player uses RetroArch's cores, and none were found. Use “Download RetroArch” first.";
+            Message = "No emulators were found for O-Mega's player. Use “Download the emulators” first.";
             return;
         }
         var added = BuiltInPlayer.Set(_list, on, cores);
         _registry.Save(_list);
         Message = !on ? "O-Mega's own player is off: RetroArch plays those games again."
-            : added == 0 ? "None of the cores O-Mega's player uses are installed. Use “Download RetroArch” first."
+            : added == 0 ? "None of the emulators O-Mega's player uses are installed. Use “Download the emulators” first."
             : $"O-Mega's own player is on for {added} core{(added == 1 ? "" : "s")}. Try a game: the in-game menu (Right + Start) still works.";
         Refresh();
     }

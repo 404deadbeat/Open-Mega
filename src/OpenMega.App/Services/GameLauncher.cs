@@ -124,7 +124,7 @@ public sealed class GameLauncher : IDisposable
                     var values = CoreOptions.For(systemId, DisplayOptions.Load(_settings, systemId));
                     // A real Saturn BIOS (the user's own) is used when it's there.
                     if (values.ContainsKey("yabasanshiro_force_hle_bios")
-                        && File.Exists(Path.Combine(Path.GetDirectoryName(emu.Program)!, "system", "saturn_bios.bin")))
+                        && File.Exists(Path.Combine(SystemFolder(), "saturn_bios.bin")))
                         values["yabasanshiro_force_hle_bios"] = "disabled";
                     CoreOptions.Write(opt, values);
                 }
@@ -178,8 +178,10 @@ public sealed class GameLauncher : IDisposable
         int? loadSlot, LaunchExtras extras)
     {
         var saveFile = SaveFileFor(systemId, romPath, profileId)
-                       ?? Path.Combine(_dataRoot, "Saves", Path.GetFileNameWithoutExtension(romPath) + ".srm");
-        var system = RetroArchSystemFolder() ?? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(emu.Program)!, "..", "system"));
+                       ?? Path.Combine(OwnFolder("Saves", profileId), Path.GetFileNameWithoutExtension(romPath) + ".srm");
+        var system = SystemFolder();
+        Directory.CreateDirectory(system);
+        if (MissingBios(systemId, system, romPath) is { } missingBios) return missingBios;
 
         // The core's own settings: the system's display choices and the BIOS region the player picked.
         var coreName = Path.GetFileNameWithoutExtension(emu.Program).Replace("_libretro", "", StringComparison.OrdinalIgnoreCase);
@@ -192,7 +194,7 @@ public sealed class GameLauncher : IDisposable
 
         // Save states sit with RetroArch's, under the same names, so either can load them.
         var states = RetroArchFolder("savestate_directory", ":\\states", profileId)
-                     ?? Path.Combine(_dataRoot, "States");
+                     ?? OwnFolder("States", profileId);
         var startState = loadSlot is { } ls
             ? Path.Combine(states, Path.GetFileNameWithoutExtension(romPath) + (ls == 0 ? ".state" : $".state{ls}")) : null;
         List<string> cheats = [];
@@ -314,6 +316,10 @@ public sealed class GameLauncher : IDisposable
         return Path.Combine(dir, Path.GetFileNameWithoutExtension(romPath) + ".srm");
     }
 
+    /// <summary>O-Mega's own folder for saves or states when there's no RetroArch (with this player's own subfolder).</summary>
+    private string OwnFolder(string name, long profileId) =>
+        SaveSubfolder?.Invoke(profileId) is { } sub ? Path.Combine(_dataRoot, name, sub) : Path.Combine(_dataRoot, name);
+
     /// <summary>A folder from RetroArch's settings (with this player's own subfolder), or null without RetroArch.</summary>
     private string? RetroArchFolder(string key, string fallback, long? profileId)
     {
@@ -323,6 +329,16 @@ public sealed class GameLauncher : IDisposable
         if (dir.StartsWith(':')) dir = Path.Combine(raDir, dir.TrimStart(':', '\\', '/'));
         if (profileId is { } id && SaveSubfolder?.Invoke(id) is { } sub) dir = Path.Combine(dir, sub);
         return dir;
+    }
+
+    /// <summary>
+    /// The BIOS folder: O-Mega's own (Data\Emulators\System, also given to RetroArch when O-Mega starts it) once it
+    /// exists, otherwise RetroArch's.
+    /// </summary>
+    public string SystemFolder()
+    {
+        var own = PlayerFiles.System(_dataRoot);
+        return Directory.Exists(own) ? own : RetroArchSystemFolder() ?? own;
     }
 
     /// <summary>RetroArch's system folder (where BIOS files go), from its own settings; null without RetroArch.</summary>
@@ -335,11 +351,31 @@ public sealed class GameLauncher : IDisposable
     }
 
     /// <summary>Null when the Saturn emulator has the BIOS it needs; otherwise what to tell the player.</summary>
+    /// <summary>
+    /// For O-Mega's player: null when the system has the BIOS its emulator needs (or needs none), otherwise what to
+    /// tell the player. Neo Geo's BIOS set may also sit beside the game, as arcade sets often do.
+    /// </summary>
+    public static string? MissingBios(string systemId, string folder, string? romPath = null)
+    {
+        if (systemId == "ps2")
+        {
+            var ps2 = Path.Combine(folder, "pcsx2", "bios");
+            return Directory.Exists(ps2) && Directory.EnumerateFiles(ps2).Any() ? null
+                : $"PS2 games need your own PS2 BIOS. Put it in {ps2}.";
+        }
+        if (OpenMega.Core.Systems.SystemInfo.BiosFor(systemId) is not { Required: true } bios) return null;
+        var beside = romPath is null ? null : Path.GetDirectoryName(romPath);
+        if (bios.Files.Any(f => File.Exists(Path.Combine(folder, f.File)) || (systemId == "neogeo" && beside != null && File.Exists(Path.Combine(beside, f.File)))))
+            return null;
+        return $"{OpenMega.Core.Systems.KnownSystems.Get(systemId).Name} games need your own BIOS "
+               + $"({string.Join(" or ", bios.Files.Select(f => f.File))}). Put it in {folder}.";
+    }
+
     public string? MissingSaturnBios()
     {
         var emu = _emulators.Load().FirstOrDefault(e => e.Systems.Contains("saturn"));
         if (emu is not { IsRetroArch: true }) return null;
-        var system = Path.Combine(Path.GetDirectoryName(emu.Program) ?? "", "system");
+        var system = SystemFolder();
         string[] files = emu.Arguments.Contains("mednafen_saturn", StringComparison.OrdinalIgnoreCase) ? ["sega_101.bin", "mpr-17933.bin"]
             : emu.Arguments.Contains("yabasanshiro", StringComparison.OrdinalIgnoreCase) ? ["saturn_bios.bin"]
             : [];
@@ -558,6 +594,8 @@ public sealed class GameLauncher : IDisposable
             ["video_max_swapchain_images"] = "2",
             // Save states with a screenshot each, starting on slot 1.
             ["savestate_thumbnail_enable"] = "true",
+            // O-Mega's BIOS folder, shared with its own player (one set of BIOS files and memory cards).
+            ["system_directory"] = SystemFolder(),
             ["state_slot"] = (loadSlot ?? 1).ToString(),
             // Cheats chosen on the Start screen: RetroArch loads cheats\<core>\<game>.cht by itself.
             ["apply_cheats_after_load"] = "true",

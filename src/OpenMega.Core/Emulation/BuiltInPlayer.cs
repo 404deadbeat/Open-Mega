@@ -11,17 +11,19 @@ public static class BuiltInPlayer
     [
         ("mesen", "Mesen", ["nes"]),
         ("snes9x", "Snes9x", ["snes"]),
-        ("genesis_plus_gx", "Genesis Plus GX", ["genesis", "sms", "sg1000"]),
+        ("genesis_plus_gx", "Genesis Plus GX", ["genesis", "sms", "sg1000", "segacd"]),
         ("picodrive", "PicoDrive", ["sega32x"]),
         ("gambatte", "Gambatte", ["gb", "gbc"]),
         ("mgba", "mGBA", ["gba"]),
-        ("mednafen_pce_fast", "Beetle PCE Fast", ["tg16"]),
+        ("mednafen_pce_fast", "Beetle PCE Fast", ["tg16", "tgcd"]),
         ("stella", "Stella", ["atari2600"]),
         ("mupen64plus_next", "Mupen64Plus-Next", ["n64"]),
         ("mednafen_psx_hw", "Beetle PSX HW", ["ps1"]),
         ("mednafen_saturn", "Beetle Saturn", ["saturn"]),
         ("flycast", "Flycast", ["dreamcast"]),
         ("dolphin", "Dolphin", ["gamecube"]),
+        ("fbneo", "FinalBurn Neo", ["neogeo"]),
+        ("pcsx2", "LRPS2 (PCSX2)", ["ps2"]),
     ];
 
     public static bool IsOn(IEnumerable<EmulatorConfig> list) => list.Any(e => e.IsBuiltIn);
@@ -58,27 +60,62 @@ public static class BuiltInPlayer
     /// <summary>The cores offered before this list was kept (beta78's 2D systems).</summary>
     public static readonly string[] FirstCores = ["mesen", "snes9x", "genesis_plus_gx", "picodrive", "gambatte", "mgba", "mednafen_pce_fast", "stella"];
 
+    /// <summary>Systems the player learned for a core it already had (beta84); a known plain core name doesn't cover them.</summary>
+    public static readonly string[] AddedLater = ["genesis_plus_gx:segacd", "mednafen_pce_fast:tgcd"];
+
+    /// <summary>Every core:system pair the player offers now (what <see cref="KnownKey"/> is set to).</summary>
+    public static IEnumerable<string> AllPairs() => Cores.SelectMany(c => c.Systems.Select(s => c.Core + ":" + s));
+
     /// <summary>
-    /// With the player on: adds entries for cores that are new since the list was last set, after the player's other
-    /// entries. Returns how many were added.
+    /// With the player on: adds the systems that are new since the list was last set (<paramref name="known"/>: "core:system"
+    /// pairs, or a plain core name for all its systems from before <see cref="AddedLater"/>). A new system of a core the
+    /// player already runs joins that entry; a new core gets its own entry, after the player's other entries.
+    /// Returns how many systems were added.
     /// </summary>
     public static int AddNew(List<EmulatorConfig> list, string? coresFolder, IReadOnlyCollection<string> known)
     {
         if (!IsOn(list) || coresFolder is null) return 0;
-        var fresh = Entries(coresFolder)
-            .Where(e => !known.Contains(CoreOf(e)) && !list.Any(x => x.Program.Equals(e.Program, StringComparison.OrdinalIgnoreCase)))
-            .ToList();
-        var at = list.TakeWhile(e => e.IsBuiltIn).Count();
-        list.InsertRange(at, fresh);
-        return fresh.Count;
+        var knownPairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var k in known)
+            if (k.Contains(':')) knownPairs.Add(k);
+            else if (Cores.FirstOrDefault(c => c.Core == k) is { Core: not null } core)
+                foreach (var s in core.Systems)
+                    if (!AddedLater.Contains(core.Core + ":" + s)) knownPairs.Add(core.Core + ":" + s);
+
+        var added = 0;
+        foreach (var entry in Entries(coresFolder))
+        {
+            var core = CoreOf(entry);
+            var fresh = entry.Systems.Where(s => !knownPairs.Contains(core + ":" + s)).ToList();
+            if (fresh.Count == 0) continue;
+            if (list.FirstOrDefault(x => x.IsBuiltIn && CoreOf(x).Equals(core, StringComparison.OrdinalIgnoreCase)) is { } existing)
+            {
+                var more = fresh.Where(s => !existing.Systems.Contains(s)).ToList();
+                existing.Systems = [.. existing.Systems, .. more];
+                added += more.Count;
+                continue;
+            }
+            entry.Systems = fresh;
+            list.Insert(list.TakeWhile(e => e.IsBuiltIn).Count(), entry);
+            added += fresh.Count;
+        }
+        return added;
     }
 
     /// <summary>"snes9x" from …\\snes9x_libretro.dll.</summary>
     public static string CoreOf(EmulatorConfig e) =>
         Path.GetFileNameWithoutExtension(e.Program).Replace("_libretro", "", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The cores folder of the first RetroArch entry, or null.</summary>
-    public static string? CoresFolder(IEnumerable<EmulatorConfig> list) =>
+    /// <summary>
+    /// Where the player's cores are: O-Mega's own folder (<paramref name="own"/>) when it has any, otherwise the
+    /// cores folder of the first RetroArch entry; null when neither. <paramref name="retroArchOnly"/>: RetroArch's only.
+    /// </summary>
+    public static string? CoresFolder(IEnumerable<EmulatorConfig> list, string? own = null, bool retroArchOnly = false) =>
+        !retroArchOnly && own != null && Directory.Exists(own) && Directory.EnumerateFiles(own, "*_libretro.dll").Any()
+            ? own
+            : RetroArchCores(list);
+
+    private static string? RetroArchCores(IEnumerable<EmulatorConfig> list) =>
         list.Where(e => e.IsRetroArch && File.Exists(e.Program))
             .Select(e => Path.Combine(Path.GetDirectoryName(e.Program)!, "cores"))
             .FirstOrDefault(Directory.Exists);

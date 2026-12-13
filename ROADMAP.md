@@ -42,7 +42,16 @@ RetroArch stays available per system the whole way through, so nothing that work
    40 MB or three in a row take over 12 ms: on for SNES, N64, PS1, Saturn, about 7 s on Dreamcast, off on GameCube).
    Checked with --player-test core game system out.txt, OPENMEGA_TEST_DISC with --core-test, and
    OPENMEGA_PLAYER_STATS=file (frames, pictures, sound buffer, gaps, slow frames every 5 s).
-   Still to do: keyboard, per-game core options.
+. **Standing on its own** (beta84): O-Mega keeps its own emulator cores (Data\Emulators\Cores) and BIOS folder
+   (Data\Emulators\System), copied once from RetroArch's (which stays as it is; later starts copy files O-Mega
+   doesn't have yet, never replacing its own). RetroArch started by O-Mega gets system_directory = O-Mega's folder,
+   so both share one set of BIOS files and memory cards (Dreamcast VMUs and Dolphin's data live there). Without
+   RetroArch, saves and states go to Data\Saves and Data\States (per player). Setup on a new PC downloads only the
+   player's cores (about 43 MB; not Dolphin or PCSX2, which need data files) and turns the player on. New in the
+   player: Sega CD, TurboGrafx-CD, Neo Geo (FinalBurn Neo), PS2 (LRPS2), untested: no games or BIOS here. A missing
+   BIOS is reported before the game starts (GameLauncher.MissingBios). player.knownCores now holds core:system pairs.
+   RetroArch is still used for: cheat lists (its cheats folder), HD smoothing and Composite filters, and saves while
+   it's there (they stay in its folders).
 
 ## Our own emulator build
 O-Mega already downloads and manages its own RetroArch and cores (beta70). Building them ourselves is still

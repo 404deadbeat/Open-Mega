@@ -7,9 +7,9 @@ using SharpCompress.Readers;
 namespace OpenMega.App.Services;
 
 /// <summary>
-/// Sets up O-Mega's own RetroArch for people who don't have one: downloads RetroArch 1.22.2 and one or two
-/// cores per system from libretro's official buildbot, into the data folder (Emulators\RetroArch), and
-/// adds them on the Emulators screen. No admin rights, nothing installed system-wide.
+/// Sets up the emulators for people who have none: downloads the cores O-Mega's own player runs from libretro's
+/// official buildbot into the data folder (Emulators\Cores) and turns the player on. RetroArch isn't needed (it can
+/// still be added: "Use my own RetroArch"). No admin rights, nothing installed system-wide.
 /// </summary>
 public sealed class EmulatorSetup(string dataRoot, EmulatorRegistry registry)
 {
@@ -19,15 +19,14 @@ public sealed class EmulatorSetup(string dataRoot, EmulatorRegistry registry)
     public const string RetroArchUrl = "https://buildbot.libretro.com/stable/1.22.2/windows/x86_64/RetroArch.7z";
     private const string CoreUrl = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{0}_libretro.dll.zip";
 
-    /// <summary>The cores fetched: the ones O-Mega is tuned for, one or two per system.</summary>
-    public static readonly string[] CoreNames =
-    [
-        "mupen64plus_next", "snes9x", "mesen", "genesis_plus_gx", "picodrive", "mgba", "gambatte",
-        "mednafen_pce_fast", "mednafen_psx_hw", "mednafen_saturn", "flycast", "fbneo", "stella",
-    ];
+    /// <summary>
+    /// The cores fetched: the player's, one per system. Not Dolphin or PCSX2: they need data files the plain
+    /// download doesn't have (set those up with RetroArch, and O-Mega copies them in).
+    /// </summary>
+    public static readonly string[] CoreNames = BuiltInPlayer.Cores.Select(c => c.Core).Where(c => c is not ("dolphin" or "pcsx2")).ToArray();
 
     /// <summary>About how much is downloaded, for the question.</summary>
-    public const string DownloadSize = "about 236 MB";
+    public const string DownloadSize = "about 43 MB";
 
     public string Folder => Path.Combine(dataRoot, "Emulators", "RetroArch");
     public string RetroArchExe => Path.Combine(Folder, "retroarch.exe");
@@ -45,24 +44,9 @@ public sealed class EmulatorSetup(string dataRoot, EmulatorRegistry registry)
         Directory.CreateDirectory(temp);
         try
         {
-            // 1. RetroArch (skipped when it's already there, e.g. a second try).
-            if (!File.Exists(RetroArchExe))
-            {
-                var archive = Path.Combine(temp, "RetroArch.7z");
-                await Download(RetroArchUrl, archive, "RetroArch", progress, cancel);
-                progress.Report("Unpacking RetroArch…");
-                // Unpack beside the folder first, so a stopped or failed unpack never looks finished.
-                var partial = Folder + ".partial";
-                if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
-                await Task.Run(() => Unpack7z(archive, partial, cancel), cancel);
-                File.Delete(archive);
-                progress.Report("Finishing…");
-                await Task.Run(() => MoveInto(partial, Folder), cancel);
-                if (!File.Exists(RetroArchExe)) return "RetroArch downloaded, but retroarch.exe wasn't in it.";
-            }
-
-            // 2. The cores.
-            var cores = Path.Combine(Folder, "cores");
+            // The cores.
+            var cores = PlayerFiles.Cores(dataRoot);
+            Directory.CreateDirectory(PlayerFiles.System(dataRoot));
             Directory.CreateDirectory(cores);
             var failed = new List<string>();
             for (var i = 0; i < CoreNames.Length; i++)
@@ -86,16 +70,9 @@ public sealed class EmulatorSetup(string dataRoot, EmulatorRegistry registry)
                 catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException) { failed.Add(core); }
             }
 
-            // 3. Add them, like "Find RetroArch" does.
+            // O-Mega's player runs them (its entries go first).
             var list = registry.Load();
-            // A core already listed for another RetroArch now uses this one, so nothing is listed twice.
-            foreach (var e in RetroArch.EntriesFor(RetroArchExe))
-            {
-                var same = list.Where(x => x.IsRetroArch && x.Arguments == e.Arguments).ToList();
-                if (same.Count == 0) { list.Add(e); continue; }
-                foreach (var x in same) { x.Program = RetroArchExe; x.WorkingFolder = ""; }
-                list.RemoveAll(x => same.Skip(1).Contains(x));
-            }
+            BuiltInPlayer.Set(list, true, cores);
             registry.Save(list);
 
             return failed.Count == 0 ? null

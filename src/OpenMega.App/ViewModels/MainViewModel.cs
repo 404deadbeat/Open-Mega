@@ -96,7 +96,7 @@ public partial class MainViewModel : ViewModelBase
         dashboard.TileArt = tileArt;
         dashboard.GameDatabaseFile = f => Launcher.RetroArchDatabase(f);
         dashboard.AllowLookups = () => Settings.ArtOn;
-        dashboard.BiosFolder = () => Launcher?.RetroArchSystemFolder();
+        dashboard.BiosFolder = () => Launcher?.SystemFolder();
         Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };
         CurrentPage = dashboard;
         // When the app opens: who's playing? (after the intro), then the dashboard. Not for test runs.
@@ -113,11 +113,21 @@ public partial class MainViewModel : ViewModelBase
             && OpenMega.Core.Emulation.RetroArch.Find() is { } retroarch)
             registry.Save(OpenMega.Core.Emulation.RetroArch.EntriesFor(retroarch));
         UseOwnRetroArch(registry, dataRoot);
-        OfferNewPlayerCores(registry, settings);
+        // O-Mega's own emulator cores and BIOS folder (copied once from RetroArch's, which stays as it is).
+        try
+        {
+            if (PlayerFiles.Adopt(dataRoot, registry) is { Length: > 0 } adopted && OperatingSystem.IsWindows())
+                OpenMega.Hardware.RemixLink.Log("Player files: " + adopted);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("Player files: couldn't copy (" + e.Message + ")");
+        }
+        OfferNewPlayerCores(registry, settings, PlayerFiles.Cores(dataRoot));
         AddNewRetroArchCores(registry);
         PreferBeetleSaturn(registry, settings);
         AddOwnStandalone(registry, Path.Combine(dataRoot, "Emulators", "xemu", "xemu.exe"));
-        Emulators = new EmulatorsViewModel(registry);
+        Emulators = new EmulatorsViewModel(registry) { OwnCores = PlayerFiles.Cores(dataRoot) };
         Settings.EmulatorsSummary = () => Emulators.Count switch { 0 => "None yet", 1 => "1 emulator", var n => $"{n} emulators" };
         Emulators.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
 
@@ -217,7 +227,7 @@ public partial class MainViewModel : ViewModelBase
                 Avalonia.Threading.Dispatcher.UIThread.Post(Dashboard.OfferControllerDriver);
         }
 
-        // Emulators: on a PC with none set up, offer to download RetroArch and its cores.
+        // Emulators: on a PC with none set up, offer to download the player's emulators.
         var setup = new EmulatorSetup(dataRoot, registry);
         Dashboard.EmulatorDownloadSize = EmulatorSetup.DownloadSize;
         Dashboard.SetUpEmulators = async (progress, cancel) =>
@@ -367,13 +377,13 @@ public partial class MainViewModel : ViewModelBase
     /// With O-Mega's own player on: systems it has learned since (the 3D ones in beta81) are added to the list, once.
     /// One the player removed later stays removed.
     /// </summary>
-    private static void OfferNewPlayerCores(OpenMega.Core.Emulation.EmulatorRegistry registry, ISettingsStore settings)
+    private static void OfferNewPlayerCores(OpenMega.Core.Emulation.EmulatorRegistry registry, ISettingsStore settings, string ownCores)
     {
         var known = settings.Get(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.BuiltInPlayer.KnownKey) is { Length: > 0 } k
             ? k.Split(',') : OpenMega.Core.Emulation.BuiltInPlayer.FirstCores;
         var list = registry.Load();
-        if (OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, OpenMega.Core.Emulation.BuiltInPlayer.CoresFolder(list), known) > 0) registry.Save(list);
-        settings.Set(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.BuiltInPlayer.KnownKey, string.Join(",", OpenMega.Core.Emulation.BuiltInPlayer.Cores.Select(c => c.Core)));
+        if (OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, OpenMega.Core.Emulation.BuiltInPlayer.CoresFolder(list, ownCores), known) > 0) registry.Save(list);
+        settings.Set(ISettingsStore.GlobalScope, OpenMega.Core.Emulation.BuiltInPlayer.KnownKey, string.Join(",", OpenMega.Core.Emulation.BuiltInPlayer.AllPairs()));
     }
 
     private static void UseOwnRetroArch(OpenMega.Core.Emulation.EmulatorRegistry registry, string dataRoot)

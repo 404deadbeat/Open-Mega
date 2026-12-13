@@ -1,6 +1,6 @@
 namespace OpenMega.App.ViewModels;
 
-/// <summary>The first-start offer to download and set up RetroArch and its cores (nothing set up yet).</summary>
+/// <summary>The first-start offer to download and set up the player's emulators (nothing set up yet).</summary>
 public partial class DashboardViewModel
 {
     /// <summary>Runs the setup with progress text: null when done, otherwise why not (set by the main view model).</summary>
@@ -16,7 +16,7 @@ public partial class DashboardViewModel
     private CancellationTokenSource? _setupCts;
 
     /// <summary>The download size for the question (set by the main view model).</summary>
-    public string EmulatorDownloadSize { get; set; } = "about 235 MB";
+    public string EmulatorDownloadSize { get; set; } = "about 43 MB";
 
     public void OfferEmulatorSetup()
     {
@@ -25,9 +25,9 @@ public partial class DashboardViewModel
         _confirmDelete = false;
         _askingEject = false;
         GameOptionsTitle = "Set up the emulators?";
-        _stickyNote = "O-Mega plays games with RetroArch. It can download RetroArch and the emulator cores for each "
-                      + $"system now ({EmulatorDownloadSize}, from libretro, RetroArch's official site) and set them all up. "
-                      + "It takes a few minutes. Your games and BIOS files are still your own.";
+        _stickyNote = "O-Mega plays games with its own player. It can download the emulators it uses for each system now "
+                      + $"({EmulatorDownloadSize}, from libretro's official site) and set them up. It takes a minute. "
+                      + "Your games and BIOS files are still your own. Already have RetroArch? You can use it instead.";
         GameOptionsNote = _stickyNote;
         GameOptionsHint = "A choose · ↑↓ move · B not now";
         GameOptions.Clear();

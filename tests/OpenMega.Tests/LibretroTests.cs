@@ -55,6 +55,29 @@ public class BuiltInPlayerTests
     }
 
     [Fact]
+    public void A_new_system_of_a_core_joins_its_entry_once()
+    {
+        var cores = Path.Combine(Path.GetTempPath(), $"omega-cores-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(cores);
+        try
+        {
+            foreach (var c in new[] { "genesis_plus_gx", "fbneo" }) File.WriteAllText(Path.Combine(cores, c + "_libretro.dll"), "");
+            var list = new List<OpenMega.Core.Emulation.EmulatorConfig>();
+            OpenMega.Core.Emulation.BuiltInPlayer.Set(list, true, cores);
+            list.RemoveAll(e => OpenMega.Core.Emulation.BuiltInPlayer.CoreOf(e) == "fbneo");
+            list[0].Systems = ["genesis", "sms", "sg1000"]; // as beta83 had it
+
+            // Known as a plain core name (beta83's setting): Sega CD is new for it, and Neo Geo is a new core.
+            Assert.Equal(2, OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, cores, ["genesis_plus_gx"]));
+            Assert.Equal(["genesis", "sms", "sg1000", "segacd"], list[0].Systems);
+            Assert.Equal(["neogeo"], list[1].Systems);
+            // Once the pairs are known, nothing more.
+            Assert.Equal(0, OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, cores, [.. OpenMega.Core.Emulation.BuiltInPlayer.AllPairs()]));
+        }
+        finally { Directory.Delete(cores, true); }
+    }
+
+    [Fact]
     public void New_systems_are_added_once_after_the_players_entries()
     {
         var cores = Path.Combine(Path.GetTempPath(), $"omega-cores-{Guid.NewGuid():N}");
