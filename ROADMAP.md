@@ -82,3 +82,8 @@ worth doing, now mainly for the cores O-Mega's player loads.
    belongs to. A game is played as the owner of the Player 1 controller (beta87: GameLauncher.ChoosePlayer switches
    the dashboard to them, so their saves are used; logged as "Controllers: …"). "Player 1 is" chooses the order.
    OPENMEGA_TEST_PADS=1 lists two pretend controllers for screenshots.
+   beta88: the button layouts were dropped at the user's request (A now picks the owner); each row shows a drawn
+   controller in the circle with a small P1–P4 beside it.
+9. **On-screen keyboard** (beta88): naming a player opens a keyboard driven by the controller (d-pad, A types,
+   B deletes, X space, LB shift, Start done; mouse works; a real keyboard types into it too). A new player opens it
+   straight away with an empty name (✕ keeps "Player N"). OnScreenKeyboardViewModel, drawn in ProfilesView.

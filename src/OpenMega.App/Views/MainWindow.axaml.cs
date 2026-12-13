@@ -112,6 +112,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        // The on-screen keyboard is open: a real keyboard types into it too.
+        if (vm.CurrentPage is ProfilesViewModel { Keyboard.IsOpen: true } players && players.Keyboard.TypeKey(e.Key, e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // Typing in a text box (Emulators screen): keys belong to the box, except Esc to leave it.
         if (e.Source is TextBox && e.Key != Key.Escape) return;
 

@@ -80,7 +80,8 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             .Select(s => (ControllerProfiles.RemixId(s.Port), true, s.IsSnes ? "SNES controller" : "N64 controller", $"Remix module · port {s.Port}"));
         if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PADS") == "1") // screenshots on a PC with none plugged in
         {
-            pc = pc.Append((ControllerProfiles.PcId(0), false, "PC controller", "USB or Bluetooth · Windows controller 1"));
+            if (!pc.Any(p => p.Item1 == ControllerProfiles.PcId(0)))
+                pc = pc.Append((ControllerProfiles.PcId(0), false, "PC controller", "USB or Bluetooth · Windows controller 1"));
             remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Remix module · port 1"));
         }
         return [.. _profiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)];
@@ -111,9 +112,10 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
                 IsRemix = remix,
                 Section = i == 0 ? "PLUGGED IN" : "",
                 Position = i < 4 ? $"P{i + 1}" : "–",
-                Title = i < 4 ? $"Player {i + 1} · {name}" : $"{name} (games take 4 players)",
+                Title = name,
+                Hint = i < 4 ? where : where + " · games take 4 players, so this one isn't used",
             };
-            Describe(row, where);
+            Describe(row);
             Rows.Add(row);
         }
         if (_hasRemix)
@@ -132,12 +134,9 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
 
     private void Describe(ControllerRowViewModel row, string? where = null)
     {
-        var profile = _profiles.For(row.Id);
-        row.Value = ControllerProfiles.Name(profile);
         var player = _profiles.PlayerFor(row.Id) is { } pid ? _players().FirstOrDefault(p => p.Id == pid).Name : null;
         row.PlayerName = player ?? "Anyone";
-        var place = where ?? row.Hint.Split('\n')[0];
-        row.Hint = place + "\n" + ControllerProfiles.Describe(profile, row.IsRemix);
+        if (where != null) row.Hint = where;
     }
 
     /// <summary>Every 80 ms: a controller came or went → list again; a held button → light its row.</summary>
@@ -172,7 +171,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         Activate();
     }
 
-    /// <summary>A controller's row: its next profile. The order row: the other order.</summary>
+    /// <summary>A controller's row: its next owner. The order row: the other order.</summary>
     private void Activate()
     {
         if (FocusIndex < 0 || FocusIndex >= Rows.Count) return;
@@ -185,12 +184,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             Message = _profiles.RemixFirst ? "The Remix's controllers are now the first players." : "The PC's controllers are now the first players.";
             return;
         }
-        if (row.Id.Length == 0) return;
-        var choices = ControllerProfiles.For(row.IsRemix);
-        var next = choices[(Array.IndexOf(choices, _profiles.For(row.Id)) + 1) % choices.Length];
-        _profiles.Set(row.Id, next);
-        Describe(row);
-        Message = $"{row.Title.Split(" · ")[0]}: {ControllerProfiles.Name(next)}. Games in O-Mega's player use it.";
+        NextPlayer();
     }
 
     [RelayCommand]
@@ -199,6 +193,8 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         FocusIndex = Rows.IndexOf(row);
         NextPlayer();
     }
+
+    private static string Who(ControllerRowViewModel row) => row.Position is "–" ? $"The {row.Title}" : $"Player {row.Position[1..]}'s {row.Title}";
 
     /// <summary>The focused controller's next O-Mega player (after the last one: anyone again).</summary>
     private void NextPlayer()
@@ -213,8 +209,8 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         _profiles.SetPlayer(row.Id, next);
         Describe(row);
         Message = next is null
-            ? $"{row.Title.Split(" · ")[0]}'s controller isn't anyone's now."
-            : $"{row.Title.Split(" · ")[0]}'s controller now belongs to {row.PlayerName}.";
+            ? $"{Who(row)} isn't anyone's now."
+            : $"{Who(row)} now belongs to {row.PlayerName}.";
     }
 
     public void HandleInput(InputAction action)
@@ -224,7 +220,6 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             case InputAction.Up when FocusIndex > 0: FocusIndex--; break;
             case InputAction.Down when FocusIndex < Rows.Count - 1: FocusIndex++; break;
             case InputAction.Confirm: Activate(); break;
-            case InputAction.Favorite: NextPlayer(); break;
             case InputAction.Back or InputAction.Left: Stop(); Message = null; BackRequested?.Invoke(); break;
         }
     }

@@ -312,16 +312,13 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Players 1–4 for O-Mega's player: each controller with its profile, in the order chosen on the Controllers
+    /// Players 1–4 for O-Mega's player, in the order chosen on the Controllers
     /// screen (the Remix's ports first, or the PC's controllers first). Called every frame by the game thread.
     /// </summary>
     private OpenMega.Libretro.PadState[] GamePadsInOrder(bool stickAsDpad)
     {
-        var pc = Gamepad.ReadForGame(withExternal: RemixGamePads is null).Select(p => p.Slot >= 0
-            ? ControllerProfiles.Apply(PlayerPads.From(p, stickAsDpad), PadProfiles.For(ControllerProfiles.PcId(p.Slot)))
-            : PlayerPads.From(p, stickAsDpad));
-        var remix = (RemixGamePads?.Invoke(stickAsDpad) ?? [])
-            .Select(r => ControllerProfiles.Apply(r.Pad, PadProfiles.For(ControllerProfiles.RemixId(r.Port))));
+        var pc = Gamepad.ReadForGame(withExternal: RemixGamePads is null).Select(p => PlayerPads.From(p, stickAsDpad));
+        var remix = (RemixGamePads?.Invoke(stickAsDpad) ?? []).Select(r => r.Pad);
         return [.. (PadProfiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)).Take(4)];
     }
 

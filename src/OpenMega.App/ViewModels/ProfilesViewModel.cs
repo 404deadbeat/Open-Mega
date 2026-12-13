@@ -118,8 +118,12 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         catch (Exception) { return null; }
     }
 
+    /// <summary>The on-screen keyboard for typing a name with only a controller.</summary>
+    public OnScreenKeyboardViewModel Keyboard { get; } = new();
+
     public void HandleInput(InputAction action)
     {
+        if (Keyboard.IsOpen) { Keyboard.HandleInput(action); return; }
         if (IsEditing) { EditInput(action); return; }
         switch (action)
         {
@@ -149,6 +153,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
         var created = _profiles.Create($"Player {n}", Colors[all.Count % Colors.Length]);
         Rebuild(created.Id);
         StartEdit(created);
+        // Straight to the keyboard with an empty name; cancelling keeps "Player N".
+        OpenNameKeyboard("Name the new player", "");
     }
 
     [RelayCommand]
@@ -220,8 +226,8 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
                 Reopen(p);
                 break;
             case "name":
-                FocusNameBox?.Invoke();
-                Message = "Type a name, then press Enter.";
+                OpenNameKeyboard($"Name for {p.Name}", EditName);
+                Message = null;
                 break;
             case "photo":
                 if (PickPhoto is null || await PickPhoto() is not { } file) break;
@@ -271,6 +277,15 @@ public partial class ProfilesViewModel : ViewModelBase, IInputHandler
                 break;
         }
     }
+
+    /// <summary>The on-screen keyboard (controller players); with a real keyboard, the name box works too.</summary>
+    private void OpenNameKeyboard(string title, string start) =>
+        Keyboard.Open(title, start, name =>
+        {
+            if (name.Length == 0) { Message = "A player needs a name."; return; }
+            EditName = name;
+            CommitName();
+        });
 
     /// <summary>Enter in the name box.</summary>
     public void CommitName()
