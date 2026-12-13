@@ -1,0 +1,249 @@
+using System.IO.Compression;
+using System.Runtime.Versioning;
+
+namespace OpenMega.Libretro;
+
+/// <summary>
+/// O-Mega's own player: runs one game with a libretro core on a thread of its own, with sound,
+/// controllers and battery saves. The picture is picked up with <see cref="CopyFrame"/>.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class CorePlayer : IDisposable
+{
+    private readonly string _dll, _game, _systemDir, _saveDir, _saveFile;
+    private readonly IReadOnlyDictionary<string, string> _options;
+    private readonly Thread _thread;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly ManualResetEventSlim _started = new();
+    private readonly object _frameLock = new();
+    private int[] _front = [];
+    private int _frameWidth, _frameHeight, _frameNumber;
+    private volatile bool _paused;
+    private readonly Queue<Action<LibretroCore>> _jobs = new();
+    private string? _extracted;
+
+    /// <summary>Buttons held on each player's controller (index 0 = player 1); read once per frame.</summary>
+    public Func<PadButtons[]>? Pads { get; set; }
+
+    /// <summary>No sound (test runs).</summary>
+    public bool Mute { get; init; }
+
+    public bool HasExited { get; private set; }
+    /// <summary>Why the game stopped by itself (it couldn't load, or the core failed), or null.</summary>
+    public string? Error { get; private set; }
+    public string CoreName { get; private set; } = "";
+    public float AspectRatio { get; private set; } = 4f / 3;
+    public bool Paused => _paused;
+    /// <summary>Raised (on the game thread) once the game is running, or has failed to.</summary>
+    public event Action? Ready;
+    /// <summary>Raised (on the game thread) when the game has stopped and its save is written.</summary>
+    public event Action? Exited;
+
+    public CorePlayer(string coreDll, string gamePath, string systemDir, string saveDir, string saveFile,
+        IReadOnlyDictionary<string, string>? options = null)
+    {
+        _dll = coreDll;
+        _game = gamePath;
+        _systemDir = systemDir;
+        _saveDir = saveDir;
+        _saveFile = saveFile;
+        _options = options ?? new Dictionary<string, string>();
+        // Cores expect a big stack, as RetroArch gives them.
+        _thread = new Thread(Run, 64 * 1024 * 1024) { IsBackground = true, Name = "O-Mega player" };
+    }
+
+    public void Start() => _thread.Start();
+
+    /// <summary>Waits until the game runs (or failed). True if it runs.</summary>
+    public bool WaitUntilReady(int ms) => _started.Wait(ms) && Error is null && !HasExited;
+
+    public void Pause() => _paused = true;
+    public void Resume() => _paused = false;
+
+    /// <summary>Runs something on the game thread between frames (save states, reset, options).</summary>
+    public Task<T> Do<T>(Func<LibretroCore, T> job)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_jobs) _jobs.Enqueue(core =>
+        {
+            try { done.SetResult(job(core)); } catch (Exception e) { done.SetException(e); }
+        });
+        if (HasExited) done.TrySetCanceled();
+        return done.Task;
+    }
+
+    public Task Reset() => Do(core => { core.Reset(); return true; });
+
+    /// <summary>
+    /// The newest picture: copies it into <paramref name="target"/> (resized if needed) when it's newer
+    /// than <paramref name="lastNumber"/>. Returns the picture's number.
+    /// </summary>
+    public int CopyFrame(ref int[] target, out int width, out int height, int lastNumber)
+    {
+        lock (_frameLock)
+        {
+            width = _frameWidth;
+            height = _frameHeight;
+            if (_frameNumber == lastNumber || _front.Length == 0) return _frameNumber;
+            if (target.Length != _front.Length) target = new int[_front.Length];
+            Array.Copy(_front, target, _front.Length);
+            return _frameNumber;
+        }
+    }
+
+    /// <summary>Asks the game to stop (its save is written first) and waits up to <paramref name="ms"/>.</summary>
+    public bool Stop(int ms = 5000)
+    {
+        _stop.Cancel();
+        return !_thread.IsAlive || _thread.Join(ms);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _stop.Dispose();
+    }
+
+    private void Run()
+    {
+        AudioOut? audio = null;
+        LibretroCore? core = null;
+        byte[] lastSave = [];
+        try
+        {
+            Directory.CreateDirectory(_saveDir);
+            core = new LibretroCore(_dll, _systemDir, _saveDir, _options);
+            CoreName = core.Name;
+            var path = GameFile(core);
+            if (!core.Load(path))
+            {
+                Error = core.LastMessage ?? $"{core.Name} couldn't load this game.";
+                return;
+            }
+            AspectRatio = core.AspectRatio;
+
+            // The battery save (the same file RetroArch uses, so both keep the same progress).
+            if (File.Exists(_saveFile) && core.SaveRam is { Length: > 0 } ram)
+            {
+                var saved = File.ReadAllBytes(_saveFile);
+                saved.AsSpan(0, Math.Min(saved.Length, ram.Length)).CopyTo(ram);
+            }
+            lastSave = core.SaveRam.ToArray();
+
+            audio = new AudioOut();
+            if (Mute) audio.SetVolume(0);
+            core.Audio = s => audio.Write(s, core.SampleRate);
+            core.FrameReady += () =>
+            {
+                lock (_frameLock)
+                {
+                    if (_front.Length != core.Frame.Length) _front = new int[core.Frame.Length];
+                    Array.Copy(core.Frame, _front, core.Frame.Length);
+                    _frameWidth = core.Width;
+                    _frameHeight = core.Height;
+                    _frameNumber++;
+                }
+            };
+            _started.Set();
+            Ready?.Invoke();
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var nextFrame = 0.0;
+            var lastSaveCheck = clock.Elapsed.TotalSeconds;
+            var wasPaused = false;
+            while (!_stop.IsCancellationRequested)
+            {
+                RunJobs(core);
+                if (_paused)
+                {
+                    wasPaused = true;
+                    Thread.Sleep(10);
+                    continue;
+                }
+                if (wasPaused)
+                {
+                    // Back from the menu: start the clocks again, without the sound from before.
+                    wasPaused = false;
+                    audio.Clear();
+                    nextFrame = clock.Elapsed.TotalMilliseconds;
+                }
+
+                if (Pads?.Invoke() is { } pads)
+                    for (var p = 0; p < 4; p++) core.Pads[p] = p < pads.Length ? pads[p] : PadButtons.None;
+                core.Run();
+                AspectRatio = core.AspectRatio;
+
+                if (audio.IsOpen) audio.WaitForRoom(_stop.Token);
+                else
+                {
+                    // No sound device: keep time with the clock instead.
+                    nextFrame += 1000 / core.Fps;
+                    var wait = nextFrame - clock.Elapsed.TotalMilliseconds;
+                    if (wait > 1) Thread.Sleep((int)wait);
+                    else if (wait < -100) nextFrame = clock.Elapsed.TotalMilliseconds;
+                }
+
+                // Battery saves are written when they change (checked every few seconds), like a real cartridge.
+                var now = clock.Elapsed.TotalSeconds;
+                if (now - lastSaveCheck > 3)
+                {
+                    lastSaveCheck = now;
+                    lastSave = WriteSaveIfChanged(core, lastSave);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Error = e.Message;
+        }
+        finally
+        {
+            try { if (core != null && Error is null) WriteSaveIfChanged(core, lastSave); } catch (IOException) { }
+            audio?.Dispose();
+            lock (_jobs) { foreach (var job in _jobs) try { job(null!); } catch { } _jobs.Clear(); }
+            core?.Dispose();
+            if (_extracted != null) try { Directory.Delete(Path.GetDirectoryName(_extracted)!, true); } catch (IOException) { }
+            HasExited = true;
+            _started.Set();
+            Exited?.Invoke();
+        }
+    }
+
+    private void RunJobs(LibretroCore core)
+    {
+        while (true)
+        {
+            Action<LibretroCore> job;
+            lock (_jobs) { if (_jobs.Count == 0) return; job = _jobs.Dequeue(); }
+            job(core);
+        }
+    }
+
+    private byte[] WriteSaveIfChanged(LibretroCore core, byte[] last)
+    {
+        var ram = core.SaveRam;
+        if (ram.Length == 0 || ram.SequenceEqual(last)) return last;
+        var copy = ram.ToArray();
+        Directory.CreateDirectory(Path.GetDirectoryName(_saveFile)!);
+        var temp = _saveFile + ".writing";
+        File.WriteAllBytes(temp, copy);
+        File.Move(temp, _saveFile, overwrite: true);
+        return copy;
+    }
+
+    /// <summary>The game file to hand the core: a .zip is unpacked first unless the core takes zips itself.</summary>
+    private string GameFile(LibretroCore core)
+    {
+        if (!_game.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || core.Extensions.Contains("zip", StringComparer.OrdinalIgnoreCase))
+            return _game;
+        using var zip = ZipFile.OpenRead(_game);
+        var entry = zip.Entries.FirstOrDefault(e => core.Extensions.Contains(Path.GetExtension(e.Name).TrimStart('.'), StringComparer.OrdinalIgnoreCase))
+                    ?? zip.Entries.Where(e => e.Length > 0).OrderByDescending(e => e.Length).First();
+        var dir = Path.Combine(Path.GetTempPath(), "omega-game-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        // Named after the zip, so the core (and its save) use the game's name.
+        _extracted = Path.Combine(dir, Path.GetFileNameWithoutExtension(_game) + Path.GetExtension(entry.Name));
+        entry.ExtractToFile(_extracted);
+        return _extracted;
+    }
+}

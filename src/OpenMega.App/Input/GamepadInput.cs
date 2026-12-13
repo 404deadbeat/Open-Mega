@@ -167,6 +167,40 @@ public sealed class GamepadInput : IDisposable
             A = GamepadInput.A, B = GamepadInput.B, X = GamepadInput.X, Y = GamepadInput.Y;
     }
 
+    /// <summary>One player's controller for a game.</summary>
+    /// <param name="ByName">True for Remix pads, whose buttons are already named like a SNES pad (A on the right);
+    /// false for Xbox-style pads, which games use by position (the bottom button is the SNES pad's B).</param>
+    public readonly record struct GamePad(ushort Buttons, bool LeftTrigger, bool RightTrigger, bool ByName);
+
+    /// <summary>
+    /// The controllers in player order, read right now (any thread; O-Mega's player calls it every frame):
+    /// the PC's controllers first, then the pads in the Remix's ports.
+    /// </summary>
+    public List<GamePad> ReadForGame()
+    {
+        var pads = new List<GamePad>(4);
+        var ignored = IgnoredSlots?.Invoke() ?? [];
+        for (uint i = 0; i < 4 && _available; i++)
+        {
+            if (!_connected[i] || ignored.Contains((int)i)) continue;
+            try { if (XInputGetState(i, out var s) != 0) continue; else pads.Add(FromXInput(s.Gamepad)); }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { break; }
+        }
+        if (ExternalSource?.Invoke() is { } external)
+            foreach (var (_, buttons) in external.OrderBy(p => p.Slot)) pads.Add(new GamePad(buttons, false, false, true));
+        return pads;
+    }
+
+    private static GamePad FromXInput(XInputGamepad g)
+    {
+        var buttons = g.Buttons;
+        if (g.ThumbLY > StickThreshold) buttons |= DpadUp;
+        if (g.ThumbLY < -StickThreshold) buttons |= DpadDown;
+        if (g.ThumbLX < -StickThreshold) buttons |= DpadLeft;
+        if (g.ThumbLX > StickThreshold) buttons |= DpadRight;
+        return new GamePad(buttons, g.LeftTrigger > 100, g.RightTrigger > 100, false);
+    }
+
     /// <summary>Extra controllers polled every tick: (slot, XInput-layout buttons).</summary>
     public Func<IReadOnlyList<(int Slot, ushort Buttons)>>? ExternalSource { get; set; }
 

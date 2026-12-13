@@ -12,9 +12,11 @@ RetroArch stays available per system the whole way through, so nothing that work
    (no window; `OPENMEGA_CORE_TRACE=1` logs every request): Mesen and FCEUmm (NES), Snes9x (SNES),
    Genesis Plus GX and PicoDrive (Genesis), Gambatte (GBC) and mGBA.
    Lesson: call retro_init straight after retro_set_environment, before the other callbacks (Mesen crashes otherwise).
-2. **Playing inside O-Mega**: the picture drawn in O-Mega's game screen, sound (WASAPI), the controllers
-   O-Mega already reads, frame pacing from the sound clock, battery saves to the same save folders,
-   .zip games, a per-system "O-Mega player" choice next to RetroArch.
+2. **Playing inside O-Mega** (beta78, a preview, off unless turned on in Settings → Emulators): the picture in
+   O-Mega's game screen (CoreScreen, system shape and pixel-perfect), sound through waveOut paced by the sound
+   card, controllers read each frame (Xbox pads by position, Remix pads by name), battery saves in RetroArch's
+   save files, .zip games, pause / reset / exit from the in-game menu. Not yet: keyboard, patches and cheats,
+   rumble, analog sticks, per-game core options. Test runs: OPENMEGA_OFFSCREEN=1 and OPENMEGA_MUTE=1.
 3. **Pause menu and save states** through the player: the in-game menu, save slots with pictures, cheats,
    display options (filters, stretch), rewind maybe.
 4. **3D systems**: hardware rendering (SET_HW_RENDER with OpenGL, later Vulkan) for N64, PS1 (Beetle HW),

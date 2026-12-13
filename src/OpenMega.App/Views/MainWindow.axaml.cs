@@ -61,6 +61,14 @@ public partial class MainWindow : Window
         else if (!o.Windowed && settings.Get(ISettingsStore.GlobalScope, "video.fullscreen") == "true")
             WindowState = WindowState.FullScreen;
 
+        // Test runs that mustn't disturb anyone: the window opens off-screen and doesn't take focus.
+        if (Offscreen)
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(-6000, -6000);
+            ShowActivated = false;
+        }
+
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel);
 
         if (o.Play is { } play)
@@ -233,10 +241,15 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
+    private static bool Offscreen => Environment.GetEnvironmentVariable("OPENMEGA_OFFSCREEN") == "1";
+
     private async Task TakeScreenshotAndExit(string path)
     {
-        Topmost = true;
-        Activate();
+        if (!Offscreen)
+        {
+            Topmost = true;
+            Activate();
+        }
         if (Program.Options.OpenScreen is { } screen && DataContext is MainViewModel m) m.Open(screen);
         await Task.Delay(1200 + Program.Options.Wait);
 
@@ -259,9 +272,15 @@ public partial class MainWindow : Window
         await Task.Delay(1500);
 
         var scaling = RenderScaling;
-        var origin = this.PointToScreen(new Point(0, 0));
         var size = new PixelSize((int)Math.Round(Bounds.Width * scaling), (int)Math.Round(Bounds.Height * scaling));
-        Tools.ScreenCapture.SaveRegion(origin, size, path);
+        if (Offscreen)
+        {
+            // Off-screen there's nothing on the screen to copy: O-Mega draws its window into the file instead.
+            using var shot = new RenderTargetBitmap(size, new Vector(96 * scaling, 96 * scaling));
+            shot.Render(this);
+            shot.Save(path);
+        }
+        else Tools.ScreenCapture.SaveRegion(this.PointToScreen(new Point(0, 0)), size, path);
         Close();
     }
 }

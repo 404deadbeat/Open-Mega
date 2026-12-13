@@ -18,7 +18,12 @@ public sealed class GameSession
     public required string RomPath { get; init; }
     public required EmulatorConfig Emulator { get; init; }
     public long? GameId { get; init; }
-    public required Process Process { get; init; }
+    /// <summary>The emulator program; null when O-Mega's own player runs the game.</summary>
+    public Process? Process { get; init; }
+    /// <summary>O-Mega's own player (no separate program or window); null for other emulators.</summary>
+    public OpenMega.Libretro.CorePlayer? Player { get; init; }
+    public bool IsBuiltIn => Player != null;
+    public bool HasExited => Player?.HasExited ?? Process?.HasExited ?? true;
     public DateTime Started { get; } = DateTime.Now;
     /// <summary>The emulator's window, once found.</summary>
     public nint Window { get; set; }
@@ -69,7 +74,10 @@ public sealed class GameLauncher : IDisposable
     public Func<long, string?>? SaveSubfolder { get; set; }
 
     public GameSession? Session { get; private set; }
-    public bool IsPlaying => Session is { Process.HasExited: false };
+    public bool IsPlaying => Session is { HasExited: false };
+
+    /// <summary>Controllers for O-Mega's own player, in player order (set by the main view model).</summary>
+    public Func<OpenMega.Libretro.PadButtons[]>? GamePads { get; set; }
     /// <summary>While the in-game menu is open, controllers drive the menu instead of the game.</summary>
     public bool MenuOpen { get; set; }
 
@@ -77,6 +85,8 @@ public sealed class GameLauncher : IDisposable
     public event Action<GameSession>? Started;
     /// <summary>The game closed (UI thread): (title, how long it ran).</summary>
     public event Action<string, TimeSpan>? Ended;
+    /// <summary>Why the last game stopped by itself (O-Mega's player couldn't run it), or null.</summary>
+    public string? LastError { get; private set; }
 
     /// <summary>Starts <paramref name="romPath"/>. Returns null on success, or what went wrong.</summary>
     public string? Play(string romPath, string systemId, string title, long? gameId, long profileId, int? loadSlot = null, LaunchExtras? extras = null)
@@ -86,6 +96,8 @@ public sealed class GameLauncher : IDisposable
         var emu = _emulators.For(systemId);
         if (emu is null)
             return $"No emulator is set up for {KnownSystems.Get(systemId).Name}. Add one in Settings → Emulators.";
+
+        if (emu.IsBuiltIn) return PlayBuiltIn(emu, romPath, systemId, title, gameId, profileId);
 
         string? extra = null;
         string? stateFolder = null;
@@ -148,6 +160,47 @@ public sealed class GameLauncher : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// O-Mega's own player: the core runs inside O-Mega (no RetroArch). It uses RetroArch's system folder
+    /// (BIOS files) and the same battery save file RetroArch would, so a game keeps its progress either way.
+    /// </summary>
+    private string? PlayBuiltIn(EmulatorConfig emu, string romPath, string systemId, string title, long? gameId, long profileId)
+    {
+        var saveFile = SaveFileFor(systemId, romPath, profileId)
+                       ?? Path.Combine(_dataRoot, "Saves", Path.GetFileNameWithoutExtension(romPath) + ".srm");
+        var system = RetroArchSystemFolder() ?? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(emu.Program)!, "..", "system"));
+
+        // The core's own settings: the system's display choices and the BIOS region the player picked.
+        var coreName = Path.GetFileNameWithoutExtension(emu.Program).Replace("_libretro", "", StringComparison.OrdinalIgnoreCase);
+        var options = new Dictionary<string, string>();
+        if (CoreOptions.CoreFor(systemId) is { } c && c.CoreDll.Equals(coreName, StringComparison.OrdinalIgnoreCase))
+            foreach (var (k, v) in CoreOptions.For(systemId, DisplayOptions.Load(_settings, systemId))) options[k] = v;
+        if (BiosChoice.OptionFor(systemId, _settings.Get(ISettingsStore.GlobalScope, BiosChoice.KeyPrefix + systemId)) is { } region
+            && region.CoreDll.Equals(coreName, StringComparison.OrdinalIgnoreCase))
+            options[region.Key] = region.Value;
+
+        var player = new OpenMega.Libretro.CorePlayer(emu.Program, romPath, system, Path.GetDirectoryName(saveFile)!, saveFile, options)
+        {
+            Pads = () => MenuOpen ? [] : GamePads?.Invoke() ?? [],
+            Mute = Environment.GetEnvironmentVariable("OPENMEGA_MUTE") == "1",
+        };
+        _profileId = profileId;
+        var session = new GameSession
+        {
+            Title = title, SystemId = systemId, RomPath = romPath, Emulator = emu, GameId = gameId, Player = player,
+        };
+        Session = session;
+        player.Exited += () => Dispatcher.UIThread.Post(() => OnExited(session));
+        try { player.Start(); }
+        catch (Exception ex)
+        {
+            Session = null;
+            return $"Couldn't start {emu.Name}: {ex.Message}";
+        }
+        Started?.Invoke(session);
+        return null;
+    }
+
     /// <summary>Once RetroArch runs the game: put the saved filter on, and continue from a restart if asked.</summary>
     private void AfterStart(GameSession s, int? loadSlot)
     {
@@ -174,6 +227,7 @@ public sealed class GameLauncher : IDisposable
     {
         if (Session != s) return;
         var played = DateTime.Now - s.Started;
+        LastError = s.Player?.Error is { } error ? $"{s.Title} didn't run: {error}" : null;
         if (s.GameId is { } id) _library.RecordPlay(_profileId, id, played);
         s.Commands?.Dispose();
         Session = null;
@@ -215,7 +269,10 @@ public sealed class GameLauncher : IDisposable
     /// <summary>Where RetroArch keeps this player's save for a game file (saves\\[player]\\name.srm), or null.</summary>
     public string? SaveFileFor(string systemId, string romPath, long profileId)
     {
-        if (_emulators.For(systemId) is not { IsRetroArch: true } emu) return null;
+        // O-Mega's own player uses RetroArch's save files too, so both keep the same progress.
+        var emu = _emulators.For(systemId) is { IsRetroArch: true } own ? own
+            : _emulators.Load().FirstOrDefault(e => e.IsRetroArch && File.Exists(e.Program));
+        if (emu is null) return null;
         var raDir = Path.GetDirectoryName(emu.Program)!;
         var dir = ReadSetting(Path.Combine(raDir, "retroarch.cfg"), "savefile_directory") ?? ":\\saves";
         if (dir.StartsWith(':')) dir = Path.Combine(raDir, dir.TrimStart(':', '\\', '/'));
@@ -247,8 +304,17 @@ public sealed class GameLauncher : IDisposable
 
     // ───────────── in-game menu actions ─────────────
 
-    public void Pause() { if (Session?.Commands is { } c) Task.Run(c.Pause); }
-    public void Resume() { if (Session?.Commands is { } c) Task.Run(c.Resume); }
+    public void Pause()
+    {
+        if (Session?.Player is { } p) p.Pause();
+        else if (Session?.Commands is { } c) Task.Run(c.Pause);
+    }
+
+    public void Resume()
+    {
+        if (Session?.Player is { } p) p.Resume();
+        else if (Session?.Commands is { } c) Task.Run(c.Resume);
+    }
 
     /// <summary>Save-state file for a slot (slot 0 has no number), and its screenshot (+ ".png").</summary>
     public static string StatePath(GameSession s, int slot) =>
@@ -320,6 +386,7 @@ public sealed class GameLauncher : IDisposable
     public async Task<string?> Reset()
     {
         if (Session is not { } s) return null;
+        if (s.Player is { } player) { await player.Reset(); return null; }
         if (s.Commands is { } cmd && await Task.Run(() => cmd.Status() != null))
         {
             cmd.Send("RESET");
@@ -338,7 +405,14 @@ public sealed class GameLauncher : IDisposable
     /// </summary>
     public async Task Exit()
     {
-        if (Session is not { } s || s.Process.HasExited) return;
+        if (Session is not { } s || s.HasExited) return;
+        if (s.Player is { } player)
+        {
+            // Stops between frames and writes the battery save; OnExited follows from the player.
+            await Task.Run(() => player.Stop());
+            return;
+        }
+        if (s.Process is null) return;
         s.Commands?.Send("QUIT");
         await Task.Delay(250);
         if (!s.Process.HasExited) CloseWindow(s);
@@ -350,6 +424,7 @@ public sealed class GameLauncher : IDisposable
     /// <summary>The game's window lives inside OpenMega's, so it is closed by its own handle.</summary>
     private static void CloseWindow(GameSession s)
     {
+        if (s.Process is null) return;
         if (!NativeWindows.Close(s.Window) && !NativeWindows.Close(NativeWindows.FindProcessWindow(s.Process.Id)))
             s.Process.CloseMainWindow();
     }
@@ -599,13 +674,18 @@ public sealed class GameLauncher : IDisposable
     /// <summary>OpenMega is closing: close the game it started too (its window lives inside OpenMega's).</summary>
     public void Dispose()
     {
-        if (Session is { } s && !s.Process.HasExited)
+        if (Session is { Player: { } player } built)
+        {
+            built.Ending = true;
+            player.Stop(); // writes the battery save
+        }
+        else if (Session is { Process: { } process } s && !process.HasExited)
         {
             s.Ending = true;
             s.Commands?.Send("QUIT");
             CloseWindow(s);
-            if (!s.Process.WaitForExit(5000))
-                try { s.Process.Kill(); } catch (InvalidOperationException) { }
+            if (!process.WaitForExit(5000))
+                try { process.Kill(); } catch (InvalidOperationException) { }
         }
         _remote?.Dispose();
         _virtual?.Dispose();

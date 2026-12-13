@@ -119,6 +119,7 @@ public partial class MainViewModel : ViewModelBase
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
+        Launcher.GamePads = () => Input.PlayerPads.From(Gamepad.ReadForGame());
         dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
@@ -146,7 +147,8 @@ public partial class MainViewModel : ViewModelBase
             if (Game is GameViewModel g && OperatingSystem.IsWindows()) g.End();
             if (CurrentPage == Game) CurrentPage = _pageBeforeGame ?? Dashboard;
             Dashboard.ReloadLibrary();
-            Dashboard.ShowStatus($"Finished {title} · played {(played.TotalMinutes >= 1 ? $"{(int)played.TotalMinutes} min" : $"{(int)played.TotalSeconds} s")}");
+            if (Launcher.LastError is { } failed) Dashboard.ShowStatus(failed);
+            else Dashboard.ShowStatus($"Finished {title} · played {(played.TotalMinutes >= 1 ? $"{(int)played.TotalMinutes} min" : $"{(int)played.TotalSeconds} s")}");
             WindowRestoreRequested?.Invoke();
         };
         Dashboard.Extras = extras;

@@ -74,6 +74,16 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
             Title = "Find RetroArch", Detail = "Adds one entry for each RetroArch core you have installed.",
             Action = FindRetroArch,
         });
+        var playerOn = BuiltInPlayer.IsOn(_list);
+        Rows.Add(new EmulatorRowViewModel
+        {
+            Title = "O-Mega's own player (preview)",
+            Detail = "Plays NES, SNES, Genesis, Master System, 32X, Game Boy, GBA, TurboGrafx-16 and Atari 2600 games "
+                     + "inside O-Mega, without RetroArch, using the cores you have. Same save files as RetroArch. "
+                     + "Save states and filters still need RetroArch for now.",
+            Value = playerOn ? "On" : "Off",
+            Action = () => SetPlayer(!playerOn),
+        });
         if (SetUp is { } setUp)
             Rows.Add(new EmulatorRowViewModel
             {
@@ -106,6 +116,22 @@ public partial class EmulatorsViewModel : ViewModelBase, IInputHandler
             return;
         }
         BeginEdit(EmulatorPresets.For(program), isNew: true);
+    }
+
+    private void SetPlayer(bool on)
+    {
+        var cores = BuiltInPlayer.CoresFolder(_list);
+        if (on && cores is null)
+        {
+            Message = "O-Mega's player uses RetroArch's cores, and none were found. Use “Download RetroArch” first.";
+            return;
+        }
+        var added = BuiltInPlayer.Set(_list, on, cores);
+        _registry.Save(_list);
+        Message = !on ? "O-Mega's own player is off: RetroArch plays those games again."
+            : added == 0 ? "None of the cores O-Mega's player uses are installed. Use “Download RetroArch” first."
+            : $"O-Mega's own player is on for {added} core{(added == 1 ? "" : "s")}. Try a game: the in-game menu (Right + Start) still works.";
+        Refresh();
     }
 
     private void FindRetroArch()

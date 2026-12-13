@@ -21,6 +21,9 @@ public sealed class EmulatorConfig
     /// <summary>True for RetroArch: OpenMega can forward Remix controllers to it.</summary>
     public bool IsRetroArch => Path.GetFileName(Program).Equals("retroarch.exe", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True for O-Mega's own player: Program is a libretro core (…_libretro.dll) that O-Mega runs itself.</summary>
+    public bool IsBuiltIn => Program.EndsWith("_libretro.dll", StringComparison.OrdinalIgnoreCase);
+
     public EmulatorConfig Clone() => new()
     {
         Id = Id, Name = Name, Program = Program, Arguments = Arguments, WorkingFolder = WorkingFolder, Systems = [.. Systems],

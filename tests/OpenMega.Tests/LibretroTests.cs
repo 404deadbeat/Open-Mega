@@ -27,3 +27,30 @@ public class LibretroTests
         Assert.ThrowsAny<Exception>(() => new LibretroCore(@"C:\nowhere\no_core.dll", ".", "."));
     }
 }
+
+public class BuiltInPlayerTests
+{
+    [Fact]
+    public void Turning_the_player_on_puts_its_entries_first_and_off_removes_them()
+    {
+        var cores = Path.Combine(Path.GetTempPath(), $"omega-cores-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(cores);
+        try
+        {
+            File.WriteAllText(Path.Combine(cores, "snes9x_libretro.dll"), "");
+            File.WriteAllText(Path.Combine(cores, "mesen_libretro.dll"), "");
+            var ra = new OpenMega.Core.Emulation.EmulatorConfig { Name = "RetroArch · Snes9x", Program = @"C:\RA\retroarch.exe", Systems = ["snes"] };
+            var list = new List<OpenMega.Core.Emulation.EmulatorConfig> { ra };
+
+            Assert.Equal(2, OpenMega.Core.Emulation.BuiltInPlayer.Set(list, true, cores));
+            Assert.True(list[0].IsBuiltIn);
+            Assert.Equal(["nes"], list[0].Systems);            // Mesen first, in the player's order
+            Assert.Same(ra, list[^1]);                           // RetroArch kept, after the player
+            Assert.True(OpenMega.Core.Emulation.BuiltInPlayer.IsOn(list));
+
+            OpenMega.Core.Emulation.BuiltInPlayer.Set(list, false, cores);
+            Assert.Equal([ra], list);
+        }
+        finally { Directory.Delete(cores, true); }
+    }
+}

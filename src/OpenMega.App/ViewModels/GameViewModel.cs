@@ -24,13 +24,19 @@ public partial class GameViewModel : ViewModelBase
 
     /// <summary>Where the picture goes in the game spot: RetroArch games get the system's shape; others fill it.</summary>
     public (int X, int Y, int W, int H) Layout(int width, int height) =>
-        Session is { IsRetroArch: true } s && DisplayFor?.Invoke(s.SystemId) is { } d
+        Session is { IsRetroArch: true } or { IsBuiltIn: true } && Session is { } s && DisplayFor?.Invoke(s.SystemId) is { } d
             ? d.Viewport(width, height, s.SystemId)
             : (0, 0, width, height);
 
     /// <summary>The screen shape or pixel-perfect changed: the view reshapes the game.</summary>
     public event Action? LayoutChanged;
     public void NotifyLayout() => LayoutChanged?.Invoke();
+
+    /// <summary>True while O-Mega's own player runs the game (its picture is drawn by O-Mega, not a window).</summary>
+    [ObservableProperty] public partial bool IsBuiltIn { get; set; }
+
+    /// <summary>O-Mega's own player is running: the view starts drawing its picture (UI thread).</summary>
+    public event Action<OpenMega.Libretro.CorePlayer>? PlayerReady;
 
     /// <summary>The emulator's window is ready to be shown (UI thread).</summary>
     public event Action<nint>? WindowFound;
@@ -43,11 +49,29 @@ public partial class GameViewModel : ViewModelBase
         IsLoading = true;
         LoadingText = $"Starting {session.Emulator.Name}…";
         var generation = ++_generation;
+        IsBuiltIn = session.Player != null;
+        if (session.Player is { } player)
+        {
+            // O-Mega's own player: no window to wait for, just the first picture.
+            _ = Task.Run(() =>
+            {
+                var ok = player.WaitUntilReady(30000);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (generation != _generation) return;
+                    if (!ok) { LoadingText = player.Error ?? "The game didn't start."; return; }
+                    IsLoading = false;
+                    PlayerReady?.Invoke(player);
+                });
+            });
+            return;
+        }
+        if (session.Process is not { } process) return;
         _ = Task.Run(async () =>
         {
             // Wait for the emulator's window, then hand it to the view.
-            var pid = session.Process.Id;
-            for (var i = 0; i < 400 && generation == _generation && !session.Process.HasExited; i++)
+            var pid = process.Id;
+            for (var i = 0; i < 400 && generation == _generation && !process.HasExited; i++)
             {
                 NativeWindows.HideFromTaskbar(pid); // only O-Mega's button on the taskbar
                 var hwnd = NativeWindows.FindProcessWindow(pid);
@@ -66,7 +90,7 @@ public partial class GameViewModel : ViewModelBase
                 await Task.Delay(50);
             }
             // Emulators sometimes open more windows later; keep them off the taskbar too.
-            while (generation == _generation && !session.Process.HasExited)
+            while (generation == _generation && !process.HasExited)
             {
                 NativeWindows.HideFromTaskbar(pid);
                 await Task.Delay(1000);
@@ -77,6 +101,7 @@ public partial class GameViewModel : ViewModelBase
     public void End()
     {
         _generation++;
+        IsBuiltIn = false;
         Session = null;
     }
 }
