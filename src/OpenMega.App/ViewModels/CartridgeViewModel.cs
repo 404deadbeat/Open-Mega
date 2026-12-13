@@ -116,9 +116,12 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
             if (N64Rom.TryParse(bytes) is not { } h) return false;
             _header = h;
             Title = NiceTitle(h.Title);
-            // The label can be vague ("THE LEGEND OF ZELDA"); RetroArch's database knows the game by its code.
+            // The label can be vague ("THE LEGEND OF ZELDA"); Open-Mega's game list knows the game by its code,
+            // and by the label's words when the code isn't listed.
             var rdb = _launcher.RetroArchDatabase("Nintendo - Nintendo 64.rdb") ?? "";
-            if (await Task.Run(() => OpenMega.Core.Artwork.GameDatabase.NameForCode(rdb, h.GameCode), ct) is { } known)
+            var label = Title;
+            if (await Task.Run(() => OpenMega.Core.Artwork.GameDatabase.NameForCode(rdb, h.GameCode)
+                                     ?? OpenMega.Core.Artwork.GameDatabase.Find(rdb, label, label)?.Name, ct) is { } known)
                 Title = OpenMega.Core.Artwork.GameDatabase.ReadableTitle(known);
         }
         return true;

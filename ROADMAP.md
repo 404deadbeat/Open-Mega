@@ -103,3 +103,7 @@ worth doing, now mainly for the cores O-Mega's player loads.
    listing the files). BiosFiles.Sync, on start, before each game and when Settings opens the folder, copies what
    players drop in to where the emulators look (by name, else by size plus a region word), and copies BIOS files
    O-Mega already had into it. Missing-BIOS messages point at the system's BIOS folder; Settings shows "N of 7 ready".
+14. **Own game lists** (1.1.9.5): src/OpenMega.Core/GameLists has a list per system (name, year, game code, CRC; 1.6 MB
+   in all, built into the app) made by tools/MakeGameLists.cs from libretro-database. Cartridge names, saved-cart names
+   and years no longer need RetroArch. Game codes from an unlisted region find the same game from another region, and
+   an N64 cart whose code is unknown is found by its label words.

@@ -11,4 +11,9 @@
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Open-Mega's own game lists (game code / CRC to name and year), built by tools/MakeGameLists.cs. -->
+    <EmbeddedResource Include="GameLists\*.tsv.gz" LogicalName="GameLists/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

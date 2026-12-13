@@ -308,8 +308,11 @@ public sealed class GameLauncher : IDisposable
             : " --no-patch";
     }
 
-    /// <summary>A RetroArch game database file (database\rdb\<paramref name="file"/>) from the RetroArch O-Mega uses, or null.</summary>
-    public string? RetroArchDatabase(string file) => _emulators.Load()
+    /// <summary>
+    /// A game list for <see cref="OpenMega.Core.Artwork.GameDatabase"/>: Open-Mega's own, built into the app ("Nintendo - Nintendo 64.rdb"),
+    /// or else RetroArch's database file (database\rdb\<paramref name="file"/>) when this PC has one; null when neither.
+    /// </summary>
+    public string? RetroArchDatabase(string file) => OpenMega.Core.Artwork.GameDatabase.HasList(file) ? file : _emulators.Load()
         .Where(e => e.IsRetroArch)
         .Select(e => Path.Combine(Path.GetDirectoryName(e.Program) ?? "", "database", "rdb", file))
         .FirstOrDefault(File.Exists);

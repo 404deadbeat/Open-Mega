@@ -10,7 +10,7 @@
     <RootNamespace>OpenMega.App</RootNamespace>
     <Product>O-Mega</Product>
     <!-- The version people see: "Open-Mega V1.1.9.3". Raise it for each new build (or publish with -p:Version=…). -->
-    <Version Condition="'$(Version)' == '' or '$(Version)' == '1.0.0'">1.1.9.4</Version>
+    <Version Condition="'$(Version)' == '' or '$(Version)' == '1.0.0'">1.1.9.5</Version>
     <InformationalVersion>$(Version)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('Assets\openmega.ico')">Assets\openmega.ico</ApplicationIcon>

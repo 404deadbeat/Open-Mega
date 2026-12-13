@@ -4,16 +4,73 @@ using System.Text;
 namespace OpenMega.Core.Artwork;
 
 /// <summary>
-/// Reads RetroArch's own game database files (database\rdb\*.rdb, shipped with RetroArch) for
-/// one thing: game code ("serial") → the game's proper name. Cartridge labels are often vague
-/// ("THE LEGEND OF ZELDA" is Ocarina of Time); the code says exactly which game it is.
+/// Open-Mega's own game lists (GameLists\*.tsv.gz, built into the app from libretro-database) for
+/// game code ("serial") or cartridge CRC → the game's proper name and year. Cartridge labels are often
+/// vague ("THE LEGEND OF ZELDA" is Ocarina of Time); the code says exactly which game it is.
+/// A list is named like RetroArch's database file ("Nintendo - Nintendo 64" or "Nintendo - Nintendo 64.rdb");
+/// a full path to a RetroArch .rdb file is read too, for lists Open-Mega doesn't have.
 /// </summary>
 public static class GameDatabase
 {
     private static readonly Dictionary<string, Dictionary<string, string>> Cache = [];
     private static readonly string[] OddTags = ["beta", "proto", "demo", "kiosk", "debug", "sample", "hack", "pirate", "unl", "virtual console", "gamecube", "switch online", "ique"];
 
-    /// <summary>The game's name for an N64 game code ("CZLE" or "NZSE"), e.g. "Legend of Zelda, The - Ocarina of Time (USA)", or null.</summary>
+    /// <summary>One game in a list: its name, year (0 when not known), game code and CRC-32 (8 hex digits).</summary>
+    public sealed record Entry(string Name, int Year, string? Serial, string? Crc);
+
+    /// <summary>Whether Open-Mega has its own list by this name ("Nintendo - Nintendo 64").</summary>
+    public static bool HasList(string list)
+    {
+        using var s = OpenList(list);
+        return s != null;
+    }
+
+    private static Stream? OpenList(string source) =>
+        typeof(GameDatabase).Assembly.GetManifestResourceStream("GameLists/" + ListName(source) + ".tsv.gz");
+
+    private static string ListName(string source)
+    {
+        var name = Path.GetFileName(source);
+        return name.EndsWith(".rdb", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+    }
+
+    /// <summary>The games in a list: Open-Mega's own when it has one, otherwise the RetroArch .rdb file at that path.</summary>
+    public static IEnumerable<Entry> Entries(string source)
+    {
+        if (OpenList(source) is { } s)
+        {
+            using var reader = new StreamReader(new System.IO.Compression.GZipStream(s, System.IO.Compression.CompressionMode.Decompress), Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                var f = line.Split('\t');
+                if (f.Length < 4 || f[0].Length == 0) continue;
+                yield return new Entry(f[0], int.TryParse(f[1], out var y) ? y : 0, f[2].Length > 0 ? f[2] : null, f[3].Length > 0 ? f[3] : null);
+            }
+            yield break;
+        }
+        if (source.EndsWith(".rdb", StringComparison.OrdinalIgnoreCase) && File.Exists(source))
+            foreach (var e in ReadRdb(source)) yield return e;
+    }
+
+    /// <summary>Reads a RetroArch database file (used to build Open-Mega's own lists).</summary>
+    public static IEnumerable<Entry> ReadRdb(string path)
+    {
+        using var r = new BinaryReader(File.OpenRead(path));
+        if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "RARCHDB\0") throw new InvalidDataException("not a RetroArch database");
+        r.ReadBytes(8); // where the metadata is
+        while (r.BaseStream.Position < r.BaseStream.Length)
+        {
+            if (ReadValue(r) is not Dictionary<string, object?> entry) break; // the list ends with nil
+            if (entry.GetValueOrDefault("name") is not string name || name.Length == 0) continue;
+            // The code is stored as raw bytes in some databases, as text in others.
+            var serial = entry.GetValueOrDefault("serial") switch { string s => s, byte[] bytes => Encoding.ASCII.GetString(bytes), _ => null };
+            // The CRC is stored as 4 bytes, most significant first.
+            var crc = entry.GetValueOrDefault("crc") is byte[] { Length: 4 } c ? Convert.ToHexString(c) : null;
+            var year = entry.GetValueOrDefault("releaseyear") is long y && y is >= 1970 and <= 2100 ? (int)y : 0;
+            yield return new Entry(name, year, string.IsNullOrWhiteSpace(serial) ? null : serial.Trim(), crc);
+        }
+    }
+
     /// <summary>
     /// For a saved N64 cartridge ("Starfox64 (NFXE).z64") still named after its label: the game's proper name from its
     /// code ("Star Fox 64"), or null when the name was already changed, or the code isn't known.
@@ -27,8 +84,21 @@ public static class GameDatabase
         return better.Equals(title, StringComparison.Ordinal) ? null : better;
     }
 
-    public static string? NameForCode(string rdbPath, string? code) =>
-        string.IsNullOrWhiteSpace(code) ? null : Lookup(rdbPath, false, code.Trim().ToUpperInvariant());
+    /// <summary>
+    /// The game's name for a game code ("CZLE" or "NZSE"), e.g. "Legend of Zelda, The - Ocarina of Time (USA)", or null.
+    /// A 4-letter code whose last letter (the region) isn't listed finds the same game from another region
+    /// (USA first, then Europe, then Japan), so the name and box art are still right.
+    /// </summary>
+    public static string? NameForCode(string rdbPath, string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return null;
+        code = code.Trim().ToUpperInvariant();
+        if (Lookup(rdbPath, false, code) is { } exact) return exact;
+        if (code.Length != 4) return null;
+        foreach (var region in "EPJDFIS")
+            if (region != code[3] && Lookup(rdbPath, false, code[..3] + region) is { } other) return other;
+        return null;
+    }
 
     /// <summary>The game's name for the CRC-32 of a whole cartridge copy, e.g. "Legend of Zelda, The - Oracle of Ages (USA)", or null.</summary>
     public static string? NameForCrc(string rdbPath, uint crc) => Lookup(rdbPath, true, crc.ToString("X8"));
@@ -99,20 +169,15 @@ public static class GameDatabase
     {
         var map = new Dictionary<string, Known>(StringComparer.OrdinalIgnoreCase);
         var all = new List<Known>();
-        if (!File.Exists(path)) return (map, all);
-        using var r = new BinaryReader(File.OpenRead(path));
-        if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "RARCHDB\0") throw new InvalidDataException("not a RetroArch database");
-        r.ReadBytes(8);
-        while (r.BaseStream.Position < r.BaseStream.Length)
+        foreach (var e in Entries(path))
         {
-            if (ReadValue(r) is not Dictionary<string, object?> entry) break;
-            if (entry.GetValueOrDefault("name") is not string name) continue;
+            var (name, year) = (e.Name, e.Year);
             var lower = name.ToLowerInvariant();
             if (OddTags.Any(lower.Contains)) continue; // betas, demos, hacks
-            var year = entry.GetValueOrDefault("releaseyear") is long y && y is >= 1970 and <= 2100 ? (int)y : 0;
             var known = new Known(name, year, [.. Words(name)]);
             all.Add(known);
-            map.TryAdd(name, known);
+            // the same name can be listed more than once (other prints); keep the one with a year
+            if (!map.TryGetValue(name, out var same) || same.Year == 0 && year > 0) map[name] = known;
             var key = MatchKey(name);
             // one entry per set of words: the one with a year, the earliest release
             if (!map.TryGetValue(key, out var old) || old.Year == 0 && year > 0 || year > 0 && year < old.Year) map[key] = known;
@@ -136,29 +201,21 @@ public static class GameDatabase
     private static Dictionary<string, string> Load(string path, bool byCrc)
     {
         var found = new Dictionary<string, (string Name, int Score)>();
-        if (!File.Exists(path)) return [];
-        using var r = new BinaryReader(File.OpenRead(path));
-        if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "RARCHDB\0") throw new InvalidDataException("not a RetroArch database");
-        r.ReadBytes(8); // where the metadata is
-        while (r.BaseStream.Position < r.BaseStream.Length)
+        foreach (var e in Entries(path))
         {
-            if (ReadValue(r) is not Dictionary<string, object?> entry) break; // the list ends with nil
-            if (entry.GetValueOrDefault("name") is not string name) continue;
+            var name = e.Name;
             string code;
             if (byCrc)
             {
-                // The CRC is stored as 4 bytes, most significant first.
-                if (entry.GetValueOrDefault("crc") is not byte[] { Length: 4 } c) continue;
-                code = Convert.ToHexString(c);
+                if (e.Crc is not { Length: 8 } crc) continue;
+                code = crc.ToUpperInvariant();
             }
             else
             {
-            // The code is stored as raw bytes in some databases, as text in others.
-            var serial = entry.GetValueOrDefault("serial") switch { string s => s, byte[] bytes => Encoding.ASCII.GetString(bytes), _ => null };
-            if (string.IsNullOrWhiteSpace(serial)) continue;
-            // "NUS-CZLE-USA" and "CZLE" are the same game code.
-            var parts = serial.Split('-');
-            code = (parts.Length == 3 && parts[1].Length == 4 ? parts[1] : serial).ToUpperInvariant();
+                if (e.Serial is not { } serial) continue;
+                // "NUS-CZLE-USA" and "CZLE" are the same game code.
+                var parts = serial.Split('-');
+                code = (parts.Length == 3 && parts[1].Length == 4 ? parts[1] : serial).ToUpperInvariant();
             }
             var lower = name.ToLowerInvariant();
             var score = (OddTags.Any(lower.Contains) ? 100 : 0) + (lower.Contains("(rev") ? 10 : 0) + name.Length / 20;
