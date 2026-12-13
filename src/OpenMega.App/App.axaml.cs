@@ -41,6 +41,7 @@ public partial class App : Application
             OpenMega.Hardware.RemixLink.LogPath = Path.Combine(paths.DataRoot, "Logs", "remix.log");
             var main = new MainViewModel(new DashboardViewModel(library, settings, profile), library, settings, paths.DataRoot, hardware, remix, profiles);
             desktop.Exit += (_, _) => { if (OperatingSystem.IsWindows()) OpenMega.App.Services.DisplayModes.RestoreAll(); hardware?.Dispose(); remix?.Link.Dispose(); main.Gamepad.Dispose(); main.Launcher.Dispose(); };
+            main.Dashboard.PowerDown = () => desktop.Shutdown();
             var window = new MainWindow(settings) { DataContext = main };
             main.InputGate = window.SkipIntro;
             main.Gamepad.Scroll += window.ScrollPage;

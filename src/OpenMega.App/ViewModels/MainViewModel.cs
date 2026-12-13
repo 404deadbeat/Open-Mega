@@ -274,6 +274,7 @@ public partial class MainViewModel : ViewModelBase
             case "addgames": Library.Refresh(); CurrentPage = Library; break;
             case "hardware": CurrentPage = Hardware; break;
             case "settings": Settings.Refresh(); CurrentPage = Settings; break;
+            case "power": CurrentPage = Dashboard; Dashboard.OfferPowerDown(); break;
             case "controls": Controls.Refresh(); CurrentPage = Controls; break;
             case "emulators": Emulators.Refresh(); CurrentPage = Emulators; break;
             case "profiles" when Profiles is ProfilesViewModel pv: pv.Refresh(Dashboard.ProfileId); CurrentPage = pv; break;
