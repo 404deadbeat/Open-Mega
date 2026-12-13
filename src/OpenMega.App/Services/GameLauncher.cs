@@ -185,7 +185,14 @@ public sealed class GameLauncher : IDisposable
                        ?? Path.Combine(OwnFolder("Saves", profileId), Path.GetFileNameWithoutExtension(romPath) + ".srm");
         var system = SystemFolder();
         Directory.CreateDirectory(system);
-        if (MissingBios(systemId, system, romPath) is { } missingBios) return missingBios;
+        // BIOS files dropped into the BIOS folder since O-Mega started count straight away.
+        try { if (system == PlayerFiles.System(_dataRoot)) BiosFiles.Sync(_dataRoot); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (MissingBios(systemId, system, romPath) is { } missingBios)
+            return BiosFiles.FolderFor(_dataRoot, systemId) is { } drop
+                ? $"{OpenMega.Core.Systems.KnownSystems.Get(systemId).Name} games need your own BIOS. Put it in O-Mega's BIOS folder: {drop}"
+                  + (systemId == "ps2" ? "" : $" ({string.Join(" or ", OpenMega.Core.Systems.SystemInfo.BiosFor(systemId)!.Files.Select(f => Path.GetFileName(f.File)))})")
+                : missingBios;
 
         // The core's own settings: the system's display choices and the BIOS region the player picked.
         var coreName = Path.GetFileNameWithoutExtension(emu.Program).Replace("_libretro", "", StringComparison.OrdinalIgnoreCase);

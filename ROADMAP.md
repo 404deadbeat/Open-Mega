@@ -99,3 +99,7 @@ worth doing, now mainly for the cores O-Mega's player loads.
    several are non-commercial, so O-Mega stays free). PlayerFiles.FromBundle copies what's missing into Data on
    start and adds player entries for cores it installs (all of them on a fresh install), so nothing is downloaded
    and the setup offer doesn't appear. Tested on two empty data folders: SNES and GameCube play on the first run.
+13. **BIOS folder** (beta92): Data\BIOS has a folder per system that uses a BIOS (named after the system, with a note
+   listing the files). BiosFiles.Sync, on start, before each game and when Settings opens the folder, copies what
+   players drop in to where the emulators look (by name, else by size plus a region word), and copies BIOS files
+   O-Mega already had into it. Missing-BIOS messages point at the system's BIOS folder; Settings shows "N of 7 ready".

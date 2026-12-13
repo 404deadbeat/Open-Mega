@@ -119,6 +119,7 @@ public partial class MainViewModel : ViewModelBase
         dashboard.GameDatabaseFile = f => Launcher.RetroArchDatabase(f);
         dashboard.AllowLookups = () => Settings.ArtOn;
         dashboard.BiosFolder = () => Launcher?.SystemFolder();
+        dashboard.BiosDropFolder = id => BiosFiles.FolderFor(dataRoot, id);
         Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };
         CurrentPage = dashboard;
         // When the app opens: who's playing? (after the intro), then the dashboard. Not for test runs.
@@ -154,6 +155,16 @@ public partial class MainViewModel : ViewModelBase
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("Player files: couldn't install the bundled cores (" + e.Message + ")");
+        }
+        // The BIOS folder: a folder per system; whatever the player dropped in goes where the emulators look.
+        try
+        {
+            if (BiosFiles.Sync(dataRoot) is { Length: > 0 } bios && OperatingSystem.IsWindows())
+                OpenMega.Hardware.RemixLink.Log("BIOS: " + bios);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("BIOS: couldn't set up the BIOS folder (" + e.Message + ")");
         }
         OfferNewPlayerCores(registry, settings, PlayerFiles.Cores(dataRoot));
         AddNewRetroArchCores(registry);

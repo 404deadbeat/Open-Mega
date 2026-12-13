@@ -11,9 +11,10 @@ namespace OpenMega.App.ViewModels;
 public partial class DashboardViewModel
 {
     private const string SystemInfoKey = "dashboard.systemInfo";
-
-    /// <summary>RetroArch's system folder, where BIOS files go (set by the main view model).</summary>
+    /// <summary>The folder the emulators read BIOS files from (set by the main view model).</summary>
     public Func<string?>? BiosFolder { get; set; }
+    /// <summary>The system's folder inside O-Mega's BIOS folder, where players can drop BIOS files (set by the main view model).</summary>
+    public Func<string, string?>? BiosDropFolder { get; set; }
     /// <summary>Asks the player for a file (set by the view).</summary>
     public Func<string, Task<string?>>? PickFile { get; set; }
 
@@ -173,7 +174,8 @@ public partial class DashboardViewModel
         if (active != null && (folder == null || !File.Exists(Path.Combine(folder, active)))) active = null; // its file is gone: automatic
         _stickyNote = folder is null ? "RetroArch isn't set up yet, so there's nowhere to put BIOS files."
             : $"{(bios.Required ? "Needed. " : "Optional. ")}{bios.Note} Use your own console's BIOS."
-              + (choosable ? " A on an added BIOS makes it the one in use; games from other regions may not start with it." : " A chooses a file.");
+              + (choosable ? " A on an added BIOS makes it the one in use; games from other regions may not start with it." : " A chooses a file.")
+              + (BiosDropFolder?.Invoke(system.Id) is { } drop ? $" Or drop them in O-Mega's BIOS folder: {drop}" : "");
         GameOptionsNote = _stickyNote;
         GameOptionsHint = choosable ? "A use / add · Y replace file · ↑↓ move · B back" : "A choose a file · ↑↓ move · B back";
         var index = Math.Max(0, GameOptionIndex);
@@ -233,7 +235,17 @@ public partial class DashboardViewModel
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             // A BIOS already there is kept next to it, not overwritten.
             if (File.Exists(target)) File.Copy(target, target + ".before-omega", overwrite: true);
-            await Task.Run(() => File.Copy(source, target, overwrite: true));
+            await Task.Run(() =>
+            {
+                File.Copy(source, target, overwrite: true);
+                File.SetCreationTimeUtc(target, DateTime.UtcNow);
+                // A copy in the BIOS folder too, so that folder shows every BIOS O-Mega has.
+                if (BiosDropFolder?.Invoke(system.Id) is { } drop)
+                {
+                    Directory.CreateDirectory(drop);
+                    File.Copy(source, Path.Combine(drop, Path.GetFileName(bios.File)), overwrite: true);
+                }
+            });
             OpenBiosList(system);
             GameOptionsNote = $"Added your {bios.Label} as {bios.File}.";
             ShowStatus($"{system.ShortName}: {bios.Label} added");

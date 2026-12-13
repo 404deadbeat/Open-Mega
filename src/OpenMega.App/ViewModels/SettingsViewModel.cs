@@ -31,7 +31,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
     private readonly ISettingsStore _settings;
     private readonly ILibraryRepository _library;
     private readonly string _dataRoot;
-    private readonly SettingRowViewModel _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data;
+    private readonly SettingRowViewModel _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _bios, _rescanArt, _demo, _data;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
     [ObservableProperty] public partial int FocusIndex { get; set; }
@@ -67,10 +67,11 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
         _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
+        _bios = new("", "BIOS folder", "Drop your own BIOS files into each system's folder. Opens in File Explorer.", OpenBiosFolder);
         _rescanArt = new("", "Rescan box art", "Look again online for games that have no picture. Add one by hand with Y on a game.", RescanArt);
         _demo = new("", "Remove demo games", "Clear the sample titles that ship with the beta.", RemoveDemo);
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
-        foreach (var r in new[] { _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _rescanArt, _demo, _data }) Rows.Add(r);
+        foreach (var r in new[] { _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _bios, _rescanArt, _demo, _data }) Rows.Add(r);
 
         AboutText = $"{Services.AppVersion.Display}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
         Refresh();
@@ -102,6 +103,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var demos = _library.GetLibrary(0).Count(e => e.Game.IsDemo);
         _demo.Value = demos > 0 ? $"{demos} demo games" : "None left";
         _data.Value = _dataRoot;
+        _bios.Value = BiosSummary();
         Message = null;
         UpdateFocus();
     }
@@ -219,9 +221,30 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         if (n > 0) LibraryChanged?.Invoke();
     }
 
-    private void OpenDataFolder()
+    private void OpenDataFolder() => OpenFolder(_dataRoot);
+
+    private string BiosSummary()
     {
-        try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_dataRoot}\"") { UseShellExecute = true }); }
+        try { var (ready, needed) = Services.BiosFiles.Status(_dataRoot); return $"{ready} of {needed} systems ready"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    /// <summary>Opens the BIOS folder, after picking up anything dropped in since O-Mega started.</summary>
+    private void OpenBiosFolder()
+    {
+        try
+        {
+            var done = Services.BiosFiles.Sync(_dataRoot);
+            _bios.Value = BiosSummary();
+            if (done.Length > 0) Message = "BIOS: " + done + ".";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = "Couldn't set up the BIOS folder: " + ex.Message; return; }
+        OpenFolder(Services.BiosFiles.Root(_dataRoot));
+    }
+
+    private void OpenFolder(string folder)
+    {
+        try { Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true }); }
         catch (Exception ex) { Message = "Couldn't open the folder: " + ex.Message; }
     }
 
