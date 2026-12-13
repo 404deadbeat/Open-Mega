@@ -4,6 +4,7 @@
     <Project Path="src/OpenMega.Core/OpenMega.Core.csproj" />
     <Project Path="src/OpenMega.Data/OpenMega.Data.csproj" />
     <Project Path="src/OpenMega.Hardware/OpenMega.Hardware.csproj" />
+    <Project Path="src/OpenMega.Libretro/OpenMega.Libretro.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenMega.Tests/OpenMega.Tests.csproj" />

@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenMega.Hardware\OpenMega.Hardware.csproj" />
     <ProjectReference Include="..\..\src\OpenMega.Data\OpenMega.Data.csproj" />
+    <ProjectReference Include="..\..\src\OpenMega.Libretro\OpenMega.Libretro.csproj" />
   </ItemGroup>
 
 </Project>

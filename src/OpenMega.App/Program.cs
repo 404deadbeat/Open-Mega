@@ -34,6 +34,47 @@ sealed class Program
 
     public static StartupOptions Options { get; } = new();
 
+    private static int CoreTest(string dll, string game, int frames, string png, string systemDir)
+    {
+        var log = Path.ChangeExtension(png, ".txt");
+        try
+        {
+            var saves = Path.Combine(Path.GetTempPath(), "omega-core-test-saves");
+            Directory.CreateDirectory(saves);
+            File.WriteAllText(log, "");
+            void Step(string s) => File.AppendAllText(log, s + "\n");
+            OpenMega.Libretro.LibretroCore.Log = s => Step("core: " + s);
+            OpenMega.Libretro.LibretroCore.TraceRequests = Environment.GetEnvironmentVariable("OPENMEGA_CORE_TRACE") == "1";
+            Step("loading core");
+            using var core = new OpenMega.Libretro.LibretroCore(dll, systemDir, saves);
+            Step("core started; loading game");
+            long audio = 0;
+            core.Audio = s => audio += s.Length / 2;
+            if (!core.Load(game)) { File.WriteAllText(log, "load failed: " + core.LastMessage); return 2; }
+            Step("game loaded; running");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < frames; i++)
+            {
+                // Press Start for a moment halfway, to get past a title screen.
+                core.Pads[0] = i >= frames / 2 && i < frames / 2 + 6 ? OpenMega.Libretro.PadButtons.Start : 0;
+                core.Run();
+            }
+            var ms = sw.Elapsed.TotalMilliseconds;
+            OpenMega.Libretro.Png.Save(png, core.Frame, core.Width, core.Height);
+            File.AppendAllText(log,
+                $"{core.Name} {core.Version} · {core.Width}x{core.Height} {core.Format} · {core.Fps:F2} fps, {core.SampleRate:F0} Hz, aspect {core.AspectRatio:F3}\n" +
+                $"{frames} frames in {ms:F0} ms ({frames * 1000 / ms:F0} fps flat out) · {audio} sound frames ({audio / (frames / core.Fps):F0}/s)\n" +
+                $"save RAM {core.SaveRam.Length} bytes · save state {core.SaveState()?.Length ?? 0} bytes · options {core.Options.Count}\n" +
+                (core.LastMessage is { } m ? "message: " + m + "\n" : ""));
+            return 0;
+        }
+        catch (Exception e)
+        {
+            File.WriteAllText(log, e.ToString());
+            return 1;
+        }
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static int ReadCartTool(string outFile, string com)
     {
@@ -104,6 +145,17 @@ sealed class Program
                     ? $"no controller states (latency {link.LatencyMs} ms, error {link.LastError})"
                     : $"chip latency {link.LatencyMs} ms · {gaps.Count} states · between states: median {gaps[gaps.Count / 2]:F1} ms, 95% under {gaps[(int)(gaps.Count * 0.95)]:F1} ms · ~{1000 / gaps.Average():F0} per second");
             }
+            return;
+        }
+
+        // --core-test core.dll game frames out.png [system folder] : run a game in O-Mega's own player with no
+        // window for that many frames, save the picture, exit (checks the built-in player without disturbing anyone).
+        if (args.Length >= 5 && args[0].Equals("--core-test", StringComparison.OrdinalIgnoreCase))
+        {
+            // Cores run on a thread of their own with a big stack, as they will in the player.
+            var coreThread = new Thread(() => Environment.ExitCode = CoreTest(args[1], args[2], int.Parse(args[3]), args[4], args.Length > 5 ? args[5] : Path.GetDirectoryName(args[4])!), 64 * 1024 * 1024);
+            coreThread.Start();
+            coreThread.Join();
             return;
         }
 

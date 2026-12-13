@@ -1,0 +1,458 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace OpenMega.Libretro;
+
+/// <summary>
+/// One emulator core (a libretro DLL) run directly by O-Mega, without RetroArch.
+/// Software-drawn systems only for now: a core that asks for the graphics card (SET_HW_RENDER) is refused.
+/// Libretro cores keep global state, so only one runs at a time in the process.
+/// </summary>
+public sealed unsafe class LibretroCore : IDisposable
+{
+    private static LibretroCore? _current;
+
+    private readonly nint _dll;
+    private readonly string _systemDir, _saveDir;
+    private readonly Dictionary<string, string> _options = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, nint> _optionText = new(StringComparer.Ordinal); // handed to the core, kept alive
+    private readonly List<nint> _keepAlive = [];
+    private bool _optionsChanged;
+    private nint _gameData, _gamePath;
+    private bool _loaded, _disposed;
+
+    // The core's functions.
+    private readonly delegate* unmanaged[Cdecl]<void> _init, _deinit, _run, _reset, _unloadGame;
+    private readonly delegate* unmanaged[Cdecl]<RetroSystemInfo*, void> _getSystemInfo;
+    private readonly delegate* unmanaged[Cdecl]<RetroSystemAvInfo*, void> _getAvInfo;
+    private readonly delegate* unmanaged[Cdecl]<RetroGameInfo*, byte> _loadGame;
+    private readonly delegate* unmanaged[Cdecl]<nuint> _serializeSize;
+    private readonly delegate* unmanaged[Cdecl]<void*, nuint, byte> _serialize, _unserialize;
+    private readonly delegate* unmanaged[Cdecl]<uint, void*> _getMemoryData;
+    private readonly delegate* unmanaged[Cdecl]<uint, nuint> _getMemorySize;
+    private readonly delegate* unmanaged[Cdecl]<uint, uint, void> _setControllerPortDevice;
+
+    public string Name { get; }
+    public string Version { get; }
+    public string[] Extensions { get; }
+    public bool NeedsFullPath { get; }
+
+    public PixelFormat Format { get; private set; } = PixelFormat.Rgb1555;
+    public double Fps { get; private set; } = 60;
+    public double SampleRate { get; private set; } = 44100;
+    public float AspectRatio { get; private set; }
+
+    /// <summary>The newest picture as BGRA pixels (Width × Height), redrawn by each Run.</summary>
+    public int[] Frame { get; private set; } = [];
+    public int Width { get; private set; }
+    public int Height { get; private set; }
+    /// <summary>Raised on the running thread after each new picture.</summary>
+    public event Action? FrameReady;
+
+    /// <summary>Sound from the core: interleaved stereo 16-bit samples, called on the running thread.</summary>
+    public Action<ReadOnlySpan<short>>? Audio { get; set; }
+
+    /// <summary>Buttons held on each port (0–3); set by whoever reads the controllers.</summary>
+    public PadButtons[] Pads { get; } = new PadButtons[4];
+
+    /// <summary>A message the core wants shown, or its reason for failing.</summary>
+    public string? LastMessage { get; private set; }
+
+    public LibretroCore(string dllPath, string systemDir, string saveDir, IReadOnlyDictionary<string, string>? options = null)
+    {
+        if (_current != null) throw new InvalidOperationException("Another core is already running.");
+        _systemDir = systemDir;
+        _saveDir = saveDir;
+        if (options != null) foreach (var (k, v) in options) _options[k] = v;
+
+        _dll = NativeLibrary.Load(dllPath);
+        T Get<T>(string name) where T : unmanaged
+        {
+            var p = NativeLibrary.GetExport(_dll, name);
+            return Unsafe.As<nint, T>(ref p);
+        }
+        try
+        {
+            if (Get<nint>("retro_api_version") is var apiPtr && ((delegate* unmanaged[Cdecl]<uint>)apiPtr)() != 1)
+                throw new InvalidOperationException("Not a libretro version 1 core.");
+            _init = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_init");
+            _deinit = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_deinit");
+            _run = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_run");
+            _reset = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_reset");
+            _unloadGame = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_unload_game");
+            _getSystemInfo = (delegate* unmanaged[Cdecl]<RetroSystemInfo*, void>)Get<nint>("retro_get_system_info");
+            _getAvInfo = (delegate* unmanaged[Cdecl]<RetroSystemAvInfo*, void>)Get<nint>("retro_get_system_av_info");
+            _loadGame = (delegate* unmanaged[Cdecl]<RetroGameInfo*, byte>)Get<nint>("retro_load_game");
+            _serializeSize = (delegate* unmanaged[Cdecl]<nuint>)Get<nint>("retro_serialize_size");
+            _serialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Get<nint>("retro_serialize");
+            _unserialize = (delegate* unmanaged[Cdecl]<void*, nuint, byte>)Get<nint>("retro_unserialize");
+            _getMemoryData = (delegate* unmanaged[Cdecl]<uint, void*>)Get<nint>("retro_get_memory_data");
+            _getMemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Get<nint>("retro_get_memory_size");
+            _setControllerPortDevice = (delegate* unmanaged[Cdecl]<uint, uint, void>)Get<nint>("retro_set_controller_port_device");
+
+            RetroSystemInfo info;
+            _getSystemInfo(&info);
+            Name = Text(info.LibraryName) ?? Path.GetFileNameWithoutExtension(dllPath);
+            Version = Text(info.LibraryVersion) ?? "";
+            Extensions = (Text(info.ValidExtensions) ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+            NeedsFullPath = info.NeedFullpath != 0;
+
+            _current = this;
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, void*, byte>, void>)Get<nint>("retro_set_environment"))(&OnEnvironment);
+            // RetroArch's order: retro_init before the other callbacks (Mesen builds its video and audio parts
+            // in retro_init, and crashes if handed the callbacks first).
+            if (TraceRequests) Log?.Invoke("retro_init");
+            _init();
+            if (TraceRequests) Log?.Invoke("retro_init done; setting callbacks");
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<void*, uint, uint, nuint, void>, void>)Get<nint>("retro_set_video_refresh"))(&OnVideo);
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<short, short, void>, void>)Get<nint>("retro_set_audio_sample"))(&OnAudioSample);
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<short*, nuint, nuint>, void>)Get<nint>("retro_set_audio_sample_batch"))(&OnAudioBatch);
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<void>, void>)Get<nint>("retro_set_input_poll"))(&OnInputPoll);
+            ((delegate* unmanaged[Cdecl]<delegate* unmanaged[Cdecl]<uint, uint, uint, uint, short>, void>)Get<nint>("retro_set_input_state"))(&OnInputState);
+            if (TraceRequests) Log?.Invoke("callbacks set");
+        }
+        catch
+        {
+            _current = null;
+            NativeLibrary.Free(_dll);
+            throw;
+        }
+    }
+
+    /// <summary>Loads a game file. False (with LastMessage) if the core refuses it.</summary>
+    public bool Load(string gamePath)
+    {
+        if (_loaded) throw new InvalidOperationException("A game is already loaded.");
+        _gamePath = Utf8(gamePath);
+        var game = new RetroGameInfo { Path = (byte*)_gamePath };
+        if (!NeedsFullPath)
+        {
+            var bytes = File.ReadAllBytes(gamePath);
+            _gameData = (nint)NativeMemory.Alloc((nuint)Math.Max(1, bytes.Length));
+            Marshal.Copy(bytes, 0, _gameData, bytes.Length);
+            game.Data = (void*)_gameData;
+            game.Size = (nuint)bytes.Length;
+        }
+        if (_loadGame(&game) == 0)
+        {
+            LastMessage ??= $"{Name} couldn't load this game.";
+            return false;
+        }
+        _loaded = true;
+        RetroSystemAvInfo av;
+        _getAvInfo(&av);
+        ApplyAvInfo(av);
+        for (uint port = 0; port < 4; port++) _setControllerPortDevice(port, 1); // RETRO_DEVICE_JOYPAD
+        return true;
+    }
+
+    /// <summary>Runs one frame of the game (about 1/60 s of play).</summary>
+    public void Run()
+    {
+        if (!_loaded) return;
+        _current = this;
+        _run();
+    }
+
+    public void Reset() { if (_loaded) _reset(); }
+
+    /// <summary>The whole running game as bytes (a save state), or null if the core can't.</summary>
+    public byte[]? SaveState()
+    {
+        if (!_loaded) return null;
+        var size = _serializeSize();
+        if (size == 0) return null;
+        var data = new byte[(int)size];
+        fixed (byte* p = data) return _serialize(p, size) != 0 ? data : null;
+    }
+
+    public bool LoadState(byte[] data)
+    {
+        if (!_loaded) return false;
+        fixed (byte* p = data) return _unserialize(p, (nuint)data.Length) != 0;
+    }
+
+    /// <summary>The cartridge's battery save memory (RETRO_MEMORY_SAVE_RAM), or empty.</summary>
+    public Span<byte> SaveRam
+    {
+        get
+        {
+            if (!_loaded) return [];
+            var p = _getMemoryData(0);
+            var size = _getMemorySize(0);
+            return p == null || size == 0 ? [] : new Span<byte>(p, (int)size);
+        }
+    }
+
+    /// <summary>A core option (the core's own settings); used from the next frame.</summary>
+    public void SetOption(string key, string value)
+    {
+        _options[key] = value;
+        _optionsChanged = true;
+    }
+
+    public IReadOnlyDictionary<string, string> Options => _options;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _current = this;
+        if (_loaded) _unloadGame();
+        _deinit();
+        _current = null;
+        NativeLibrary.Free(_dll);
+        if (_gameData != 0) NativeMemory.Free((void*)_gameData);
+        if (_gamePath != 0) Marshal.FreeHGlobal(_gamePath);
+        foreach (var p in _optionText.Values) Marshal.FreeHGlobal(p);
+        foreach (var p in _keepAlive) Marshal.FreeHGlobal(p);
+    }
+
+    // ── Callbacks from the core ──────────────────────────────────────────────────────────
+
+    private void ApplyAvInfo(RetroSystemAvInfo av)
+    {
+        if (av.Timing.Fps > 1) Fps = av.Timing.Fps;
+        if (av.Timing.SampleRate > 1) SampleRate = av.Timing.SampleRate;
+        AspectRatio = av.Geometry.AspectRatio > 0 ? av.Geometry.AspectRatio
+            : av.Geometry.BaseHeight > 0 ? (float)av.Geometry.BaseWidth / av.Geometry.BaseHeight : 4f / 3;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte OnEnvironment(uint cmd, void* data)
+    {
+        try { return _current?.Environment(cmd, data) == true ? (byte)1 : (byte)0; }
+        catch { return 0; } // an exception must never cross into the core
+    }
+
+    /// <summary>Logs every request the core makes (for finding why a core fails).</summary>
+    public static bool TraceRequests { get; set; }
+
+    private bool Environment(uint cmd, void* data)
+    {
+        if (TraceRequests) Log?.Invoke($"request {cmd & ~Env.Experimental}{((cmd & Env.Experimental) != 0 ? " (experimental)" : "")}");
+        switch (cmd & ~Env.Experimental)
+        {
+            case Env.SetRotation:
+            case Env.SetPerformanceLevel:
+            case Env.SetInputDescriptors:
+            case Env.SetSupportNoGame:
+            case Env.SetSubsystemInfo:
+            case Env.SetControllerInfo:
+            case Env.SetMemoryMaps:
+            case Env.SetSupportAchievements:
+            case Env.GetInputBitmasks:
+            case Env.SetContentInfoOverride: // a notice about which files it takes whole; nothing to do
+                return true;
+            case Env.GetOverscan:
+                *(byte*)data = 0;
+                return true;
+            case Env.GetCanDupe:
+                *(byte*)data = 1;
+                return true;
+            case Env.GetFastForwarding:
+                *(byte*)data = 0;
+                return true;
+            case Env.GetAudioVideoEnable:
+                *(int*)data = 3; // video and audio
+                return true;
+            case Env.GetLanguage:
+                *(uint*)data = 0; // English
+                return true;
+            case Env.GetCoreOptionsVersion:
+                *(uint*)data = 1; // the version 1 list (SET_CORE_OPTIONS): some cores' fallback for the plain list crashes
+                return true;
+            case Env.GetLogInterface:
+                // retro_log_callback { log }: printf-style, but on x64 the extra arguments can simply go unread.
+                *(delegate* unmanaged[Cdecl]<uint, byte*, void>*)data = &OnLog;
+                return true;
+            case Env.SetMessage:
+                LastMessage = Text(*(byte**)data);
+                return true;
+            case Env.Shutdown:
+                return true;
+            case Env.GetSystemDirectory:
+                *(byte**)data = (byte*)Keep(_systemDir);
+                return true;
+            case Env.GetSaveDirectory:
+                *(byte**)data = (byte*)Keep(_saveDir);
+                return true;
+            case Env.GetCoreAssetsDirectory:
+                *(byte**)data = (byte*)Keep(_systemDir);
+                return true;
+            case Env.GetUsername:
+                *(byte**)data = (byte*)Keep("Player");
+                return true;
+            case Env.SetPixelFormat:
+            {
+                var f = *(int*)data;
+                if (f is < 0 or > 2) return false;
+                Format = (PixelFormat)f;
+                return true;
+            }
+            case Env.SetSystemAvInfo:
+                ApplyAvInfo(*(RetroSystemAvInfo*)data);
+                return true;
+            case Env.SetGeometry:
+            {
+                var g = *(RetroGameGeometry*)data;
+                if (g.AspectRatio > 0) AspectRatio = g.AspectRatio;
+                return true;
+            }
+            case Env.SetCoreOptionsDisplay:
+                return true;
+            case Env.SetCoreOptionsIntl:
+                // { us, local }: the English list is enough.
+                AddOptions(*(RetroCoreOptionDefinition**)data);
+                return true;
+            case Env.SetCoreOptions:
+                AddOptions((RetroCoreOptionDefinition*)data);
+                return true;
+            case Env.SetVariables:
+                for (var v = (RetroVariable*)data; v->Key != null; v++)
+                {
+                    // "Description; first|second|third": the first choice is the default.
+                    var key = Text(v->Key)!;
+                    var desc = Text(v->Value) ?? "";
+                    var semi = desc.IndexOf(';');
+                    var choices = (semi >= 0 ? desc[(semi + 1)..] : desc).Trim();
+                    if (!_options.ContainsKey(key)) _options[key] = choices.Split('|')[0];
+                }
+                return true;
+            case Env.GetVariable:
+            {
+                var v = (RetroVariable*)data;
+                var key = Text(v->Key);
+                if (key is null || !_options.TryGetValue(key, out var value)) { v->Value = null; return false; }
+                if (_optionText.TryGetValue(key, out var old)) Marshal.FreeHGlobal(old);
+                v->Value = (byte*)(_optionText[key] = Utf8(value));
+                return true;
+            }
+            case Env.GetVariableUpdate:
+                *(byte*)data = _optionsChanged ? (byte)1 : (byte)0;
+                _optionsChanged = false;
+                return true;
+            case Env.SetHwRender:
+                LastMessage = "This system needs the graphics card, which O-Mega's own player doesn't do yet.";
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The core's log lines (format text only: the values in it are left out).</summary>
+    public static Action<string>? Log { get; set; }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnLog(uint level, byte* format)
+    {
+        try { if ((level >= 2 || TraceRequests) && Log is { } log) log(Text(format)?.TrimEnd() ?? ""); } catch { }
+    }
+
+    private void AddOptions(RetroCoreOptionDefinition* d)
+    {
+        for (; d != null && d->Key != null; d++)
+        {
+            var key = Text(d->Key)!;
+            if (_options.ContainsKey(key)) continue;
+            var value = Text(d->DefaultValue) ?? Text((byte*)d->Values[0]);
+            if (value != null) _options[key] = value;
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnVideo(void* data, uint width, uint height, nuint pitch)
+    {
+        try { _current?.Video(data, (int)width, (int)height, (int)pitch); } catch { }
+    }
+
+    private void Video(void* data, int width, int height, int pitch)
+    {
+        if (data == null || width <= 0 || height <= 0) return; // "same picture as last time"
+        if (Frame.Length != width * height) Frame = new int[width * height];
+        Width = width;
+        Height = height;
+        fixed (int* dst = Frame)
+        {
+            for (var y = 0; y < height; y++)
+            {
+                var row = (byte*)data + y * pitch;
+                var o = dst + y * width;
+                switch (Format)
+                {
+                    case PixelFormat.Xrgb8888:
+                        for (var x = 0; x < width; x++) o[x] = ((int*)row)[x] | unchecked((int)0xFF000000);
+                        break;
+                    case PixelFormat.Rgb565:
+                        for (var x = 0; x < width; x++)
+                        {
+                            int p = ((ushort*)row)[x];
+                            int r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
+                            o[x] = unchecked((int)0xFF000000) | ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+                        }
+                        break;
+                    default: // 0RGB1555
+                        for (var x = 0; x < width; x++)
+                        {
+                            int p = ((ushort*)row)[x];
+                            int r = (p >> 10) & 31, g = (p >> 5) & 31, b = p & 31;
+                            o[x] = unchecked((int)0xFF000000) | ((r << 3 | r >> 2) << 16) | ((g << 3 | g >> 2) << 8) | (b << 3 | b >> 2);
+                        }
+                        break;
+                }
+            }
+        }
+        FrameReady?.Invoke();
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnAudioSample(short left, short right)
+    {
+        try
+        {
+            Span<short> s = [left, right];
+            _current?.Audio?.Invoke(s);
+        }
+        catch { }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nuint OnAudioBatch(short* data, nuint frames)
+    {
+        try { _current?.Audio?.Invoke(new ReadOnlySpan<short>(data, (int)frames * 2)); } catch { }
+        return frames;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnInputPoll() { }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static short OnInputState(uint port, uint device, uint index, uint id)
+    {
+        var core = _current;
+        if (core is null || port >= 4 || (device & 0xFF) != 1) return 0; // joypad only
+        var held = (int)core.Pads[port];
+        if (id == 256) return (short)held; // RETRO_DEVICE_ID_JOYPAD_MASK: all buttons at once
+        return id < 16 && (held & (1 << (int)id)) != 0 ? (short)1 : (short)0;
+    }
+
+    // ── Strings ──────────────────────────────────────────────────────────────────────────
+
+    private static string? Text(byte* p) => p == null ? null : Marshal.PtrToStringUTF8((nint)p);
+
+    private static nint Utf8(string s)
+    {
+        var bytes = Encoding.UTF8.GetBytes(s + "\0");
+        var p = Marshal.AllocHGlobal(bytes.Length);
+        Marshal.Copy(bytes, 0, p, bytes.Length);
+        return p;
+    }
+
+    private nint Keep(string s)
+    {
+        var p = Utf8(s);
+        _keepAlive.Add(p);
+        return p;
+    }
+}
