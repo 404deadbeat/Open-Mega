@@ -87,3 +87,6 @@ worth doing, now mainly for the cores O-Mega's player loads.
 9. **On-screen keyboard** (beta88): naming a player opens a keyboard driven by the controller (d-pad, A types,
    B deletes, X space, LB shift, Start done; mouse works; a real keyboard types into it too). A new player opens it
    straight away with an empty name (✕ keeps "Player N"). OnScreenKeyboardViewModel, drawn in ProfilesView.
+10. **Controller pictures** (beta89): each controller's circle shows what it is: an Xbox-style pad (a PC controller
+   Windows reports as a gamepad: XInputGetCapabilities subtype 1), an N64 or SNES pad (Remix), or the plain picture
+   for anything else (wheels, arcade sticks…). All drawn in ControllersView, no picture files or logos.

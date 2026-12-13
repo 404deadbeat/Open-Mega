@@ -241,6 +241,29 @@ public sealed class GamepadInput : IDisposable
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
     }
 
+    /// <summary>
+    /// True when Windows says the controller in <paramref name="slot"/> is a regular gamepad (not a wheel, arcade
+    /// stick, guitar, dance mat…). False when it's something else or Windows can't say.
+    /// </summary>
+    public static bool IsGamepad(int slot)
+    {
+        if (slot is < 0 or > 3) return false;
+        try { return XInputGetCapabilities((uint)slot, 0, out var c) == 0 && c.SubType == 1; } // XINPUT_DEVSUBTYPE_GAMEPAD
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { return false; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputCapabilities
+    {
+        public byte Type, SubType;
+        public ushort Flags;
+        public XInputGamepad Gamepad;
+        public XInputVibration Vibration;
+    }
+
+    [DllImport("xinput1_4.dll")]
+    private static extern uint XInputGetCapabilities(uint userIndex, uint flags, out XInputCapabilities capabilities);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct XInputVibration { public ushort LeftMotor, RightMotor; }
 

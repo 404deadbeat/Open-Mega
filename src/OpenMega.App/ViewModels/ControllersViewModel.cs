@@ -24,6 +24,12 @@ public partial class ControllerRowViewModel : ObservableObject
     /// <summary>The O-Mega player this controller is assigned to ("Anyone" when none).</summary>
     [ObservableProperty] public partial string PlayerName { get; set; } = "";
     public bool IsController => Id.StartsWith("pc") || Id.StartsWith("remix");
+    /// <summary>Which picture to draw: an Xbox-style pad (PC), an N64 pad or a SNES pad (Remix).</summary>
+    public bool IsN64 => Title.StartsWith("N64");
+    public bool IsSnes => Title.StartsWith("SNES");
+    public bool IsXbox => Title.StartsWith("Xbox");
+    /// <summary>A controller O-Mega doesn't recognise (a wheel, an arcade stick…): the plain picture.</summary>
+    public bool IsOther => IsController && !IsXbox && !IsN64 && !IsSnes;
     [ObservableProperty] public partial bool IsFocused { get; set; }
     /// <summary>A button on this controller is held right now (so you can tell which one it is).</summary>
     [ObservableProperty] public partial bool IsPressed { get; set; }
@@ -75,14 +81,17 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
     private List<(string Id, bool Remix, string Name, string Where)> Plugged()
     {
         var pc = _pad.ReadForGame(withExternal: false).Where(p => p.Slot >= 0)
-            .Select(p => (ControllerProfiles.PcId(p.Slot), false, "PC controller", $"USB or Bluetooth · Windows controller {p.Slot + 1}"));
+            .Select(p => (ControllerProfiles.PcId(p.Slot), false, GamepadInput.IsGamepad(p.Slot) ? "Xbox-style controller" : "Controller", $"USB or Bluetooth · Windows controller {p.Slot + 1}"));
         var remix = _remixPads()
             .Select(s => (ControllerProfiles.RemixId(s.Port), true, s.IsSnes ? "SNES controller" : "N64 controller", $"Remix module · port {s.Port}"));
         if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PADS") == "1") // screenshots on a PC with none plugged in
         {
             if (!pc.Any(p => p.Item1 == ControllerProfiles.PcId(0)))
-                pc = pc.Append((ControllerProfiles.PcId(0), false, "PC controller", "USB or Bluetooth · Windows controller 1"));
-            remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Remix module · port 1"));
+                pc = pc.Append((ControllerProfiles.PcId(0), false, "Xbox-style controller", "USB or Bluetooth · Windows controller 1"));
+            if (!pc.Any(p => p.Item1 == ControllerProfiles.PcId(1)))
+                pc = pc.Append((ControllerProfiles.PcId(1), false, "Controller", "USB or Bluetooth · Windows controller 2"));
+            remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Remix module · port 1"))
+                .Append((ControllerProfiles.RemixId(2), true, "SNES controller", "Remix module · port 2"));
         }
         return [.. _profiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)];
     }

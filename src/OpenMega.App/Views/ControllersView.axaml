@@ -44,15 +44,54 @@
                                             <Border Width="58" Height="58" CornerRadius="29" BorderThickness="2"
                                                     BorderBrush="{StaticResource OmAccent}"
                                                     Classes="spot" Classes.pressed="{Binding IsPressed}">
-                                                <!-- A controller, drawn (no picture file). -->
-                                                <Viewbox Width="34" Height="34">
-                                                    <Canvas Width="24" Height="24">
-                                                        <Path Classes="pad" Data="M6.5,6.5 H17.5 C20.5,6.5 22.6,9.2 23.2,13.4 C23.7,16.9 22.6,19 20.6,19 C19.2,19 18.2,17.9 17.2,16.3 L16.6,15.4 H7.4 L6.8,16.3 C5.8,17.9 4.8,19 3.4,19 C1.4,19 0.3,16.9 0.8,13.4 C1.4,9.2 3.5,6.5 6.5,6.5 Z" />
-                                                        <Path Classes="padmark" Data="M5.6,9.4 H7.4 V11.2 H9.2 V13 H7.4 V14.8 H5.6 V13 H3.8 V11.2 H5.6 Z" />
-                                                        <Ellipse Classes="padmark" Width="2.2" Height="2.2" Canvas.Left="16.2" Canvas.Top="9.4" />
-                                                        <Ellipse Classes="padmark" Width="2.2" Height="2.2" Canvas.Left="18.4" Canvas.Top="11.6" />
-                                                    </Canvas>
-                                                </Viewbox>
+                                                <!-- The controller, drawn (no picture files): Xbox-style, N64, SNES, or a plain one for any other. -->
+                                                <Panel>
+                                                    <Viewbox Width="38" Height="38" IsVisible="{Binding IsXbox}">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Classes="pad" Data="M7,6 H17 C19.6,6 21.4,7.6 22.3,10.6 L23.4,15.2 C24,17.8 22.9,19.6 21,19.6 C19.8,19.6 18.9,18.8 18,17.6 L16.8,16 H7.2 L6,17.6 C5.1,18.8 4.2,19.6 3,19.6 C1.1,19.6 0,17.8 0.6,15.2 L1.7,10.6 C2.6,7.6 4.4,6 7,6 Z" />
+                                                            <Ellipse Classes="padmark" Width="3.4" Height="3.4" Canvas.Left="3.9" Canvas.Top="8.4" />
+                                                            <Ellipse Classes="padmark" Width="3.2" Height="3.2" Canvas.Left="13.6" Canvas.Top="11.8" />
+                                                            <Path Classes="padmark" Data="M8.7,11.5 H9.9 V12.7 H11.1 V13.9 H9.9 V15.1 H8.7 V13.9 H7.5 V12.7 H8.7 Z" />
+                                                            <Ellipse Classes="padmark" Width="1.6" Height="1.6" Canvas.Left="17.6" Canvas.Top="7.6" />
+                                                            <Ellipse Classes="padmark" Width="1.6" Height="1.6" Canvas.Left="15.8" Canvas.Top="9.4" />
+                                                            <Ellipse Classes="padmark" Width="1.6" Height="1.6" Canvas.Left="19.4" Canvas.Top="9.4" />
+                                                            <Ellipse Classes="padmark" Width="1.6" Height="1.6" Canvas.Left="17.6" Canvas.Top="11.2" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <Viewbox Width="40" Height="40" IsVisible="{Binding IsN64}">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Classes="pad" Data="M3.2,5 H20.8 C22.6,5 23.8,6.6 23.4,8.6 L21.8,18.8 C21.6,20.2 20.1,20.5 19.3,19.4 L16.4,12.6 H14.4 L13.7,20.6 C13.6,21.8 10.4,21.8 10.3,20.6 L9.6,12.6 H7.6 L4.7,19.4 C3.9,20.5 2.4,20.2 2.2,18.8 L0.6,8.6 C0.2,6.6 1.4,5 3.2,5 Z" />
+                                                            <Path Classes="padmark" Data="M4.3,6.7 H5.5 V7.9 H6.7 V9.1 H5.5 V10.3 H4.3 V9.1 H3.1 V7.9 H4.3 Z" />
+                                                            <Ellipse Classes="padmark" Width="2.8" Height="2.8" Canvas.Left="10.6" Canvas.Top="9.2" />
+                                                            <Ellipse Classes="padmark" Width="1.3" Height="1.3" Canvas.Left="18.9" Canvas.Top="6.3" />
+                                                            <Ellipse Classes="padmark" Width="1.3" Height="1.3" Canvas.Left="17.5" Canvas.Top="7.6" />
+                                                            <Ellipse Classes="padmark" Width="1.3" Height="1.3" Canvas.Left="20.3" Canvas.Top="7.6" />
+                                                            <Ellipse Classes="padmark" Width="1.3" Height="1.3" Canvas.Left="18.9" Canvas.Top="8.9" />
+                                                            <Ellipse Classes="padmark" Width="1.8" Height="1.8" Canvas.Left="15.2" Canvas.Top="9.4" />
+                                                            <Ellipse Classes="padmark" Width="1.8" Height="1.8" Canvas.Left="14.2" Canvas.Top="7.1" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <Viewbox Width="38" Height="38" IsVisible="{Binding IsSnes}">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Classes="pad" Data="M6,7 H18 C21,7 23.4,9.2 23.4,12 C23.4,14.8 21,17 18,17 H6 C3,17 0.6,14.8 0.6,12 C0.6,9.2 3,7 6,7 Z" />
+                                                            <Path Classes="padmark" Data="M5.2,9.6 H6.6 V11.3 H8.3 V12.7 H6.6 V14.4 H5.2 V12.7 H3.5 V11.3 H5.2 Z" />
+                                                            <Path Classes="padmark" Data="M9.6,12.8 L11.2,11.6 L11.6,12.1 L10,13.3 Z M12.2,12.8 L13.8,11.6 L14.2,12.1 L12.6,13.3 Z" />
+                                                            <Ellipse Classes="padmark" Width="2" Height="2" Canvas.Left="17.4" Canvas.Top="8.6" />
+                                                            <Ellipse Classes="padmark" Width="2" Height="2" Canvas.Left="15.2" Canvas.Top="11" />
+                                                            <Ellipse Classes="padmark" Width="2" Height="2" Canvas.Left="19.6" Canvas.Top="11" />
+                                                            <Ellipse Classes="padmark" Width="2" Height="2" Canvas.Left="17.4" Canvas.Top="13.4" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                    <!-- Any other controller: the plain picture. -->
+                                                    <Viewbox Width="34" Height="34" IsVisible="{Binding IsOther}">
+                                                        <Canvas Width="24" Height="24">
+                                                            <Path Classes="pad" Data="M6.5,6.5 H17.5 C20.5,6.5 22.6,9.2 23.2,13.4 C23.7,16.9 22.6,19 20.6,19 C19.2,19 18.2,17.9 17.2,16.3 L16.6,15.4 H7.4 L6.8,16.3 C5.8,17.9 4.8,19 3.4,19 C1.4,19 0.3,16.9 0.8,13.4 C1.4,9.2 3.5,6.5 6.5,6.5 Z" />
+                                                            <Path Classes="padmark" Data="M5.6,9.4 H7.4 V11.2 H9.2 V13 H7.4 V14.8 H5.6 V13 H3.8 V11.2 H5.6 Z" />
+                                                            <Ellipse Classes="padmark" Width="2.2" Height="2.2" Canvas.Left="16.2" Canvas.Top="9.4" />
+                                                            <Ellipse Classes="padmark" Width="2.2" Height="2.2" Canvas.Left="18.4" Canvas.Top="11.6" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Panel>
                                             </Border>
                                             <TextBlock Text="{Binding Position}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource OmAccent}"
                                                        VerticalAlignment="Center" MinWidth="24" />
