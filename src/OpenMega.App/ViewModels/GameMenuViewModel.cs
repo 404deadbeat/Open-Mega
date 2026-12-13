@@ -98,6 +98,13 @@ public partial class GameMenuViewModel : ViewModelBase
             Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State", IsDisabled = !HasStates(s) });
             if (s is { Player.DiscCount: > 1, Discs.Count: > 1 })
                 Tiles.Add(new GameMenuTile { Id = "disc", Icon = "\uE958", Label = "Swap Disc", Detail = DiscText(s) });
+            if (s is { Player: { } player })
+            {
+                Tiles.Add(new GameMenuTile { Id = "fast", Icon = "\uEB9D", Label = player.FastForward ? "Normal Speed" : "Fast Forward", Detail = player.FastForward ? "On · 3× speed" : "Off", IsCurrent = player.FastForward });
+                if (!player.RewindOff)
+                    Tiles.Add(new GameMenuTile { Id = "rewind", Icon = "\uE7A7", Label = "Rewind", IsDisabled = player.RewindSeconds == 0,
+                        Detail = player.RewindSeconds > 0 ? $"Up to {player.RewindSeconds} s back" : "" });
+            }
             Tiles.Add(new GameMenuTile { Id = "display", Icon = "", Label = "Display" });
             Tiles.Add(new GameMenuTile { Id = "screenshot", Icon = "", Label = "Screenshot" });
             Tiles.Add(new GameMenuTile { Id = "reset", Icon = "", Label = "Reset" });
@@ -188,11 +195,18 @@ public partial class GameMenuViewModel : ViewModelBase
     private async Task Choose(bool downOnly)
     {
         var tile = Tiles[_index];
-        if (tile.Id is "save" or "load" or "display") { OpenSub(tile.Id); return; }
+        if (tile.Id is "save" or "load" or "display" or "disc" or "rewind") { OpenSub(tile.Id); return; }
         if (downOnly) return;
         switch (tile.Id)
         {
             case "resume": await Close(); break;
+            case "fast" when _launcher.Session?.Player is { } fp:
+                fp.FastForward = !fp.FastForward;
+                tile.Label = fp.FastForward ? "Normal Speed" : "Fast Forward";
+                tile.Detail = fp.FastForward ? "On · 3× speed" : "Off";
+                tile.IsCurrent = fp.FastForward;
+                await Close();
+                break;
             case "screenshot":
                 _launcher.Screenshot();
                 await Close();
@@ -219,7 +233,14 @@ public partial class GameMenuViewModel : ViewModelBase
         CloseSub();
         _subFor = id;
         var s = _launcher.Session!;
-        if (id == "disc")
+        if (id == "rewind")
+        {
+            SubTitle = "Go back";
+            var most = s.Player?.RewindSeconds ?? 0;
+            foreach (var seconds in most == 0 ? [] : new[] { 5, 15, 30, 60 }.Where(x => x < most - 3).Append(most).Distinct())
+                SubTiles.Add(new GameMenuTile { Id = seconds.ToString(), Icon = "\uE7A7", Label = seconds == 60 ? "1 minute" : $"{seconds} seconds", Detail = seconds == most ? "As far as it goes" : "" });
+        }
+        else         if (id == "disc")
         {
             SubTitle = "Put in a disc";
             for (var i = 0; i < s.Discs.Count; i++)
@@ -295,6 +316,13 @@ public partial class GameMenuViewModel : ViewModelBase
         var tile = SubTiles[_subIndex];
         switch (_subFor)
         {
+            case "rewind":
+                _busy = true;
+                var back = await (_launcher.Session?.Player?.Rewind(int.Parse(tile.Id)) ?? Task.FromResult(false));
+                _busy = false;
+                if (!back) { Message = "Couldn't go back."; return; }
+                await Close();
+                break;
             case "disc":
                 var index = int.Parse(tile.Id);
                 if (_launcher.Session?.Player?.CurrentDisc == index) { Message = "That disc is already in."; return; }

@@ -72,6 +72,10 @@ public sealed unsafe class LibretroCore : IDisposable
 
     /// <summary>Sticks on each port: left X, left Y, right X, right Y (libretro range; up and left are negative).</summary>
     public short[][] Sticks { get; } = [new short[4], new short[4], new short[4], new short[4]];
+    /// <summary>The motors the game wants on, per port: [strong, weak], 0..65535.</summary>
+    public ushort[][] Rumble { get; } = [new ushort[2], new ushort[2], new ushort[2], new ushort[2]];
+    /// <summary>The core asked for rumble (it has games that shake the controller).</summary>
+    public bool RumbleAsked { get; private set; }
 
     /// <summary>How many times the core asked for stick values (for tests).</summary>
     public long AnalogReads { get; private set; }
@@ -473,6 +477,10 @@ public sealed unsafe class LibretroCore : IDisposable
             case Env.GetPreferredHwRender:
                 *(uint*)data = 1; // OpenGL
                 return true;
+            case Env.GetRumbleInterface:
+                ((RetroRumbleInterface*)data)->SetRumbleState = &OnRumble;
+                RumbleAsked = true;
+                return true;
             case Env.GetDiskControlInterfaceVersion:
                 *(uint*)data = 1; // the _ext interface (its first part is all O-Mega uses)
                 return true;
@@ -511,6 +519,14 @@ public sealed unsafe class LibretroCore : IDisposable
         _hw = *hw;
         Log?.Invoke("graphics: " + _gl.Description);
         return true;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte OnRumble(uint port, int effect, ushort strength)
+    {
+        if (_current is not { } c || port >= 4 || effect is not (0 or 1)) return 0;
+        c.Rumble[port][effect] = strength;
+        return 1;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

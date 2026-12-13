@@ -24,6 +24,10 @@ public sealed class CorePlayer : IDisposable
 
     /// <summary>Buttons held on each player's controller (index 0 = player 1); read once per frame.</summary>
     public Func<PadState[]>? Pads { get; set; }
+    /// <summary>Shakes a PC controller: (XInput user index, strong motor, weak motor), 0..65535 each.</summary>
+    public Action<int, ushort, ushort>? Rumble { get; set; }
+    private readonly int[] _rumbleSlot = [-1, -1, -1, -1];
+    private readonly (ushort Strong, ushort Weak)[] _rumbleSent = new (ushort, ushort)[4];
 
     /// <summary>A patch file to apply as the game loads (the game file isn't changed), or null.</summary>
     public string? Patch { get; init; }
@@ -33,6 +37,25 @@ public sealed class CorePlayer : IDisposable
     public int DiscCount { get; private set; }
     public int CurrentDisc { get; private set; }
     private int _closeTrayIn;
+
+    /// <summary>Runs the game at 3× (with the sound of every third frame).</summary>
+    public bool FastForward { get; set; }
+    /// <summary>Game frames run so far (fast forward counts all three).</summary>
+    public long FramesRun { get; private set; }
+    private bool _muteFrame;
+
+    /// <summary>Snapshots for rewind, one a second, oldest first (only on the game thread).</summary>
+    private readonly LinkedList<byte[]> _rewind = new();
+    private long _rewindBytes;
+    private int _slowSnapshots;
+    private const long RewindBudget = 256L * 1024 * 1024;
+    private const int RewindMost = 60;
+    /// <summary>Rewind is off for this game: its snapshots are too big or too slow to take every second.</summary>
+    public bool RewindOff { get; private set; }
+    /// <summary>Why rewind is off (size and time of the first snapshot), for logs.</summary>
+    public string? RewindNote { get; private set; }
+    /// <summary>How many seconds back the game can go.</summary>
+    public int RewindSeconds { get; private set; }
     /// <summary>Cheat codes to turn on once the game runs.</summary>
     public IReadOnlyList<string> Cheats { get; init; } = [];
     /// <summary>A save state to load as soon as the game runs (continuing after a restart), or null.</summary>
@@ -84,6 +107,46 @@ public sealed class CorePlayer : IDisposable
     }
 
     public Task Reset() => Do(core => { core.Reset(); return true; });
+
+    private void SendRumble(int port, ushort strong, ushort weak)
+    {
+        if (_rumbleSent[port] == (strong, weak)) return;
+        _rumbleSent[port] = (strong, weak);
+        if (_rumbleSlot[port] >= 0) try { Rumble?.Invoke(_rumbleSlot[port], strong, weak); } catch { }
+    }
+
+    private void StopRumble() { for (var p = 0; p < 4; p++) SendRumble(p, 0, 0); }
+
+    private void TakeSnapshot(LibretroCore core)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        if (core.SaveState() is not { } state) { RewindOff = true; return; }
+        // A game whose snapshot is big or slow would stutter or eat memory: no rewind for it.
+        // One slow snapshot happens (the first often is); three in a row means the game would stutter.
+        _slowSnapshots = watch.Elapsed.TotalMilliseconds > 12 ? _slowSnapshots + 1 : 0;
+        if (state.Length > 40 * 1024 * 1024 || _slowSnapshots >= 3)
+        {
+            _rewind.Clear(); _rewindBytes = 0; RewindSeconds = 0;
+            RewindOff = true;
+            RewindNote = $"snapshot {state.Length / 1024 / 1024.0:F1} MB in {watch.Elapsed.TotalMilliseconds:F0} ms";
+            return;
+        }
+        _rewind.AddLast(state);
+        _rewindBytes += state.Length;
+        while (_rewind.Count > RewindMost || _rewindBytes > RewindBudget) { _rewindBytes -= _rewind.First!.Value.Length; _rewind.RemoveFirst(); }
+        RewindSeconds = _rewind.Count;
+    }
+
+    /// <summary>Goes back about <paramref name="seconds"/> seconds (as far as the snapshots reach).</summary>
+    public Task<bool> Rewind(int seconds) => Do(core =>
+    {
+        if (_rewind.Count == 0) return false;
+        // The newest snapshot is up to a second old, so it counts as the first second back.
+        for (var i = 1; i < Math.Min(seconds, _rewind.Count); i++) { _rewindBytes -= _rewind.Last!.Value.Length; _rewind.RemoveLast(); }
+        var ok = core.LoadState(_rewind.Last!.Value);
+        RewindSeconds = _rewind.Count;
+        return ok;
+    });
 
     /// <summary>
     /// Changes to disc <paramref name="index"/> (in the order the core holds them) like the real console: the tray
@@ -182,7 +245,7 @@ public sealed class CorePlayer : IDisposable
 
             audio = new AudioOut();
             if (Mute) audio.SetVolume(0);
-            core.Audio = s => audio.Write(s, core.SampleRate);
+            core.Audio = s => { if (!_muteFrame) audio.Write(s, core.SampleRate); };
             core.FrameReady += () =>
             {
                 lock (_frameLock)
@@ -207,12 +270,14 @@ public sealed class CorePlayer : IDisposable
             double statSlowest = 0;
             var statSlow = 0;
             int statPictures = _frameNumber;
+            var lastSnapshot = 0.0; // seconds on the clock
             while (!_stop.IsCancellationRequested)
             {
                 RunJobs(core);
                 if (_paused)
                 {
                     wasPaused = true;
+                    StopRumble();
                     Thread.Sleep(10);
                     continue;
                 }
@@ -231,10 +296,22 @@ public sealed class CorePlayer : IDisposable
                         core.Pads[p] = s.Buttons;
                         var sticks = core.Sticks[p];
                         sticks[0] = s.LeftX; sticks[1] = s.LeftY; sticks[2] = s.RightX; sticks[3] = s.RightY;
+                        if (s.RumbleSlot != _rumbleSlot[p]) { SendRumble(p, 0, 0); _rumbleSlot[p] = s.RumbleSlot; }
                     }
                 var runStart = clock.Elapsed.TotalMilliseconds;
+                // Fast forward: two extra frames, silent, before the one whose sound plays.
+                if (FastForward)
+                {
+                    _muteFrame = true;
+                    try { core.Run(); core.Run(); } finally { _muteFrame = false; }
+                    FramesRun += 2;
+                }
                 core.Run();
+                FramesRun++;
+                // A snapshot for rewind every second of play (by the clock: some cores run fewer frames than they say).
+                if (!RewindOff && clock.Elapsed.TotalSeconds - lastSnapshot >= 1) { lastSnapshot = clock.Elapsed.TotalSeconds; TakeSnapshot(core); }
                 if (_closeTrayIn > 0 && --_closeTrayIn == 0) core.CloseTray();
+                for (var p = 0; p < 4; p++) SendRumble(p, core.Rumble[p][0], core.Rumble[p][1]);
                 AspectRatio = core.AspectRatio;
                 var runMs = clock.Elapsed.TotalMilliseconds - runStart;
 
@@ -283,6 +360,7 @@ public sealed class CorePlayer : IDisposable
         finally
         {
             try { if (core != null && Error is null) WriteSaveIfChanged(core, lastSave); } catch (IOException) { }
+            StopRumble();
             audio?.Dispose();
             lock (_jobs) { foreach (var job in _jobs) try { job(null!); } catch { } _jobs.Clear(); }
             core?.Dispose();

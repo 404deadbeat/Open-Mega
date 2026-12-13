@@ -48,7 +48,7 @@ public static class PlayerPads
         if (pad.LeftTrigger) o |= PadButtons.L2;
         if (pad.RightTrigger) o |= PadButtons.R2;
         // libretro counts up as negative; XInput as positive.
-        return new PadState(o, Axis(pad.LeftX), Axis(Flip(pad.LeftY)), Axis(pad.RightX), Axis(Flip(pad.RightY)));
+        return new PadState(o, Axis(pad.LeftX), Axis(Flip(pad.LeftY)), Axis(pad.RightX), Axis(Flip(pad.RightY)), pad.Slot);
     }
 
     private static short Flip(short v) => v == short.MinValue ? short.MaxValue : (short)-v;

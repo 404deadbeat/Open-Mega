@@ -112,7 +112,7 @@ sealed class Program
                 $"save RAM {core.SaveRam.Length} bytes · save state {core.SaveState()?.Length ?? 0} bytes · options {core.Options.Count}\n" +
                 (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PEEK") is { Length: > 0 } peek && core.SystemRam.Length > Convert.ToInt32(peek, 16)
                     ? $"memory {peek} = {core.SystemRam[Convert.ToInt32(peek, 16)]:X2}\n" : "") +
-                $"stick reads: {core.AnalogReads}\n" + stateCheck + "\n" +
+                $"stick reads: {core.AnalogReads} · rumble asked: {core.RumbleAsked}\n" + stateCheck + "\n" +
                 (core.LastMessage is { } m ? "message: " + m + "\n" : ""));
             return 0;
         }
@@ -208,6 +208,41 @@ sealed class Program
                     ? $"no controller states (latency {link.LatencyMs} ms, error {link.LastError})"
                     : $"chip latency {link.LatencyMs} ms · {gaps.Count} states · between states: median {gaps[gaps.Count / 2]:F1} ms, 95% under {gaps[(int)(gaps.Count * 0.95)]:F1} ms · ~{1000 / gaps.Average():F0} per second");
             }
+            return;
+        }
+
+        // --player-test core.dll game "system folder" out.txt : O-Mega's player with no window and no sound: 10 s at normal
+        // speed, 5 s fast forward, then rewind 5 s; logs frames run and the rewind result.
+        if (args.Length >= 5 && args[0].Equals("--player-test", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows())
+        {
+            var saves = Path.Combine(Path.GetTempPath(), "omega-player-test");
+            Directory.CreateDirectory(saves);
+            var player = new OpenMega.Libretro.CorePlayer(args[1], args[2], args[3], saves, Path.Combine(saves, "test.srm")) { Mute = true };
+            using var ready = new ManualResetEventSlim();
+            player.Ready += ready.Set;
+            player.Start();
+            ready.Wait(60000);
+            var lines = new List<string>();
+            void Note(string s) { lines.Add($"{DateTime.Now:HH:mm:ss.f} {s}"); File.WriteAllLines(args[4], lines); }
+            Note($"started: {player.CoreName} {(player.Error ?? "")}");
+            Thread.Sleep(10000);
+            var normal = player.FramesRun;
+            Note($"10 s normal: {normal} frames, rewind {(player.RewindOff ? "off (" + player.RewindNote + ")" : player.RewindSeconds + " s")}");
+            player.FastForward = true;
+            Thread.Sleep(5000);
+            player.FastForward = false;
+            var fast = player.FramesRun - normal;
+            Note($"5 s fast forward: {fast} frames ({fast / 5.0:F0}/s)");
+            var before = player.RewindSeconds;
+            player.Pause();
+            var rewinding = player.Rewind(5);
+            var back = rewinding.Wait(10000) && rewinding.Result;
+            Note($"rewind 5 s: {back}, seconds kept {before} -> {player.RewindSeconds}");
+            player.Resume();
+            Thread.Sleep(2000);
+            Note($"still running after rewind: {!player.HasExited}, frames {player.FramesRun}");
+            player.Stop();
+            Note("stopped " + (player.Error ?? "OK"));
             return;
         }
 

@@ -211,6 +211,7 @@ public sealed class GameLauncher : IDisposable
             Cheats = cheats,
             LoadStateAtStart = startState,
             Pads = () => MenuOpen ? [] : GamePads?.Invoke(!StickOnly(systemId)) ?? [],
+            Rumble = GamepadInput.SetRumble,
             Mute = Environment.GetEnvironmentVariable("OPENMEGA_MUTE") == "1",
         };
         _profileId = profileId;

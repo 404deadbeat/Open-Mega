@@ -33,7 +33,16 @@ RetroArch stays available per system the whole way through, so nothing that work
    every game runs on one lasting thread (GameThread) and O-Mega ends its own process on exit after a core
    stayed (LibretroCore.CoreStayedLoaded). Flycast sends a frame per picture the game draws (30 a second on
    some screens); pacing by the sound keeps the speed right. N64 at 3x: 128 fps flat out on an RTX 4070, 4x: 64.
-   Still to do: PS2 (no game to test), Vulkan, the disc-swap interface for games on several discs, rumble.
+   Still to do: PS2 (no game to test), Vulkan.
+5. **Playing comforts** (beta82): Remix controllers send their sticks and C buttons to the player (as RetroArch
+   games get them); Swap Disc in the game menu for games on several discs (DiscSet finds "(Disc 2)" files in the
+   same folder or a folder beside it; the core's disc interface, tray opened while adding a disc); rumble on PC
+   controllers (XInputSetState; the Remix's pads can't, no observed command); Fast Forward (3x, sound of every
+   third frame) and Rewind (a snapshot every second by the clock, up to 60 or 256 MB; off when a snapshot is over
+   40 MB or three in a row take over 12 ms: on for SNES, N64, PS1, Saturn, about 7 s on Dreamcast, off on GameCube).
+   Checked with --player-test core game system out.txt, OPENMEGA_TEST_DISC with --core-test, and
+   OPENMEGA_PLAYER_STATS=file (frames, pictures, sound buffer, gaps, slow frames every 5 s).
+   Still to do: keyboard, per-game core options.
 
 ## Our own emulator build
 O-Mega already downloads and manages its own RetroArch and cores (beta70). Building them ourselves is still

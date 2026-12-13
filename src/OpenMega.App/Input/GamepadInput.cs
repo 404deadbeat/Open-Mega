@@ -175,7 +175,7 @@ public sealed class GamepadInput : IDisposable
     /// (XInput range: up is positive).
     /// </summary>
     public readonly record struct GamePad(ushort Buttons, bool LeftTrigger, bool RightTrigger, bool ByName,
-        ushort StickDpad = 0, short LeftX = 0, short LeftY = 0, short RightX = 0, short RightY = 0);
+        ushort StickDpad = 0, short LeftX = 0, short LeftY = 0, short RightX = 0, short RightY = 0, int Slot = -1);
 
     /// <summary>
     /// The controllers in player order, read right now (any thread; O-Mega's player calls it every frame):
@@ -189,7 +189,7 @@ public sealed class GamepadInput : IDisposable
         for (uint i = 0; i < 4 && _available; i++)
         {
             if (!_connected[i] || ignored.Contains((int)i)) continue;
-            try { if (XInputGetState(i, out var s) != 0) continue; else pads.Add(FromXInput(s.Gamepad)); }
+            try { if (XInputGetState(i, out var s) != 0) continue; else pads.Add(FromXInput(s.Gamepad) with { Slot = (int)i }); }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { break; }
         }
         if (withExternal && ExternalSource?.Invoke() is { } external)
@@ -231,6 +231,21 @@ public sealed class GamepadInput : IDisposable
         public uint PacketNumber;
         public XInputGamepad Gamepad;
     }
+
+    /// <summary>Sets a PC controller's motors (XInput user index; 0..65535 each: the left motor is the strong one).</summary>
+    public static void SetRumble(int slot, ushort strong, ushort weak)
+    {
+        if (slot is < 0 or > 3) return;
+        var v = new XInputVibration { LeftMotor = strong, RightMotor = weak };
+        try { XInputSetState((uint)slot, ref v); }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct XInputVibration { public ushort LeftMotor, RightMotor; }
+
+    [DllImport("xinput1_4.dll")]
+    private static extern uint XInputSetState(uint userIndex, ref XInputVibration vibration);
 
     [DllImport("xinput1_4.dll")]
     private static extern uint XInputGetState(uint userIndex, out XInputState state);
