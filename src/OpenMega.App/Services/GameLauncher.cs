@@ -37,6 +37,8 @@ public sealed class GameSession
     /// <summary>Cheats and patch it was started with (a restart uses them again).</summary>
     public LaunchExtras Extras { get; init; } = LaunchExtras.None;
     public bool Ending { get; set; }
+    /// <summary>O-Mega's player: the picture filter in use (RetroArch games use a shader instead).</summary>
+    public string Filter { get; set; } = "";
 }
 
 /// <summary>Starts games in the user's emulators, shows them inside OpenMega and runs the in-game menu's actions.</summary>
@@ -97,7 +99,7 @@ public sealed class GameLauncher : IDisposable
         if (emu is null)
             return $"No emulator is set up for {KnownSystems.Get(systemId).Name}. Add one in Settings → Emulators.";
 
-        if (emu.IsBuiltIn) return PlayBuiltIn(emu, romPath, systemId, title, gameId, profileId);
+        if (emu.IsBuiltIn) return PlayBuiltIn(emu, romPath, systemId, title, gameId, profileId, loadSlot, extras ?? LaunchExtras.None);
 
         string? extra = null;
         string? stateFolder = null;
@@ -164,7 +166,8 @@ public sealed class GameLauncher : IDisposable
     /// O-Mega's own player: the core runs inside O-Mega (no RetroArch). It uses RetroArch's system folder
     /// (BIOS files) and the same battery save file RetroArch would, so a game keeps its progress either way.
     /// </summary>
-    private string? PlayBuiltIn(EmulatorConfig emu, string romPath, string systemId, string title, long? gameId, long profileId)
+    private string? PlayBuiltIn(EmulatorConfig emu, string romPath, string systemId, string title, long? gameId, long profileId,
+        int? loadSlot, LaunchExtras extras)
     {
         var saveFile = SaveFileFor(systemId, romPath, profileId)
                        ?? Path.Combine(_dataRoot, "Saves", Path.GetFileNameWithoutExtension(romPath) + ".srm");
@@ -179,8 +182,21 @@ public sealed class GameLauncher : IDisposable
             && region.CoreDll.Equals(coreName, StringComparison.OrdinalIgnoreCase))
             options[region.Key] = region.Value;
 
+        // Save states sit with RetroArch's, under the same names, so either can load them.
+        var states = RetroArchFolder("savestate_directory", ":\\states", profileId)
+                     ?? Path.Combine(_dataRoot, "States");
+        var startState = loadSlot is { } ls
+            ? Path.Combine(states, Path.GetFileNameWithoutExtension(romPath) + (ls == 0 ? ".state" : $".state{ls}")) : null;
+        List<string> cheats = [];
+        if (extras.CheatSource is { } source && extras.Cheats.Count > 0)
+            try { cheats = CheatFiles.Read(source).Where(c => extras.Cheats.Contains(c.Index)).Select(c => c.Code).ToList(); }
+            catch (IOException) { }
+
         var player = new OpenMega.Libretro.CorePlayer(emu.Program, romPath, system, Path.GetDirectoryName(saveFile)!, saveFile, options)
         {
+            Patch = extras.Patch,
+            Cheats = cheats,
+            LoadStateAtStart = startState,
             Pads = () => MenuOpen ? [] : GamePads?.Invoke() ?? [],
             Mute = Environment.GetEnvironmentVariable("OPENMEGA_MUTE") == "1",
         };
@@ -188,9 +204,13 @@ public sealed class GameLauncher : IDisposable
         var session = new GameSession
         {
             Title = title, SystemId = systemId, RomPath = romPath, Emulator = emu, GameId = gameId, Player = player,
+            StateFolder = states, Extras = extras, Filter = DisplayOptions.Load(_settings, systemId).Filter,
         };
         Session = session;
         player.Exited += () => Dispatcher.UIThread.Post(() => OnExited(session));
+        // A restart's spare slot is only for that restart.
+        if (startState != null && loadSlot == RestartSlot)
+            player.Ready += () => { TryDelete(startState); TryDelete(startState + ".png"); };
         try { player.Start(); }
         catch (Exception ex)
         {
@@ -280,6 +300,17 @@ public sealed class GameLauncher : IDisposable
         return Path.Combine(dir, Path.GetFileNameWithoutExtension(romPath) + ".srm");
     }
 
+    /// <summary>A folder from RetroArch's settings (with this player's own subfolder), or null without RetroArch.</summary>
+    private string? RetroArchFolder(string key, string fallback, long? profileId)
+    {
+        if (_emulators.Load().FirstOrDefault(e => e.IsRetroArch && File.Exists(e.Program)) is not { } emu) return null;
+        var raDir = Path.GetDirectoryName(emu.Program)!;
+        var dir = ReadSetting(Path.Combine(raDir, "retroarch.cfg"), key) ?? fallback;
+        if (dir.StartsWith(':')) dir = Path.Combine(raDir, dir.TrimStart(':', '\\', '/'));
+        if (profileId is { } id && SaveSubfolder?.Invoke(id) is { } sub) dir = Path.Combine(dir, sub);
+        return dir;
+    }
+
     /// <summary>RetroArch's system folder (where BIOS files go), from its own settings; null without RetroArch.</summary>
     public string? RetroArchSystemFolder()
     {
@@ -331,6 +362,7 @@ public sealed class GameLauncher : IDisposable
     /// <summary>Saves to a slot and waits until the file is written.</summary>
     public async Task<bool> SaveState(int slot)
     {
+        if (Session is { Player: { } player } ps) return await player.SaveState(StatePath(ps, slot));
         if (Session is not { Commands: { } cmd } s) return false;
         var path = StatePath(s, slot);
         var before = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
@@ -349,6 +381,7 @@ public sealed class GameLauncher : IDisposable
 
     public async Task LoadState(int slot)
     {
+        if (Session is { Player: { } player } ps) { await player.LoadState(StatePath(ps, slot)); return; }
         if (Session is not { Commands: { } cmd } s) return;
         await Task.Run(() =>
         {
@@ -371,6 +404,12 @@ public sealed class GameLauncher : IDisposable
 
     private bool ApplyFilter(GameSession s, string filterId)
     {
+        if (s.IsBuiltIn)
+        {
+            if (!Controls.CoreScreen.Filters.Contains(filterId)) return false;
+            s.Filter = filterId;
+            return true;
+        }
         if (s.Commands is not { } cmd || DisplayOptions.Filters.FirstOrDefault(f => f.Id == filterId) is not { } filter) return false;
         var driver = ReadSetting(Path.Combine(Path.GetDirectoryName(s.Emulator.Program)!, "retroarch.cfg"), "video_driver") ?? "gl";
         if (DisplayOptions.PresetPath(s.Emulator.Program, driver, filter) is not { } preset) return false;
@@ -378,7 +417,16 @@ public sealed class GameLauncher : IDisposable
         return true;
     }
 
-    public void Screenshot() => Session?.Commands?.Send("SCREENSHOT");
+    public void Screenshot()
+    {
+        if (Session is not { } s) return;
+        if (s.Player is { } player)
+        {
+            var folder = RetroArchFolder("screenshot_directory", ":\\screenshots", null) ?? Path.Combine(_dataRoot, "Screenshots");
+            _ = player.Screenshot(Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(s.RomPath)}-{DateTime.Now:yyMMdd-HHmmss}.png"));
+        }
+        else s.Commands?.Send("SCREENSHOT");
+    }
     /// <summary>
     /// Starts the game over. Newer RetroArch takes a RESET command; older ones (1.9.x) ignore
     /// commands, so then the game is closed (writing its save) and started again.
@@ -435,7 +483,7 @@ public sealed class GameLauncher : IDisposable
     /// </summary>
     public async Task<string?> RestartKeepingPlace()
     {
-        if (Session is not { Commands: not null } s) return "Only RetroArch games can restart in place.";
+        if (Session is not { } s || (s.Commands is null && !s.IsBuiltIn)) return "This game can't restart in place.";
         var saved = await SaveState(RestartSlot);
         s.Ending = true;
         await Exit();

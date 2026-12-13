@@ -50,8 +50,15 @@ sealed class Program
             Step("core started; loading game");
             long audio = 0;
             core.Audio = s => audio += s.Length / 2;
-            if (!core.Load(game)) { File.WriteAllText(log, "load failed: " + core.LastMessage); return 2; }
+            // Test switches: a patch to apply, and cheat codes (separated by |).
+            var patch = Environment.GetEnvironmentVariable("OPENMEGA_TEST_PATCH") is { Length: > 0 } tp ? tp : null;
+            if (!core.Load(game, patch)) { File.WriteAllText(log, "load failed: " + core.LastMessage); return 2; }
             Step("game loaded; running");
+            if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_CHEATS") is { Length: > 0 } tc)
+            {
+                core.SetCheats(tc.Split('|'));
+                Step("cheats on: " + tc);
+            }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (var i = 0; i < frames; i++)
             {
@@ -60,11 +67,31 @@ sealed class Program
                 core.Run();
             }
             var ms = sw.Elapsed.TotalMilliseconds;
+            // Save state check: save to a file, run on, load it back and run the same frames again:
+            // the picture must come out the same both times.
+            var statePath = Path.Combine(saves, "check.state1");
+            var stateCheck = "save state: none";
+            if (core.SaveState() is { } state)
+            {
+                OpenMega.Libretro.StateFiles.Write(statePath, state);
+                for (var i = 0; i < 90; i++) core.Run();
+                var first = core.Frame.ToArray();
+                var loaded = core.LoadState(OpenMega.Libretro.StateFiles.Read(statePath));
+                for (var i = 0; i < 90; i++) core.Run();
+                stateCheck = $"save state: loaded={loaded}, same picture after 90 frames={first.AsSpan().SequenceEqual(core.Frame)}";
+                File.Delete(statePath);
+            }
+            if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_STATE") is { Length: > 0 } ts)
+                stateCheck += $"\nRetroArch state {Path.GetFileName(ts)}: loaded={core.LoadState(OpenMega.Libretro.StateFiles.Read(ts))}";
+            if (stateCheck.Contains("RetroArch state")) for (var i = 0; i < 30; i++) core.Run();
             OpenMega.Libretro.Png.Save(png, core.Frame, core.Width, core.Height);
             File.AppendAllText(log,
                 $"{core.Name} {core.Version} · {core.Width}x{core.Height} {core.Format} · {core.Fps:F2} fps, {core.SampleRate:F0} Hz, aspect {core.AspectRatio:F3}\n" +
                 $"{frames} frames in {ms:F0} ms ({frames * 1000 / ms:F0} fps flat out) · {audio} sound frames ({audio / (frames / core.Fps):F0}/s)\n" +
                 $"save RAM {core.SaveRam.Length} bytes · save state {core.SaveState()?.Length ?? 0} bytes · options {core.Options.Count}\n" +
+                (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PEEK") is { Length: > 0 } peek && core.SystemRam.Length > Convert.ToInt32(peek, 16)
+                    ? $"memory {peek} = {core.SystemRam[Convert.ToInt32(peek, 16)]:X2}\n" : "") +
+                stateCheck + "\n" +
                 (core.LastMessage is { } m ? "message: " + m + "\n" : ""));
             return 0;
         }

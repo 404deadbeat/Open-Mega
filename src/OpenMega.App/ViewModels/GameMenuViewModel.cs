@@ -92,7 +92,7 @@ public partial class GameMenuViewModel : ViewModelBase
         Message = "";
         Tiles.Clear();
         Tiles.Add(new GameMenuTile { Id = "resume", Icon = "", Label = "Resume" });
-        if (s?.IsRetroArch == true)
+        if (s is { IsRetroArch: true } or { IsBuiltIn: true })
         {
             Tiles.Add(new GameMenuTile { Id = "save", Icon = "", Label = "Save State" });
             Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State", IsDisabled = !HasStates(s) });
@@ -103,7 +103,7 @@ public partial class GameMenuViewModel : ViewModelBase
         Tiles.Add(new GameMenuTile { Id = "exit", Icon = "", Label = "Exit Game" });
         _index = 0;
         CloseSub();
-        if (s?.IsRetroArch != true) Message = "Save states and filters work with RetroArch games.";
+        if (s is not ({ IsRetroArch: true } or { IsBuiltIn: true })) Message = "Save states and filters work with RetroArch games and O-Mega's player.";
     }
 
     private void UpdateClock()
@@ -242,8 +242,9 @@ public partial class GameMenuViewModel : ViewModelBase
             var driver = "gl";
             foreach (var f in DisplayOptions.Filters)
             {
-                if (DisplayOptions.PresetPath(s.Emulator.Program, driver, f) is null
-                    && DisplayOptions.PresetPath(s.Emulator.Program, "vulkan", f) is null) continue;
+                if (s.IsBuiltIn ? !Controls.CoreScreen.Filters.Contains(f.Id)
+                    : DisplayOptions.PresetPath(s.Emulator.Program, driver, f) is null
+                      && DisplayOptions.PresetPath(s.Emulator.Program, "vulkan", f) is null) continue;
                 SubTiles.Add(new GameMenuTile
                 {
                     Id = "filter:" + f.Id, Icon = "", Label = f.Name, Detail = f.Description,
@@ -297,7 +298,7 @@ public partial class GameMenuViewModel : ViewModelBase
                 {
                     var id = tile.Id["filter:".Length..];
                     _display.Filter = id;
-                    Message = _launcher.SetFilter(id) ? $"Filter: {tile.Label}" : "That filter isn't installed in RetroArch.";
+                    Message = _launcher.SetFilter(id) ? $"Filter: {tile.Label}" : "That filter isn't available for this game.";
                     foreach (var t in SubTiles) t.IsCurrent = t == tile;
                 }
                 else if (tile.Id == "aspect")

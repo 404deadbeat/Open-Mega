@@ -17,8 +17,13 @@ RetroArch stays available per system the whole way through, so nothing that work
    card, controllers read each frame (Xbox pads by position, Remix pads by name), battery saves in RetroArch's
    save files, .zip games, pause / reset / exit from the in-game menu. Not yet: keyboard, patches and cheats,
    rumble, analog sticks, per-game core options. Test runs: OPENMEGA_OFFSCREEN=1 and OPENMEGA_MUTE=1.
-3. **Pause menu and save states** through the player: the in-game menu, save slots with pictures, cheats,
-   display options (filters, stretch), rewind maybe.
+3. **Save states, cheats, patches, filters** (beta80): save slots with pictures in RetroArch's states folder under
+   RetroArch's names (StateFiles reads RetroArch's compressed RZIP and RASTATE files too); cheats from RetroArch's
+   cheat lists (retro_cheat_set); IPS/UPS/BPS patches applied in memory (Patcher; the game file is never changed);
+   filters drawn by CoreScreen (Original, Smooth, Crisp, Scanlines, CRT TV, Handheld LCD; HD smoothing and
+   Composite need RetroArch); screenshots to RetroArch's screenshots folder. Checked with --core-test
+   (OPENMEGA_TEST_CHEATS, OPENMEGA_TEST_PATCH, OPENMEGA_TEST_PEEK, OPENMEGA_TEST_STATE).
+   Still to do: analog sticks, rumble, keyboard, rewind, per-game core options.
 4. **3D systems**: hardware rendering (SET_HW_RENDER with OpenGL, later Vulkan) for N64, PS1 (Beetle HW),
    Saturn, Dreamcast and GameCube; disc images (.cue, .gdi, .chd) and the disc-swap interface.
 

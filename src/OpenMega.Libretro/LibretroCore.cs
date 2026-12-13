@@ -32,6 +32,9 @@ public sealed unsafe class LibretroCore : IDisposable
     private readonly delegate* unmanaged[Cdecl]<uint, void*> _getMemoryData;
     private readonly delegate* unmanaged[Cdecl]<uint, nuint> _getMemorySize;
     private readonly delegate* unmanaged[Cdecl]<uint, uint, void> _setControllerPortDevice;
+    private readonly delegate* unmanaged[Cdecl]<void> _cheatReset;
+    private readonly delegate* unmanaged[Cdecl]<uint, byte, byte*, void> _cheatSet;
+    private string? _patchedFile;
 
     public string Name { get; }
     public string Version { get; }
@@ -90,6 +93,8 @@ public sealed unsafe class LibretroCore : IDisposable
             _getMemoryData = (delegate* unmanaged[Cdecl]<uint, void*>)Get<nint>("retro_get_memory_data");
             _getMemorySize = (delegate* unmanaged[Cdecl]<uint, nuint>)Get<nint>("retro_get_memory_size");
             _setControllerPortDevice = (delegate* unmanaged[Cdecl]<uint, uint, void>)Get<nint>("retro_set_controller_port_device");
+            _cheatReset = (delegate* unmanaged[Cdecl]<void>)Get<nint>("retro_cheat_reset");
+            _cheatSet = (delegate* unmanaged[Cdecl]<uint, byte, byte*, void>)Get<nint>("retro_cheat_set");
 
             RetroSystemInfo info;
             _getSystemInfo(&info);
@@ -120,15 +125,31 @@ public sealed unsafe class LibretroCore : IDisposable
         }
     }
 
-    /// <summary>Loads a game file. False (with LastMessage) if the core refuses it.</summary>
-    public bool Load(string gamePath)
+    /// <summary>
+    /// Loads a game file, with a patch applied (in memory, or in a temporary copy for cores that read the file
+    /// themselves). False (with LastMessage) if the core refuses it.
+    /// </summary>
+    public bool Load(string gamePath, string? patchPath = null)
     {
         if (_loaded) throw new InvalidOperationException("A game is already loaded.");
+        byte[]? patched = null;
+        if (patchPath != null)
+        {
+            patched = Patcher.Apply(File.ReadAllBytes(gamePath), patchPath);
+            if (NeedsFullPath)
+            {
+                var dir = Path.Combine(Path.GetTempPath(), "omega-patched-" + Guid.NewGuid().ToString("N")[..8]);
+                Directory.CreateDirectory(dir);
+                _patchedFile = Path.Combine(dir, Path.GetFileName(gamePath));
+                File.WriteAllBytes(_patchedFile, patched);
+                gamePath = _patchedFile;
+            }
+        }
         _gamePath = Utf8(gamePath);
         var game = new RetroGameInfo { Path = (byte*)_gamePath };
         if (!NeedsFullPath)
         {
-            var bytes = File.ReadAllBytes(gamePath);
+            var bytes = patched ?? File.ReadAllBytes(gamePath);
             _gameData = (nint)NativeMemory.Alloc((nuint)Math.Max(1, bytes.Length));
             Marshal.Copy(bytes, 0, _gameData, bytes.Length);
             game.Data = (void*)_gameData;
@@ -157,6 +178,19 @@ public sealed unsafe class LibretroCore : IDisposable
 
     public void Reset() { if (_loaded) _reset(); }
 
+    /// <summary>Turns cheats on (codes as in RetroArch's cheat lists; the core reads them). Empty turns them all off.</summary>
+    public void SetCheats(IReadOnlyList<string> codes)
+    {
+        if (!_loaded) return;
+        _cheatReset();
+        for (var i = 0; i < codes.Count; i++)
+        {
+            var p = Utf8(codes[i]);
+            try { _cheatSet((uint)i, 1, (byte*)p); }
+            finally { Marshal.FreeHGlobal(p); }
+        }
+    }
+
     /// <summary>The whole running game as bytes (a save state), or null if the core can't.</summary>
     public byte[]? SaveState()
     {
@@ -174,15 +208,17 @@ public sealed unsafe class LibretroCore : IDisposable
     }
 
     /// <summary>The cartridge's battery save memory (RETRO_MEMORY_SAVE_RAM), or empty.</summary>
-    public Span<byte> SaveRam
+    public Span<byte> SaveRam => Memory(0);
+
+    /// <summary>The console's working memory (RETRO_MEMORY_SYSTEM_RAM), or empty.</summary>
+    public Span<byte> SystemRam => Memory(2);
+
+    private Span<byte> Memory(uint id)
     {
-        get
-        {
-            if (!_loaded) return [];
-            var p = _getMemoryData(0);
-            var size = _getMemorySize(0);
-            return p == null || size == 0 ? [] : new Span<byte>(p, (int)size);
-        }
+        if (!_loaded) return [];
+        var p = _getMemoryData(id);
+        var size = _getMemorySize(id);
+        return p == null || size == 0 ? [] : new Span<byte>(p, (int)size);
     }
 
     /// <summary>A core option (the core's own settings); used from the next frame.</summary>
@@ -205,6 +241,7 @@ public sealed unsafe class LibretroCore : IDisposable
         NativeLibrary.Free(_dll);
         if (_gameData != 0) NativeMemory.Free((void*)_gameData);
         if (_gamePath != 0) Marshal.FreeHGlobal(_gamePath);
+        if (_patchedFile != null) try { Directory.Delete(Path.GetDirectoryName(_patchedFile)!, true); } catch (IOException) { }
         foreach (var p in _optionText.Values) Marshal.FreeHGlobal(p);
         foreach (var p in _keepAlive) Marshal.FreeHGlobal(p);
     }

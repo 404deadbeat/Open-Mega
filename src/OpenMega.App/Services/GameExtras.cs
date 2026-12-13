@@ -19,9 +19,17 @@ public sealed class GameExtras(ISettingsStore settings, EmulatorRegistry emulato
 {
     public static readonly string[] PatchExtensions = [".ips", ".bps", ".ups"];
 
-    /// <summary>RetroArch's folder when the game's system plays in RetroArch, else null.</summary>
-    public string? RetroArchDir(string systemId) =>
-        emulators.For(systemId) is { IsRetroArch: true } e ? Path.GetDirectoryName(e.Program) : null;
+    /// <summary>
+    /// RetroArch's folder (its cheat lists) when the game's system plays in RetroArch, or in O-Mega's player
+    /// (which applies cheats and patches itself); else null.
+    /// </summary>
+    public string? RetroArchDir(string systemId) => emulators.For(systemId) switch
+    {
+        { IsRetroArch: true } e => Path.GetDirectoryName(e.Program),
+        { IsBuiltIn: true } => emulators.Load().FirstOrDefault(e => e.IsRetroArch && File.Exists(e.Program)) is { } ra
+            ? Path.GetDirectoryName(ra.Program) : null,
+        _ => null,
+    };
 
     /// <summary>The cheat list for a game, or null.</summary>
     public string? CheatList(Game g)

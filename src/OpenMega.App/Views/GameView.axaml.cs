@@ -34,6 +34,7 @@ public partial class GameView : UserControl
     {
         if (this.FindControl<CoreScreen>("Screen") is not { } screen) return;
         if (_vm is { } vm) screen.Layout = vm.Layout;
+        if (_vm?.Session is { } session) screen.Filter = () => session.Filter;
         screen.Show(player);
     }
 

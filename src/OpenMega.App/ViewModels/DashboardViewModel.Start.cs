@@ -33,7 +33,7 @@ public partial class DashboardViewModel
         _confirmDelete = false;
         GameOptionsTitle = g.Title;
         GameOptionsHint = ListHint;
-        GameOptionsNote = retroArch ? null : "Cheats and patches work when this system plays in RetroArch.";
+        GameOptionsNote = retroArch ? null : "Cheats and patches work when this system plays in RetroArch or O-Mega's player.";
         GameOptions.Clear();
         GameOptions.Add(new ChoiceViewModel("Start Game", Summary(x), () => { CloseGameOptions(); PlayRequested?.Invoke(game); }));
         if (retroArch)

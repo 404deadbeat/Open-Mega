@@ -25,6 +25,13 @@ public sealed class CorePlayer : IDisposable
     /// <summary>Buttons held on each player's controller (index 0 = player 1); read once per frame.</summary>
     public Func<PadButtons[]>? Pads { get; set; }
 
+    /// <summary>A patch file to apply as the game loads (the game file isn't changed), or null.</summary>
+    public string? Patch { get; init; }
+    /// <summary>Cheat codes to turn on once the game runs.</summary>
+    public IReadOnlyList<string> Cheats { get; init; } = [];
+    /// <summary>A save state to load as soon as the game runs (continuing after a restart), or null.</summary>
+    public string? LoadStateAtStart { get; init; }
+
     /// <summary>No sound (test runs).</summary>
     public bool Mute { get; init; }
 
@@ -74,6 +81,27 @@ public sealed class CorePlayer : IDisposable
 
     public Task Reset() => Do(core => { core.Reset(); return true; });
 
+    /// <summary>Saves the game to a state file, with the picture beside it (<paramref name="path"/> + ".png").</summary>
+    public Task<bool> SaveState(string path) => Do(core =>
+    {
+        if (core.SaveState() is not { } data) return false;
+        StateFiles.Write(path, data);
+        if (core.Width > 0) Png.Save(path + ".png", core.Frame, core.Width, core.Height);
+        return true;
+    });
+
+    /// <summary>Loads a state file (O-Mega's, or RetroArch's for the same core).</summary>
+    public Task<bool> LoadState(string path) => Do(core => File.Exists(path) && core.LoadState(StateFiles.Read(path)));
+
+    /// <summary>Saves the picture as it is now.</summary>
+    public Task<bool> Screenshot(string path) => Do(core =>
+    {
+        if (core.Width == 0) return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        Png.Save(path, core.Frame, core.Width, core.Height);
+        return true;
+    });
+
     /// <summary>
     /// The newest picture: copies it into <paramref name="target"/> (resized if needed) when it's newer
     /// than <paramref name="lastNumber"/>. Returns the picture's number.
@@ -115,7 +143,7 @@ public sealed class CorePlayer : IDisposable
             core = new LibretroCore(_dll, _systemDir, _saveDir, _options);
             CoreName = core.Name;
             var path = GameFile(core);
-            if (!core.Load(path))
+            if (!core.Load(path, Patch))
             {
                 Error = core.LastMessage ?? $"{core.Name} couldn't load this game.";
                 return;
@@ -129,6 +157,9 @@ public sealed class CorePlayer : IDisposable
                 saved.AsSpan(0, Math.Min(saved.Length, ram.Length)).CopyTo(ram);
             }
             lastSave = core.SaveRam.ToArray();
+            if (Cheats.Count > 0) core.SetCheats(Cheats);
+            if (LoadStateAtStart is { } start && File.Exists(start))
+                try { core.LoadState(StateFiles.Read(start)); } catch (Exception e) when (e is IOException or InvalidDataException) { }
 
             audio = new AudioOut();
             if (Mute) audio.SetVolume(0);
