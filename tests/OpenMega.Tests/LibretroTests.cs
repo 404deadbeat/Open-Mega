@@ -53,4 +53,30 @@ public class BuiltInPlayerTests
         }
         finally { Directory.Delete(cores, true); }
     }
+
+    [Fact]
+    public void New_systems_are_added_once_after_the_players_entries()
+    {
+        var cores = Path.Combine(Path.GetTempPath(), $"omega-cores-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(cores);
+        try
+        {
+            foreach (var c in new[] { "snes9x", "dolphin", "flycast" }) File.WriteAllText(Path.Combine(cores, c + "_libretro.dll"), "");
+            var ra = new OpenMega.Core.Emulation.EmulatorConfig { Name = "RetroArch · Dolphin", Program = @"C:\RA\retroarch.exe", Systems = ["gamecube"] };
+            var list = new List<OpenMega.Core.Emulation.EmulatorConfig> { ra };
+            OpenMega.Core.Emulation.BuiltInPlayer.Set(list, true, cores);
+            list.RemoveAll(e => e.IsBuiltIn && !e.Systems.Contains("snes")); // as before the 3D systems existed
+
+            // Flycast was offered before (and removed by the player): only Dolphin comes back.
+            Assert.Equal(1, OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, cores, ["snes9x", "flycast"]));
+            Assert.Equal(["snes", "gamecube"], list.Take(2).Select(e => e.Systems[0]));
+            Assert.Same(ra, list[^1]);
+            Assert.Equal(0, OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, cores, ["snes9x", "flycast"]));
+
+            // Player off: nothing is added.
+            OpenMega.Core.Emulation.BuiltInPlayer.Set(list, false, cores);
+            Assert.Equal(0, OpenMega.Core.Emulation.BuiltInPlayer.AddNew(list, cores, []));
+        }
+        finally { Directory.Delete(cores, true); }
+    }
 }

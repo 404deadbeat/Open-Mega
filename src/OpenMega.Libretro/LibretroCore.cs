@@ -6,7 +6,8 @@ namespace OpenMega.Libretro;
 
 /// <summary>
 /// One emulator core (a libretro DLL) run directly by O-Mega, without RetroArch.
-/// Software-drawn systems only for now: a core that asks for the graphics card (SET_HW_RENDER) is refused.
+/// Cores that draw with the graphics card (SET_HW_RENDER) get an OpenGL surface (GlContext); Vulkan and
+/// Direct3D are refused (cores then fall back to OpenGL or say they can't run).
 /// Libretro cores keep global state, so only one runs at a time in the process.
 /// </summary>
 public sealed unsafe class LibretroCore : IDisposable
@@ -14,6 +15,8 @@ public sealed unsafe class LibretroCore : IDisposable
     private static LibretroCore? _current;
 
     private readonly nint _dll;
+    private readonly string _dllPath;
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern nint GetModuleHandleW(string name);
     private readonly string _systemDir, _saveDir;
     private readonly Dictionary<string, string> _options = new(StringComparer.Ordinal);
     private readonly Dictionary<string, nint> _optionText = new(StringComparer.Ordinal); // handed to the core, kept alive
@@ -35,6 +38,12 @@ public sealed unsafe class LibretroCore : IDisposable
     private readonly delegate* unmanaged[Cdecl]<void> _cheatReset;
     private readonly delegate* unmanaged[Cdecl]<uint, byte, byte*, void> _cheatSet;
     private string? _patchedFile;
+    private GlContext? _gl;
+    private RetroHwRenderCallback _hw;
+    private uint _maxWidth, _maxHeight;
+
+    /// <summary>The graphics card and OpenGL version, when the core draws with it; else null.</summary>
+    public string? Graphics => _gl?.Description;
 
     public string Name { get; }
     public string Version { get; }
@@ -59,6 +68,12 @@ public sealed unsafe class LibretroCore : IDisposable
     /// <summary>Buttons held on each port (0–3); set by whoever reads the controllers.</summary>
     public PadButtons[] Pads { get; } = new PadButtons[4];
 
+    /// <summary>Sticks on each port: left X, left Y, right X, right Y (libretro range; up and left are negative).</summary>
+    public short[][] Sticks { get; } = [new short[4], new short[4], new short[4], new short[4]];
+
+    /// <summary>How many times the core asked for stick values (for tests).</summary>
+    public long AnalogReads { get; private set; }
+
     /// <summary>A message the core wants shown, or its reason for failing.</summary>
     public string? LastMessage { get; private set; }
 
@@ -69,6 +84,7 @@ public sealed unsafe class LibretroCore : IDisposable
         _saveDir = saveDir;
         if (options != null) foreach (var (k, v) in options) _options[k] = v;
 
+        _dllPath = dllPath;
         _dll = NativeLibrary.Load(dllPath);
         T Get<T>(string name) where T : unmanaged
         {
@@ -164,6 +180,11 @@ public sealed unsafe class LibretroCore : IDisposable
         RetroSystemAvInfo av;
         _getAvInfo(&av);
         ApplyAvInfo(av);
+        if (_gl != null)
+        {
+            _gl.Resize((int)Math.Max(_maxWidth, av.Geometry.BaseWidth), (int)Math.Max(_maxHeight, av.Geometry.BaseHeight));
+            if (_hw.ContextReset != 0) ((delegate* unmanaged[Cdecl]<void>)_hw.ContextReset)();
+        }
         for (uint port = 0; port < 4; port++) _setControllerPortDevice(port, 1); // RETRO_DEVICE_JOYPAD
         return true;
     }
@@ -235,21 +256,37 @@ public sealed unsafe class LibretroCore : IDisposable
         if (_disposed) return;
         _disposed = true;
         _current = this;
+        if (TraceShutdown) Log?.Invoke("shutdown: graphics");
+        if (_gl != null && _hw.ContextDestroy != 0) try { _gl.MakeCurrent(); ((delegate* unmanaged[Cdecl]<void>)_hw.ContextDestroy)(); } catch { }
+        if (TraceShutdown) Log?.Invoke("shutdown: unload game");
         if (_loaded) _unloadGame();
+        if (TraceShutdown) Log?.Invoke("shutdown: deinit");
         _deinit();
+        if (TraceShutdown) Log?.Invoke("shutdown: done");
+        // Only now: a core may still use its graphics while it shuts down.
+        _gl?.Dispose();
+        _gl = null;
         _current = null;
+        if (TraceShutdown) Log?.Invoke("shutdown: graphics closed; unloading the DLL");
         NativeLibrary.Free(_dll);
+        if (GetModuleHandleW(Path.GetFileName(_dllPath)) != 0) CoreStayedLoaded = true;
+        if (TraceShutdown)
+            Log?.Invoke($"shutdown: DLL unloaded; still in memory: {GetModuleHandleW(Path.GetFileName(_dllPath)) != 0}; " +
+                        $"threads: {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
         if (_gameData != 0) NativeMemory.Free((void*)_gameData);
         if (_gamePath != 0) Marshal.FreeHGlobal(_gamePath);
         if (_patchedFile != null) try { Directory.Delete(Path.GetDirectoryName(_patchedFile)!, true); } catch (IOException) { }
         foreach (var p in _optionText.Values) Marshal.FreeHGlobal(p);
         foreach (var p in _keepAlive) Marshal.FreeHGlobal(p);
+        if (TraceShutdown) Log?.Invoke("shutdown: finished");
     }
 
     // ── Callbacks from the core ──────────────────────────────────────────────────────────
 
     private void ApplyAvInfo(RetroSystemAvInfo av)
     {
+        if (av.Geometry.MaxWidth > 0) { _maxWidth = av.Geometry.MaxWidth; _maxHeight = av.Geometry.MaxHeight; }
+        _gl?.Resize((int)_maxWidth, (int)_maxHeight);
         if (av.Timing.Fps > 1) Fps = av.Timing.Fps;
         if (av.Timing.SampleRate > 1) SampleRate = av.Timing.SampleRate;
         AspectRatio = av.Geometry.AspectRatio > 0 ? av.Geometry.AspectRatio
@@ -262,6 +299,15 @@ public sealed unsafe class LibretroCore : IDisposable
         try { return _current?.Environment(cmd, data) == true ? (byte)1 : (byte)0; }
         catch { return 0; } // an exception must never cross into the core
     }
+
+    /// <summary>
+    /// A core stayed in memory after it was unloaded (Dolphin does), with threads that can stop the program from
+    /// closing: O-Mega then ends its process itself once everything is saved.
+    /// </summary>
+    public static bool CoreStayedLoaded { get; private set; }
+
+    /// <summary>Logs each step of shutting a core down.</summary>
+    public static bool TraceShutdown { get; set; }
 
     /// <summary>Logs every request the core makes (for finding why a core fails).</summary>
     public static bool TraceRequests { get; set; }
@@ -371,11 +417,49 @@ public sealed unsafe class LibretroCore : IDisposable
                 _optionsChanged = false;
                 return true;
             case Env.SetHwRender:
-                LastMessage = "This system needs the graphics card, which O-Mega's own player doesn't do yet.";
-                return false;
+                return StartGraphics((RetroHwRenderCallback*)data);
+            case Env.GetPreferredHwRender:
+                *(uint*)data = 1; // OpenGL
+                return true;
+            case Env.SetHwSharedContext:
+                return true;
             default:
                 return false;
         }
+    }
+
+    /// <summary>A core asks to draw with the graphics card: OpenGL (old style or core profile) is offered.</summary>
+    private bool StartGraphics(RetroHwRenderCallback* hw)
+    {
+        if (hw->ContextType is not (1 or 3))
+        {
+            LastMessage = hw->ContextType == 6 ? "This emulator is set to Vulkan; O-Mega's player draws with OpenGL." : "This emulator wants graphics O-Mega's player doesn't offer.";
+            return false;
+        }
+        try
+        {
+            _gl ??= new GlContext(16, 16, hw->Depth != 0, hw->Stencil != 0,
+                hw->ContextType == 3 ? ((int)Math.Max(hw->VersionMajor, 3), (int)hw->VersionMinor) : null);
+        }
+        catch (InvalidOperationException e)
+        {
+            LastMessage = e.Message;
+            return false;
+        }
+        hw->GetCurrentFramebuffer = (nint)(delegate* unmanaged[Cdecl]<nuint>)&OnGetFramebuffer;
+        hw->GetProcAddress = (nint)(delegate* unmanaged[Cdecl]<byte*, nint>)&OnGetProcAddress;
+        _hw = *hw;
+        Log?.Invoke("graphics: " + _gl.Description);
+        return true;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nuint OnGetFramebuffer() => _current?._gl?.Framebuffer ?? 0;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nint OnGetProcAddress(byte* name)
+    {
+        try { return _current?._gl?.Proc(Text(name) ?? "") ?? 0; } catch { return 0; }
     }
 
     /// <summary>The core's log lines (format text only: the values in it are left out).</summary>
@@ -407,6 +491,19 @@ public sealed unsafe class LibretroCore : IDisposable
     private void Video(void* data, int width, int height, int pitch)
     {
         if (data == null || width <= 0 || height <= 0) return; // "same picture as last time"
+        if (data == (void*)-1)
+        {
+            // RETRO_HW_FRAME_BUFFER_VALID: the picture is in the framebuffer.
+            if (_gl is null) return;
+            var frame = Frame;
+            if (!_gl.Read(ref frame, Math.Min(width, _gl.FboWidth), Math.Min(height, _gl.FboHeight),
+                    _hw.BottomLeftOrigin != 0, out var w, out var h)) return;
+            Frame = frame;
+            Width = w;
+            Height = h;
+            FrameReady?.Invoke();
+            return;
+        }
         if (Frame.Length != width * height) Frame = new int[width * height];
         Width = width;
         Height = height;
@@ -468,7 +565,19 @@ public sealed unsafe class LibretroCore : IDisposable
     private static short OnInputState(uint port, uint device, uint index, uint id)
     {
         var core = _current;
-        if (core is null || port >= 4 || (device & 0xFF) != 1) return 0; // joypad only
+        if (core is null || port >= 4) return 0;
+        if ((device & 0xFF) == 5) // RETRO_DEVICE_ANALOG
+        {
+            core.AnalogReads++;
+        }
+        if ((device & 0xFF) == 5)
+        {
+            if (index < 2 && id < 2) return core.Sticks[port][index * 2 + id];
+            // Analog buttons (GameCube triggers): fully pressed or not at all.
+            if (index == 2 && id < 16) return ((int)core.Pads[port] & (1 << (int)id)) != 0 ? (short)0x7FFF : (short)0;
+            return 0;
+        }
+        if ((device & 0xFF) != 1) return 0; // joypad
         var held = (int)core.Pads[port];
         if (id == 256) return (short)held; // RETRO_DEVICE_ID_JOYPAD_MASK: all buttons at once
         return id < 16 && (held & (1 << (int)id)) != 0 ? (short)1 : (short)0;

@@ -24,8 +24,16 @@ RetroArch stays available per system the whole way through, so nothing that work
    Composite need RetroArch); screenshots to RetroArch's screenshots folder. Checked with --core-test
    (OPENMEGA_TEST_CHEATS, OPENMEGA_TEST_PATCH, OPENMEGA_TEST_PEEK, OPENMEGA_TEST_STATE).
    Still to do: analog sticks, rumble, keyboard, rewind, per-game core options.
-4. **3D systems**: hardware rendering (SET_HW_RENDER with OpenGL, later Vulkan) for N64, PS1 (Beetle HW),
-   Saturn, Dreamcast and GameCube; disc images (.cue, .gdi, .chd) and the disc-swap interface.
+4. **3D systems** (beta81): OpenGL for cores that draw with the graphics card (GlContext: a hidden window's
+   context and a framebuffer; each picture is flipped upright on the card and read back a frame later through
+   two pixel buffers). N64 (Mupen64Plus-Next), PS1 (Beetle PSX HW), Saturn (Beetle Saturn), Dreamcast (Flycast),
+   GameCube (Dolphin), with analog sticks (stick only for N64, GameCube, Dreamcast, PS2; also the d-pad for
+   PS1 and Saturn). New systems are added once to a player list that is already on (player.knownCores).
+   Lessons: Dolphin stays in memory after it is unloaded, and a thread ending then hangs in its clean-up, so
+   every game runs on one lasting thread (GameThread) and O-Mega ends its own process on exit after a core
+   stayed (LibretroCore.CoreStayedLoaded). Flycast sends a frame per picture the game draws (30 a second on
+   some screens); pacing by the sound keeps the speed right. N64 at 3x: 128 fps flat out on an RTX 4070, 4x: 64.
+   Still to do: PS2 (no game to test), Vulkan, the disc-swap interface for games on several discs, rumble.
 
 ## Our own emulator build
 O-Mega already downloads and manages its own RetroArch and cores (beta70). Building them ourselves is still

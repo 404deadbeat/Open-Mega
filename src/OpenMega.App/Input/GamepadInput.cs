@@ -170,7 +170,12 @@ public sealed class GamepadInput : IDisposable
     /// <summary>One player's controller for a game.</summary>
     /// <param name="ByName">True for Remix pads, whose buttons are already named like a SNES pad (A on the right);
     /// false for Xbox-style pads, which games use by position (the bottom button is the SNES pad's B).</param>
-    public readonly record struct GamePad(ushort Buttons, bool LeftTrigger, bool RightTrigger, bool ByName);
+    /// <summary>
+    /// A controller for a game: its buttons, the d-pad directions its left stick points (StickDpad), and its sticks
+    /// (XInput range: up is positive).
+    /// </summary>
+    public readonly record struct GamePad(ushort Buttons, bool LeftTrigger, bool RightTrigger, bool ByName,
+        ushort StickDpad = 0, short LeftX = 0, short LeftY = 0, short RightX = 0, short RightY = 0);
 
     /// <summary>
     /// The controllers in player order, read right now (any thread; O-Mega's player calls it every frame):
@@ -193,12 +198,12 @@ public sealed class GamepadInput : IDisposable
 
     private static GamePad FromXInput(XInputGamepad g)
     {
-        var buttons = g.Buttons;
-        if (g.ThumbLY > StickThreshold) buttons |= DpadUp;
-        if (g.ThumbLY < -StickThreshold) buttons |= DpadDown;
-        if (g.ThumbLX < -StickThreshold) buttons |= DpadLeft;
-        if (g.ThumbLX > StickThreshold) buttons |= DpadRight;
-        return new GamePad(buttons, g.LeftTrigger > 100, g.RightTrigger > 100, false);
+        ushort stick = 0;
+        if (g.ThumbLY > StickThreshold) stick |= DpadUp;
+        if (g.ThumbLY < -StickThreshold) stick |= DpadDown;
+        if (g.ThumbLX < -StickThreshold) stick |= DpadLeft;
+        if (g.ThumbLX > StickThreshold) stick |= DpadRight;
+        return new GamePad(g.Buttons, g.LeftTrigger > 100, g.RightTrigger > 100, false, stick, g.ThumbLX, g.ThumbLY, g.ThumbRX, g.ThumbRY);
     }
 
     /// <summary>Extra controllers polled every tick: (slot, XInput-layout buttons).</summary>

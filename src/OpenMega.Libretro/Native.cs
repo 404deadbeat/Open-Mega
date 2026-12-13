@@ -61,7 +61,8 @@ internal static class Env
         SetSubsystemInfo = 34, SetControllerInfo = 35, SetMemoryMaps = 36, SetGeometry = 37, GetUsername = 38,
         GetLanguage = 39, SetSupportAchievements = 42, GetAudioVideoEnable = 47, GetFastForwarding = 49,
         GetInputBitmasks = 51, GetCoreOptionsVersion = 52, SetContentInfoOverride = 65,
-        SetCoreOptions = 53, SetCoreOptionsIntl = 54, SetCoreOptionsDisplay = 55;
+        SetCoreOptions = 53, SetCoreOptionsIntl = 54, SetCoreOptionsDisplay = 55,
+        SetHwSharedContext = 44, GetPreferredHwRender = 56;
 }
 
 public enum PixelFormat { Rgb1555 = 0, Xrgb8888 = 1, Rgb565 = 2 }
@@ -87,3 +88,21 @@ internal unsafe struct RetroCoreOptionDefinition
     public fixed ulong Values[128 * 2]; // { value, label } pointer pairs
     public byte* DefaultValue;
 }
+
+/// <summary>retro_hw_render_callback: what kind of graphics a core wants, and the frontend's answers.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroHwRenderCallback
+{
+    public int ContextType;                 // RETRO_HW_CONTEXT_*: 1 OpenGL, 3 OpenGL core, 6 Vulkan…
+    public nint ContextReset;               // core: (void) after the context is made
+    public nint GetCurrentFramebuffer;      // frontend: uintptr_t (void)
+    public nint GetProcAddress;             // frontend: void* (const char*)
+    public byte Depth, Stencil, BottomLeftOrigin;
+    public uint VersionMajor, VersionMinor;
+    public byte CacheContext;
+    public nint ContextDestroy;             // core: (void) before the context goes
+    public byte DebugContext;
+}
+
+/// <summary>One controller as a game sees it: buttons, and the sticks (libretro range; up and left are negative).</summary>
+public readonly record struct PadState(PadButtons Buttons, short LeftX = 0, short LeftY = 0, short RightX = 0, short RightY = 0);

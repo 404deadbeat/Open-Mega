@@ -44,9 +44,14 @@ sealed class Program
             File.WriteAllText(log, "");
             void Step(string s) => File.AppendAllText(log, s + "\n");
             OpenMega.Libretro.LibretroCore.Log = s => Step("core: " + s);
+            OpenMega.Libretro.LibretroCore.TraceShutdown = true;
             OpenMega.Libretro.LibretroCore.TraceRequests = Environment.GetEnvironmentVariable("OPENMEGA_CORE_TRACE") == "1";
             Step("loading core");
-            using var core = new OpenMega.Libretro.LibretroCore(dll, systemDir, saves);
+            // OPENMEGA_TEST_OPTIONS="key=value;key=value": emulator settings, as the app gives them.
+            var testOptions = (Environment.GetEnvironmentVariable("OPENMEGA_TEST_OPTIONS") ?? "")
+                .Split(';', StringSplitOptions.RemoveEmptyEntries).Select(o => o.Split('=', 2)).Where(o => o.Length == 2)
+                .ToDictionary(o => o[0], o => o[1]);
+            using var core = new OpenMega.Libretro.LibretroCore(dll, systemDir, saves, testOptions);
             Step("core started; loading game");
             long audio = 0;
             core.Audio = s => audio += s.Length / 2;
@@ -67,6 +72,11 @@ sealed class Program
                 core.Run();
             }
             var ms = sw.Elapsed.TotalMilliseconds;
+            // Sound and pictures over the last stretch of the run, per frame (the pace the player keeps).
+            long audioBefore = audio, pictures = 0;
+            core.FrameReady += () => pictures++;
+            for (var i = 0; i < 300; i++) core.Run();
+            Step($"last 300 frames: {(audio - audioBefore) / 300.0:F0} sound frames each (expected {core.SampleRate / core.Fps:F0}), {pictures} pictures");
             // Save state check: save to a file, run on, load it back and run the same frames again:
             // the picture must come out the same both times.
             var statePath = Path.Combine(saves, "check.state1");
@@ -91,7 +101,7 @@ sealed class Program
                 $"save RAM {core.SaveRam.Length} bytes · save state {core.SaveState()?.Length ?? 0} bytes · options {core.Options.Count}\n" +
                 (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PEEK") is { Length: > 0 } peek && core.SystemRam.Length > Convert.ToInt32(peek, 16)
                     ? $"memory {peek} = {core.SystemRam[Convert.ToInt32(peek, 16)]:X2}\n" : "") +
-                stateCheck + "\n" +
+                $"stick reads: {core.AnalogReads}\n" + stateCheck + "\n" +
                 (core.LastMessage is { } m ? "message: " + m + "\n" : ""));
             return 0;
         }
@@ -147,6 +157,21 @@ sealed class Program
     }
 
     [STAThread]
+    /// <summary>
+    /// Ends the process at once when an emulator core stayed in memory after it was unloaded (Dolphin): its
+    /// leftover threads would otherwise keep O-Mega from closing. Called only after everything is saved.
+    /// </summary>
+    private static void EndIfCoreStayed()
+    {
+        if (Environment.GetEnvironmentVariable("OPENMEGA_EXIT_TRACE") is { Length: > 0 } trace)
+            File.AppendAllText(trace, $"end: core stayed={OpenMega.Libretro.LibretroCore.CoreStayedLoaded}\n");
+        if (!OpenMega.Libretro.LibretroCore.CoreStayedLoaded) return;
+        TerminateProcess(GetCurrentProcess(), (uint)Environment.ExitCode);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32")] private static extern nint GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32")] private static extern bool TerminateProcess(nint process, uint code);
+
     public static void Main(string[] args)
     {
         // --remix-speed log.txt SERIAL [COMx] : measure how often controller states arrive, then exit.
@@ -179,10 +204,22 @@ sealed class Program
         // window for that many frames, save the picture, exit (checks the built-in player without disturbing anyone).
         if (args.Length >= 5 && args[0].Equals("--core-test", StringComparison.OrdinalIgnoreCase))
         {
-            // Cores run on a thread of their own with a big stack, as they will in the player.
-            var coreThread = new Thread(() => Environment.ExitCode = CoreTest(args[1], args[2], int.Parse(args[3]), args[4], args.Length > 5 ? args[5] : Path.GetDirectoryName(args[4])!), 64 * 1024 * 1024);
-            coreThread.Start();
-            coreThread.Join();
+            // On the game thread, as in the player (a big stack, and it never ends while the program runs).
+            using var done = new ManualResetEventSlim();
+            OpenMega.Libretro.GameThread.Run(() =>
+            {
+                try
+                {
+                var system = args.Length > 5 ? args[5] : Path.GetDirectoryName(args[4])!;
+                Environment.ExitCode = CoreTest(args[1], args[2], int.Parse(args[3]), args[4], system);
+                // OPENMEGA_TEST_TWICE=1: the same game again in the same run (a core loaded a second time).
+                if (Environment.ExitCode == 0 && Environment.GetEnvironmentVariable("OPENMEGA_TEST_TWICE") == "1")
+                    Environment.ExitCode = CoreTest(args[1], args[2], int.Parse(args[3]), Path.ChangeExtension(args[4], null) + "-again.png", system);
+            }
+            finally { done.Set(); }
+            });
+            done.Wait();
+            EndIfCoreStayed();
             return;
         }
 
@@ -227,6 +264,7 @@ sealed class Program
         }
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        EndIfCoreStayed();
     }
 
     // Avalonia configuration, don't remove; also used by visual designer.

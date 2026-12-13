@@ -78,8 +78,14 @@ public sealed class GameLauncher : IDisposable
     public GameSession? Session { get; private set; }
     public bool IsPlaying => Session is { HasExited: false };
 
-    /// <summary>Controllers for O-Mega's own player, in player order (set by the main view model).</summary>
-    public Func<OpenMega.Libretro.PadButtons[]>? GamePads { get; set; }
+    /// <summary>
+    /// Controllers for O-Mega's own player, in player order (set by the main view model). The flag: the left stick
+    /// also works the d-pad (systems whose games mostly use the d-pad).
+    /// </summary>
+    public Func<bool, OpenMega.Libretro.PadState[]>? GamePads { get; set; }
+
+    /// <summary>Systems whose games are played with the stick: there it's only the stick, never the d-pad too.</summary>
+    public static bool StickOnly(string systemId) => systemId is "n64" or "gamecube" or "dreamcast" or "ps2";
     /// <summary>While the in-game menu is open, controllers drive the menu instead of the game.</summary>
     public bool MenuOpen { get; set; }
 
@@ -197,7 +203,7 @@ public sealed class GameLauncher : IDisposable
             Patch = extras.Patch,
             Cheats = cheats,
             LoadStateAtStart = startState,
-            Pads = () => MenuOpen ? [] : GamePads?.Invoke() ?? [],
+            Pads = () => MenuOpen ? [] : GamePads?.Invoke(!StickOnly(systemId)) ?? [],
             Mute = Environment.GetEnvironmentVariable("OPENMEGA_MUTE") == "1",
         };
         _profileId = profileId;

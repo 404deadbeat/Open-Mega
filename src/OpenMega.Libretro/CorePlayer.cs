@@ -12,7 +12,7 @@ public sealed class CorePlayer : IDisposable
 {
     private readonly string _dll, _game, _systemDir, _saveDir, _saveFile;
     private readonly IReadOnlyDictionary<string, string> _options;
-    private readonly Thread _thread;
+    private readonly ManualResetEventSlim _ended = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly ManualResetEventSlim _started = new();
     private readonly object _frameLock = new();
@@ -23,7 +23,7 @@ public sealed class CorePlayer : IDisposable
     private string? _extracted;
 
     /// <summary>Buttons held on each player's controller (index 0 = player 1); read once per frame.</summary>
-    public Func<PadButtons[]>? Pads { get; set; }
+    public Func<PadState[]>? Pads { get; set; }
 
     /// <summary>A patch file to apply as the game loads (the game file isn't changed), or null.</summary>
     public string? Patch { get; init; }
@@ -55,11 +55,9 @@ public sealed class CorePlayer : IDisposable
         _saveDir = saveDir;
         _saveFile = saveFile;
         _options = options ?? new Dictionary<string, string>();
-        // Cores expect a big stack, as RetroArch gives them.
-        _thread = new Thread(Run, 64 * 1024 * 1024) { IsBackground = true, Name = "O-Mega player" };
     }
 
-    public void Start() => _thread.Start();
+    public void Start() => GameThread.Run(Run);
 
     /// <summary>Waits until the game runs (or failed). True if it runs.</summary>
     public bool WaitUntilReady(int ms) => _started.Wait(ms) && Error is null && !HasExited;
@@ -123,7 +121,7 @@ public sealed class CorePlayer : IDisposable
     public bool Stop(int ms = 5000)
     {
         _stop.Cancel();
-        return !_thread.IsAlive || _thread.Join(ms);
+        return _ended.Wait(ms);
     }
 
     public void Dispose()
@@ -200,7 +198,13 @@ public sealed class CorePlayer : IDisposable
                 }
 
                 if (Pads?.Invoke() is { } pads)
-                    for (var p = 0; p < 4; p++) core.Pads[p] = p < pads.Length ? pads[p] : PadButtons.None;
+                    for (var p = 0; p < 4; p++)
+                    {
+                        var s = p < pads.Length ? pads[p] : default;
+                        core.Pads[p] = s.Buttons;
+                        var sticks = core.Sticks[p];
+                        sticks[0] = s.LeftX; sticks[1] = s.LeftY; sticks[2] = s.RightX; sticks[3] = s.RightY;
+                    }
                 core.Run();
                 AspectRatio = core.AspectRatio;
 
@@ -236,6 +240,7 @@ public sealed class CorePlayer : IDisposable
             if (_extracted != null) try { Directory.Delete(Path.GetDirectoryName(_extracted)!, true); } catch (IOException) { }
             HasExited = true;
             _started.Set();
+            _ended.Set();
             Exited?.Invoke();
         }
     }
