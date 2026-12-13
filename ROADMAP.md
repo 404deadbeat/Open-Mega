@@ -75,3 +75,9 @@ worth doing, now mainly for the cores O-Mega's player loads.
 - Installs O-Mega, the emulators and the ViGEmBus controller driver in one go (asks for admin once).
 - Adds a Start-menu entry and an uninstaller.
 - A signed installer, so Windows doesn't warn "Windows protected your PC".
+8. **Controllers screen** (beta86): a dashboard entry between USB Hardware and Settings. Lists every controller
+   plugged in (PC controllers by XInput slot, Remix pads by module port) with its player position (P1–P4), lights
+   the row while one of its buttons is held, and keeps per controller: a button layout (Standard, Buttons by letter,
+   Left-handed, Inverted camera; ControllerProfiles.Apply, used by O-Mega's player only) and the O-Mega player it
+   belongs to (stored, shown; not yet acted on). "Player 1 is" chooses Remix-first or PC-first order.
+   OPENMEGA_TEST_PADS=1 lists two pretend controllers for screenshots.

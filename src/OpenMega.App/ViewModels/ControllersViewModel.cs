@@ -1,0 +1,228 @@
+using System.Collections.ObjectModel;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenMega.App.Input;
+using OpenMega.Core.Models;
+using OpenMega.Hardware;
+
+namespace OpenMega.App.ViewModels;
+
+public partial class ControllerRowViewModel : ObservableObject
+{
+    /// <summary>The controller's id for its profile (pc0…pc3, remix1…remix4); empty for the other rows.</summary>
+    public string Id { get; init; } = "";
+    public bool IsRemix { get; init; }
+    public string Section { get; init; } = "";
+    public bool HasSection => Section.Length > 0;
+    /// <summary>"P1"…"P4", or "–" for a controller past the fourth player.</summary>
+    public string Position { get; init; } = "";
+    public bool HasPosition => Position.Length > 0;
+    public string Title { get; init; } = "";
+    [ObservableProperty] public partial string Hint { get; set; } = "";
+    [ObservableProperty] public partial string Value { get; set; } = "";
+    /// <summary>The O-Mega player this controller is assigned to ("Anyone" when none).</summary>
+    [ObservableProperty] public partial string PlayerName { get; set; } = "";
+    public bool IsController => Id.StartsWith("pc") || Id.StartsWith("remix");
+    [ObservableProperty] public partial bool IsFocused { get; set; }
+    /// <summary>A button on this controller is held right now (so you can tell which one it is).</summary>
+    [ObservableProperty] public partial bool IsPressed { get; set; }
+}
+
+/// <summary>
+/// The Controllers screen: every controller plugged in now, which player it is in O-Mega's player, and its
+/// profile. Press a button on a controller and its row lights up.
+/// </summary>
+public partial class ControllersViewModel : ViewModelBase, IInputHandler
+{
+    private const int StickPress = 12000;
+    private readonly GamepadInput _pad;
+    private readonly ControllerProfiles _profiles;
+    private readonly Func<List<RemixPadState>> _remixPads;
+    private readonly bool _hasRemix;
+    private readonly Func<IReadOnlyList<(long Id, string Name)>> _players;
+    private readonly DispatcherTimer _timer;
+    private string _seen = "";
+
+    public ObservableCollection<ControllerRowViewModel> Rows { get; } = [];
+    [ObservableProperty] public partial int FocusIndex { get; set; }
+    [ObservableProperty] public partial string? Message { get; set; }
+
+    public event Action? BackRequested;
+
+    public ControllersViewModel(GamepadInput pad, ControllerProfiles profiles, Func<List<RemixPadState>> remixPads, bool hasRemix,
+        Func<IReadOnlyList<(long Id, string Name)>>? players = null)
+    {
+        _pad = pad;
+        _profiles = profiles;
+        _remixPads = remixPads;
+        _hasRemix = hasRemix;
+        _players = players ?? (() => []);
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(80), DispatcherPriority.Background, (_, _) => Tick());
+    }
+
+    /// <summary>Opens the screen: lists the controllers and starts watching their buttons.</summary>
+    public void Refresh()
+    {
+        Message = null;
+        Rebuild();
+        _timer.Start();
+    }
+
+    public void Stop() => _timer.Stop();
+
+    /// <summary>The controllers in player order: (id, is Remix, name, where it's plugged in).</summary>
+    private List<(string Id, bool Remix, string Name, string Where)> Plugged()
+    {
+        var pc = _pad.ReadForGame(withExternal: false).Where(p => p.Slot >= 0)
+            .Select(p => (ControllerProfiles.PcId(p.Slot), false, "PC controller", $"USB or Bluetooth · Windows controller {p.Slot + 1}"));
+        var remix = _remixPads()
+            .Select(s => (ControllerProfiles.RemixId(s.Port), true, s.IsSnes ? "SNES controller" : "N64 controller", $"Remix module · port {s.Port}"));
+        if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PADS") == "1") // screenshots on a PC with none plugged in
+        {
+            pc = pc.Append((ControllerProfiles.PcId(0), false, "PC controller", "USB or Bluetooth · Windows controller 1"));
+            remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Remix module · port 1"));
+        }
+        return [.. _profiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)];
+    }
+
+    private void Rebuild()
+    {
+        var focusedId = FocusIndex >= 0 && FocusIndex < Rows.Count ? Rows[FocusIndex].Id : null;
+        var plugged = Plugged();
+        _seen = string.Join(",", plugged.Select(p => p.Id));
+        Rows.Clear();
+        if (plugged.Count == 0)
+            Rows.Add(new ControllerRowViewModel
+            {
+                Section = "PLUGGED IN",
+                Title = "No controllers plugged in",
+                Hint = "Plug in a USB controller, pair a Bluetooth one, or plug a controller into the Remix module. It shows here right away.",
+            });
+        for (var i = 0; i < plugged.Count; i++)
+        {
+            var (id, remix, name, where) = plugged[i];
+            var row = new ControllerRowViewModel
+            {
+                Id = id,
+                IsRemix = remix,
+                Section = i == 0 ? "PLUGGED IN" : "",
+                Position = i < 4 ? $"P{i + 1}" : "–",
+                Title = i < 4 ? $"Player {i + 1} · {name}" : $"{name} (games take 4 players)",
+            };
+            Describe(row, where);
+            Rows.Add(row);
+        }
+        if (_hasRemix)
+            Rows.Add(new ControllerRowViewModel
+            {
+                Id = "order",
+                Section = "PLAYER ORDER",
+                Title = "Player 1 is",
+                Hint = "Which controllers count first when both the Remix and the PC have some plugged in.",
+                Value = _profiles.RemixFirst ? "The Remix's controllers" : "The PC's controllers",
+            });
+        var again = focusedId is null ? -1 : Rows.ToList().FindIndex(r => r.Id == focusedId);
+        FocusIndex = again >= 0 ? again : Math.Min(FocusIndex, Rows.Count - 1);
+        UpdateFocus();
+    }
+
+    private void Describe(ControllerRowViewModel row, string? where = null)
+    {
+        var profile = _profiles.For(row.Id);
+        row.Value = ControllerProfiles.Name(profile);
+        var player = _profiles.PlayerFor(row.Id) is { } pid ? _players().FirstOrDefault(p => p.Id == pid).Name : null;
+        row.PlayerName = player ?? "Anyone";
+        var place = where ?? row.Hint.Split('\n')[0];
+        row.Hint = place + "\n" + ControllerProfiles.Describe(profile, row.IsRemix);
+    }
+
+    /// <summary>Every 80 ms: a controller came or went → list again; a held button → light its row.</summary>
+    private void Tick()
+    {
+        var pc = _pad.ReadForGame(withExternal: false).Where(p => p.Slot >= 0).ToList();
+        var remix = _remixPads();
+        var now = string.Join(",", Plugged().Select(p => p.Id));
+        if (now != _seen) { Rebuild(); return; }
+        var held = new HashSet<string>();
+        foreach (var p in pc)
+            if (p.Buttons != 0 || p.LeftTrigger || p.RightTrigger || Math.Abs((int)p.LeftX) > StickPress || Math.Abs((int)p.LeftY) > StickPress
+                || Math.Abs((int)p.RightX) > StickPress || Math.Abs((int)p.RightY) > StickPress)
+                held.Add(ControllerProfiles.PcId(p.Slot));
+        foreach (var s in remix)
+            if (s.Buttons1 != 0 || s.Buttons2 != 0 || s.Snes != 0 || Math.Abs((int)s.StickX) > 30 || Math.Abs((int)s.StickY) > 30)
+                held.Add(ControllerProfiles.RemixId(s.Port));
+        foreach (var r in Rows) r.IsPressed = held.Contains(r.Id);
+    }
+
+    partial void OnFocusIndexChanged(int value) => UpdateFocus();
+
+    private void UpdateFocus()
+    {
+        for (var i = 0; i < Rows.Count; i++) Rows[i].IsFocused = i == FocusIndex;
+    }
+
+    [RelayCommand]
+    private void ActivateRow(ControllerRowViewModel row)
+    {
+        FocusIndex = Rows.IndexOf(row);
+        Activate();
+    }
+
+    /// <summary>A controller's row: its next profile. The order row: the other order.</summary>
+    private void Activate()
+    {
+        if (FocusIndex < 0 || FocusIndex >= Rows.Count) return;
+        var row = Rows[FocusIndex];
+        if (row.Id == "order")
+        {
+            _profiles.RemixFirst = !_profiles.RemixFirst;
+            Rebuild();
+            FocusIndex = Rows.Count - 1;
+            Message = _profiles.RemixFirst ? "The Remix's controllers are now the first players." : "The PC's controllers are now the first players.";
+            return;
+        }
+        if (row.Id.Length == 0) return;
+        var choices = ControllerProfiles.For(row.IsRemix);
+        var next = choices[(Array.IndexOf(choices, _profiles.For(row.Id)) + 1) % choices.Length];
+        _profiles.Set(row.Id, next);
+        Describe(row);
+        Message = $"{row.Title.Split(" · ")[0]}: {ControllerProfiles.Name(next)}. Games in O-Mega's player use it.";
+    }
+
+    [RelayCommand]
+    private void ChangePlayerOf(ControllerRowViewModel row)
+    {
+        FocusIndex = Rows.IndexOf(row);
+        NextPlayer();
+    }
+
+    /// <summary>The focused controller's next O-Mega player (after the last one: anyone again).</summary>
+    private void NextPlayer()
+    {
+        if (FocusIndex < 0 || FocusIndex >= Rows.Count || !Rows[FocusIndex].IsController) return;
+        var row = Rows[FocusIndex];
+        var players = _players();
+        if (players.Count == 0) { Message = "There are no players yet. Make them with the player picture at the top of the dashboard."; return; }
+        var now = _profiles.PlayerFor(row.Id);
+        var at = now is { } n ? players.ToList().FindIndex(p => p.Id == n) : -1;
+        long? next = at + 1 < players.Count ? players[at + 1].Id : null;
+        _profiles.SetPlayer(row.Id, next);
+        Describe(row);
+        Message = next is null
+            ? $"{row.Title.Split(" · ")[0]}'s controller isn't anyone's now."
+            : $"{row.Title.Split(" · ")[0]}'s controller now belongs to {row.PlayerName}.";
+    }
+
+    public void HandleInput(InputAction action)
+    {
+        switch (action)
+        {
+            case InputAction.Up when FocusIndex > 0: FocusIndex--; break;
+            case InputAction.Down when FocusIndex < Rows.Count - 1: FocusIndex++; break;
+            case InputAction.Confirm: Activate(); break;
+            case InputAction.Favorite: NextPlayer(); break;
+            case InputAction.Back or InputAction.Left: Stop(); Message = null; BackRequested?.Invoke(); break;
+        }
+    }
+}

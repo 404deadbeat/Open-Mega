@@ -53,6 +53,13 @@ public sealed class RemixPadSource
     public List<OpenMega.Libretro.PadState> ForGame(bool stickAsDpad) =>
         _raw.OrderBy(kv => kv.Key).Select(kv => ForGame(kv.Value, stickAsDpad)).ToList();
 
+    /// <summary>The same, with each controller's port (for its profile).</summary>
+    public List<(int Port, OpenMega.Libretro.PadState Pad)> ForGameByPort(bool stickAsDpad) =>
+        _raw.OrderBy(kv => kv.Key).Select(kv => (kv.Key, ForGame(kv.Value, stickAsDpad))).ToList();
+
+    /// <summary>The controllers plugged into the module now, in port order, as last read.</summary>
+    public List<RemixPadState> Pads => _raw.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
+
     /// <summary>
     /// One Remix controller → the libretro pad, laid out as RetroArch's N64 cores expect (as O-Mega sends
     /// RetroArch games): A → B, B → Y, Z → L2, C buttons on the right stick, the stick on the left stick.

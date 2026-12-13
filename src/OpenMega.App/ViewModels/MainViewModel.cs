@@ -26,7 +26,11 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>Controllers currently plugged into the Remix's Element Module.</summary>
     public Func<int> RemixPadCount { get; } = () => 0;
     /// <summary>The Remix's controllers as player games see them (null without a Remix).</summary>
-    private Func<bool, List<OpenMega.Libretro.PadState>>? RemixGamePads { get; }
+    private Func<bool, List<(int Port, OpenMega.Libretro.PadState Pad)>>? RemixGamePads { get; }
+    /// <summary>The Remix's controllers as last read (empty without a Remix).</summary>
+    private Func<List<OpenMega.Hardware.RemixPadState>> RemixPadList { get; } = () => [];
+    public ControllerProfiles PadProfiles { get; }
+    public ControllersViewModel Controllers { get; }
 
     public EmulatorsViewModel Emulators { get; }
     public ProfilesViewModel? Profiles { get; }
@@ -51,6 +55,9 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial ViewModelBase CurrentPage { get; set; }
+
+    // The Controllers screen watches the controllers only while it's shown.
+    partial void OnCurrentPageChanged(ViewModelBase value) { if (value != Controllers) Controllers?.Stop(); }
 
     public MainViewModel(DashboardViewModel dashboard, ILibraryRepository library, ISettingsStore settings,
         string dataRoot, HardwareMonitor? monitor = null, RemixExtension? remix = null, IProfileRepository? profiles = null)
@@ -77,8 +84,12 @@ public partial class MainViewModel : ViewModelBase
             var remixPads = new RemixPadSource(remix.Link);
             Gamepad.ExternalSource = remixPads.Snapshot;
             RemixPadCount = () => remixPads.Count;
-            RemixGamePads = remixPads.ForGame;
+            RemixGamePads = remixPads.ForGameByPort;
+            RemixPadList = () => remixPads.Pads;
         }
+        PadProfiles = new ControllerProfiles(settings);
+        Controllers = new ControllersViewModel(Gamepad, PadProfiles, RemixPadList, remix != null,
+            () => profiles?.GetAll().OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => (p.Id, p.Name)).ToList() ?? []);
         Controls = new ControlsViewModel(Keys, Gamepad, () => RemixPadCount());
         Settings = new SettingsViewModel(settings, library, dataRoot)
         {
@@ -134,9 +145,7 @@ public partial class MainViewModel : ViewModelBase
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
         // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
-        Launcher.GamePads = stickAsDpad => RemixGamePads is { } remixGame
-            ? [.. remixGame(stickAsDpad), .. Input.PlayerPads.From(Gamepad.ReadForGame(withExternal: false), stickAsDpad)]
-            : Input.PlayerPads.From(Gamepad.ReadForGame(), stickAsDpad);
+        Launcher.GamePads = GamePadsInOrder;
         dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
@@ -256,6 +265,7 @@ public partial class MainViewModel : ViewModelBase
         Dashboard.OpenScreenRequested += Open;
         Settings.OpenScreenRequested += Open;
         Hardware.BackRequested += () => CurrentPage = Dashboard;
+        Controllers.BackRequested += () => CurrentPage = Dashboard;
         Library.BackRequested += () => CurrentPage = Dashboard;
         Settings.BackRequested += () => CurrentPage = Dashboard;
         Controls.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
@@ -284,12 +294,27 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Players 1–4 for O-Mega's player: each controller with its profile, in the order chosen on the Controllers
+    /// screen (the Remix's ports first, or the PC's controllers first). Called every frame by the game thread.
+    /// </summary>
+    private OpenMega.Libretro.PadState[] GamePadsInOrder(bool stickAsDpad)
+    {
+        var pc = Gamepad.ReadForGame(withExternal: RemixGamePads is null).Select(p => p.Slot >= 0
+            ? ControllerProfiles.Apply(PlayerPads.From(p, stickAsDpad), PadProfiles.For(ControllerProfiles.PcId(p.Slot)))
+            : PlayerPads.From(p, stickAsDpad));
+        var remix = (RemixGamePads?.Invoke(stickAsDpad) ?? [])
+            .Select(r => ControllerProfiles.Apply(r.Pad, PadProfiles.For(ControllerProfiles.RemixId(r.Port))));
+        return [.. (PadProfiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)).Take(4)];
+    }
+
     public void Open(string screen)
     {
         switch (screen)
         {
             case "addgames": Library.Refresh(); CurrentPage = Library; break;
             case "hardware": CurrentPage = Hardware; break;
+            case "controllers": Controllers.Refresh(); CurrentPage = Controllers; break;
             case "settings": Settings.Refresh(); CurrentPage = Settings; break;
             case "power": CurrentPage = Dashboard; Dashboard.OfferPowerDown(); break;
             case "controls": Controls.Refresh(); CurrentPage = Controls; break;

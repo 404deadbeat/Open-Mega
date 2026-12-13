@@ -253,6 +253,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         new("favorites", "Favorites"),
         new("addgames", "Add Games", isAction: true),
         new("hardware", "USB Hardware", isAction: true),
+        new("controllers", "Controllers", isAction: true),
         new("settings", "Settings", isAction: true),
         new("power", "Power Down", isAction: true),
     ];
