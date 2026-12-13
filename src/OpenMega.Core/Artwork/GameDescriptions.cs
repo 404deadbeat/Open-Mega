@@ -18,13 +18,37 @@ public sealed partial class GameDescriptions(HttpClient? http = null)
     /// <summary>The description, or null when no article about this game was found.</summary>
     public async Task<Found?> FindAsync(string title, string systemName, CancellationToken ct, int? year = null)
     {
-        var plain = GameArt.FromFileTitle(title).Title;
+        var names = SearchNames(GameArt.FromFileTitle(title).Title);
+        for (var i = 0; i < names.Count; i++)
+            // Shorter names ("WinBack" for "WinBack - Covert Operations") only count when the article mentions the system or year.
+            if (await FindOneAsync(names[i], systemName, ct, year, strict: i > 0) is { } found) return found;
+        return null;
+    }
+
+    /// <summary>
+    /// The names to search for, best first: the name itself, then without a list number ("004 Pokemon - Crystal Version"),
+    /// a version ("Phantasy Star Online Ver. 2"), or its subtitle ("WinBack - Covert Operations" → "WinBack").
+    /// </summary>
+    public static IReadOnlyList<string> SearchNames(string plain)
+    {
+        var names = new List<string> { plain };
+        var bare = Regex.Replace(plain, @"^\d{1,4}\s*[-.]?\s+(?=\p{L})", "");       // "004 Pokemon" → "Pokemon" (not "1942")
+        bare = Regex.Replace(bare, @"\s+(ver\.?|version|v)\s*\d[\w.]*$", "", RegexOptions.IgnoreCase).Trim();
+        names.Add(bare);
+        foreach (var sep in new[] { " - ", ": " })
+            if (bare.IndexOf(sep, StringComparison.Ordinal) is > 0 and var at && GameDatabase.Words(bare[..at]).Count > 0)
+                names.Add(bare[..at].Trim());
+        return names.Where(n => GameDatabase.Words(n).Count > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private async Task<Found?> FindOneAsync(string plain, string systemName, CancellationToken ct, int? year, bool strict)
+    {
         var words = GameDatabase.Words(plain).ToHashSet();
         if (words.Count == 0) return null;
 
         var search = "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=6&srsearch="
                      + Uri.EscapeDataString($"{plain} {systemName} video game");
-        using var results = JsonDocument.Parse(await _http.GetStringAsync(search, ct));
+        using var results = JsonDocument.Parse(await GetAsync(search, ct));
         if (!results.RootElement.TryGetProperty("query", out var q) || !q.TryGetProperty("search", out var hits)) return null;
 
         var pages = new List<string>();
@@ -47,7 +71,7 @@ public sealed partial class GameDescriptions(HttpClient? http = null)
         foreach (var page in ordered)
         {
             var summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/" + Uri.EscapeDataString(page.Replace(' ', '_'));
-            using var summary = JsonDocument.Parse(await _http.GetStringAsync(summaryUrl, ct));
+            using var summary = JsonDocument.Parse(await GetAsync(summaryUrl, ct));
             var root = summary.RootElement;
             if (root.TryGetProperty("type", out var type) && type.GetString() == "disambiguation") continue;
             if (!root.TryGetProperty("extract", out var ex) || ex.GetString() is not { Length: > 40 } extract) continue;
@@ -58,11 +82,28 @@ public sealed partial class GameDescriptions(HttpClient? http = null)
             var found = new Found(Shorten(extract), FirstYear(extract), page);
             // The article about this release mentions its system (or its year).
             if (extract.Contains(systemName, StringComparison.OrdinalIgnoreCase) || year != null && extract.Contains(year.ToString()!)) return found;
-            fallback ??= found;
+            if (!strict) fallback ??= found;
         }
         return fallback;
     }
 
+
+    /// <summary>A page from Wikipedia. When it asks to slow down ("too many requests"), waits as long as it says (up to 10 s) and tries again, twice.</summary>
+    private async Task<string> GetAsync(string url, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var response = await _http.GetAsync(url, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && attempt < 2)
+            {
+                var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(3 * (attempt + 1));
+                await Task.Delay(wait > TimeSpan.FromSeconds(10) ? TimeSpan.FromSeconds(10) : wait, ct);
+                continue;
+            }
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsStringAsync(ct);
+        }
+    }
     /// <summary>Whole sentences, up to about 420 characters.</summary>
     public static string Shorten(string text, int max = 420)
     {

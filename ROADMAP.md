@@ -107,3 +107,8 @@ worth doing, now mainly for the cores O-Mega's player loads.
    in all, built into the app) made by tools/MakeGameLists.cs from libretro-database. Cartridge names, saved-cart names
    and years no longer need RetroArch. Game codes from an unlisted region find the same game from another region, and
    an N64 cart whose code is unknown is found by its label words.
+15. **Better description search** (1.1.9.6): words match without accents ("Pokémon") and with "&" as "and"; when the
+   full name finds nothing, the name without a list number or version, then the name before its subtitle, is tried
+   (those only count when the article mentions the system or year). Wikipedia's "too many requests" is waited out and
+   retried; a failed lookup is tried again when the player stops on the game again. Once, games where nothing was
+   found are looked up again; renamed cartridges are too.

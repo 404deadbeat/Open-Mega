@@ -77,7 +77,8 @@ public partial class DashboardViewModel
                 }
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
-                    if (!failed)
+                    if (failed) _lookedUp.Remove(game.Id); // stopping on it again tries again
+                    else
                     {
                         game.Description = found?.Text ?? ""; // "" = looked, nothing found
                         game.Year ??= found?.Year;

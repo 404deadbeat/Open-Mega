@@ -177,6 +177,7 @@ public partial class MainViewModel : ViewModelBase
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
         NameSavedCartridges(library);
+        RetryMissingDescriptions(library, settings);
         // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
         Launcher.GamePads = GamePadsInOrder;
         // A game is played as whoever Player 1's controller belongs to (Controllers screen), so it uses their saves.
@@ -577,6 +578,28 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>
+    /// Once, after the description search got better (1.1.9.6): games where it found nothing are looked up again
+    /// the next time the player stops on them.
+    /// </summary>
+    private static void RetryMissingDescriptions(ILibraryRepository library, ISettingsStore settings)
+    {
+        const string key = "descriptions.search";
+        if (settings.Get(ISettingsStore.GlobalScope, key) == "2") return;
+        try
+        {
+            var again = 0;
+            foreach (var g in library.GetLibrary(0).Select(e => e.Game).Where(g => g.Description == ""))
+            {
+                library.SetGameInfo(g.Id, null, null);
+                again++;
+            }
+            settings.Set(ISettingsStore.GlobalScope, key, "2");
+            if (again > 0 && OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log($"Library: {again} games without a description will be looked up again");
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or System.Data.Common.DbException) { }
+    }
+
+    /// <summary>
     /// Saved N64 cartridges named after their label ("Starfox64") get the game's proper name ("Star Fox 64"), from the
     /// game code in the file name, so box art and descriptions are found. Names the player changed are left alone.
     /// </summary>
@@ -590,6 +613,7 @@ public partial class MainViewModel : ViewModelBase
                 if (OpenMega.Core.Artwork.GameDatabase.CartridgeTitle(rdb, g.FilePath!, g.Title) is { } title)
                 {
                     library.SetTitle(g.Id, title);
+                    library.SetGameInfo(g.Id, null, null); // look its description up again, by the proper name
                     renamed.Add($"{g.Title} → {title}");
                 }
             if (renamed.Count > 0)

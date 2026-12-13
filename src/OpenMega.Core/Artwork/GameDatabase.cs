@@ -161,7 +161,9 @@ public static class GameDatabase
     /// <summary>The words of a name: lower case, without "(USA)"-style tags or "the", "a", "an".</summary>
     public static IReadOnlyList<string> Words(string name)
     {
-        var t = Regex.Replace(name, @"\s*[\(\[].*?[\)\]]", "").ToLowerInvariant().Replace("'", "");
+        var t = Regex.Replace(name, @"\s*[\(\[].*?[\)\]]", "").ToLowerInvariant().Replace("'", "").Replace("’", "").Replace("&", " and ");
+        // "Pokémon" and "Pokemon" are the same word.
+        t = new string(t.Normalize(NormalizationForm.FormD).Where(ch => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
         return Regex.Split(t, @"[^\p{L}\p{N}]+").Where(w => w.Length > 0 && w is not ("the" or "a" or "an")).ToList();
     }
 
