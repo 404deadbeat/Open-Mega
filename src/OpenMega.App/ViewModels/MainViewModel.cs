@@ -572,5 +572,9 @@ public partial class MainViewModel : ViewModelBase
             if (action == InputAction.AddGames) { Open("addgames"); return; }
         }
         if (CurrentPage is IInputHandler h) h.HandleInput(action);
+        Navigated?.Invoke(); // the window keeps the highlighted item on screen
     }
+
+    /// <summary>Raised after menu input is handled (not in games), so the window can scroll to the highlighted item.</summary>
+    public event Action? Navigated;
 }

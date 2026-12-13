@@ -39,6 +39,36 @@ public partial class MainWindow : Window
         viewer.Offset = viewer.Offset.WithY(y);
     }
 
+    /// <summary>
+    /// D-pad and left stick: after a move, the highlighted line (an item whose IsFocused is true) is scrolled into
+    /// view in every scrollable list showing, with a little room around it, so the highlight never goes off screen.
+    /// </summary>
+    private void FollowFocus()
+    {
+        // The dashboard moves its own tiles (smoothly, sideways); everything else follows the highlight here.
+        if (_intro != null || DataContext is not MainViewModel { Launcher.IsPlaying: false } vm || vm.CurrentPage is DashboardViewModel) return;
+        foreach (var viewer in Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<ScrollViewer>()
+                     .Where(v => v.IsEffectivelyVisible && v.Extent.Height > v.Viewport.Height + 1).ToList())
+        {
+            var item = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(viewer).OfType<Avalonia.Controls.Presenters.ContentPresenter>()
+                .FirstOrDefault(c => c.IsEffectivelyVisible && IsHighlighted(c.Content));
+            if (item is null) continue;
+            const double room = 40; // keeps a section heading above, or the next line's edge below, in sight
+            item.BringIntoView(new Rect(0, -room, item.Bounds.Width, item.Bounds.Height + room * 2));
+        }
+    }
+
+    private static readonly Dictionary<Type, System.Reflection.PropertyInfo?> FocusProperty = [];
+
+    private static bool IsHighlighted(object? item)
+    {
+        if (item is null) return false;
+        var type = item.GetType();
+        if (!FocusProperty.TryGetValue(type, out var p))
+            FocusProperty[type] = p = type.GetProperty("IsFocused") is { PropertyType: var t } q && t == typeof(bool) ? q : null;
+        return p?.GetValue(item) is true;
+    }
+
     /// <summary>While the intro plays, any button or key skips it.</summary>
     public bool SkipIntro()
     {
@@ -142,6 +172,7 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm)
         {
             vm.FullscreenChanged += SetFullscreen;
+            vm.Navigated += () => Dispatcher.UIThread.Post(FollowFocus, DispatcherPriority.Background);
             vm.Settings.DisplayChanged = ApplyDisplay;
             vm.GameMenuShown += show => ShowGameMenu(vm, show);
             vm.WindowRestoreRequested += () =>
