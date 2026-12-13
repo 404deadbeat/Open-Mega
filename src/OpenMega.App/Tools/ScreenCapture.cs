@@ -8,7 +8,17 @@ namespace OpenMega.App.Tools;
 /// <summary>Copies real on-screen pixels (Windows GDI) into a PNG. Used by --screenshot for UI checks.</summary>
 public static class ScreenCapture
 {
-    public static void SaveRegion(PixelPoint origin, PixelSize size, string path)
+    public static void SaveRegion(PixelPoint origin, PixelSize size, string path) => Save(size, path, (mem, screen) =>
+        BitBlt(mem, 0, 0, size.Width, size.Height, screen, origin.X, origin.Y, 0x00CC0020 | 0x40000000));
+
+    /// <summary>
+    /// A window as Windows composes it, child windows included (an embedded emulator, say), even when it's
+    /// off-screen: what someone would see if it were on screen.
+    /// </summary>
+    public static void SaveWindow(IntPtr hwnd, PixelSize size, string path) => Save(size, path, (mem, _) =>
+        PrintWindow(hwnd, mem, 3 /* PW_CLIENTONLY | PW_RENDERFULLCONTENT */));
+
+    private static void Save(PixelSize size, string path, Action<IntPtr, IntPtr> draw)
     {
         var screen = GetDC(IntPtr.Zero);
         var mem = CreateCompatibleDC(screen);
@@ -16,7 +26,7 @@ public static class ScreenCapture
         var old = SelectObject(mem, bmp);
         try
         {
-            BitBlt(mem, 0, 0, size.Width, size.Height, screen, origin.X, origin.Y, 0x00CC0020 | 0x40000000);
+            draw(mem, screen);
             var info = new BITMAPINFOHEADER
             {
                 biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
@@ -50,6 +60,7 @@ public static class ScreenCapture
         public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
     }
 
+    [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);

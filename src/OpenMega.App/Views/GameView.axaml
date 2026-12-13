@@ -7,7 +7,7 @@
              Background="Black">
     <Grid>
         <!-- The emulator's window goes here (hidden while loading: a native window covers anything drawn under it) -->
-        <c:EmulatorHost x:Name="Host" IsVisible="{Binding !IsLoading}" />
+        <c:EmulatorHost x:Name="Host" IsVisible="{Binding ShowsWindowHost}" />
         <!-- O-Mega's own player draws its picture here (no separate window) -->
         <c:CoreScreen x:Name="Screen" IsVisible="{Binding IsBuiltIn}" />
 

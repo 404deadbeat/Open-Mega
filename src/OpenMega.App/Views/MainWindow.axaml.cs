@@ -275,10 +275,9 @@ public partial class MainWindow : Window
         var size = new PixelSize((int)Math.Round(Bounds.Width * scaling), (int)Math.Round(Bounds.Height * scaling));
         if (Offscreen)
         {
-            // Off-screen there's nothing on the screen to copy: O-Mega draws its window into the file instead.
-            using var shot = new RenderTargetBitmap(size, new Vector(96 * scaling, 96 * scaling));
-            shot.Render(this);
-            shot.Save(path);
+            // Off-screen there's nothing on the screen to copy: Windows draws the window, child windows and all,
+            // into the file instead (so an embedded window covering the game shows up, as it would on screen).
+            if (TryGetPlatformHandle() is { } handle) Tools.ScreenCapture.SaveWindow(handle.Handle, size, path);
         }
         else Tools.ScreenCapture.SaveRegion(this.PointToScreen(new Point(0, 0)), size, path);
         Close();

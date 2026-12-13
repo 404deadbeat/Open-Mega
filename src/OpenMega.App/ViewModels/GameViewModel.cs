@@ -35,6 +35,14 @@ public partial class GameViewModel : ViewModelBase
     /// <summary>True while O-Mega's own player runs the game (its picture is drawn by O-Mega, not a window).</summary>
     [ObservableProperty] public partial bool IsBuiltIn { get; set; }
 
+    /// <summary>
+    /// The slot for an emulator's own window: only once it's loaded, and never for O-Mega's player. The slot is a real
+    /// window, so it would cover the player's picture (a grey screen).
+    /// </summary>
+    public bool ShowsWindowHost => !IsLoading && !IsBuiltIn;
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(ShowsWindowHost));
+    partial void OnIsBuiltInChanged(bool value) => OnPropertyChanged(nameof(ShowsWindowHost));
+
     /// <summary>O-Mega's own player is running: the view starts drawing its picture (UI thread).</summary>
     public event Action<OpenMega.Libretro.CorePlayer>? PlayerReady;
 

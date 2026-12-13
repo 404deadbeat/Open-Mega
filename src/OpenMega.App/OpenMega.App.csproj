@@ -11,7 +11,7 @@
     <Product>O-Mega</Product>
     <Version>0.1.0</Version>
     <!-- The beta number: publish with -p:BetaNumber=N. -->
-    <BetaNumber Condition="'$(BetaNumber)' == ''">78</BetaNumber>
+    <BetaNumber Condition="'$(BetaNumber)' == ''">79</BetaNumber>
     <InformationalVersion>0.1.0-beta$(BetaNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('Assets\openmega.ico')">Assets\openmega.ico</ApplicationIcon>
