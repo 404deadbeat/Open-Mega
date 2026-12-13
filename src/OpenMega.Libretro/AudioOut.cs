@@ -98,6 +98,9 @@ public sealed unsafe class AudioOut : IDisposable
         while (IsOpen && !stop.IsCancellationRequested && BufferedMs > TargetMs) Thread.Sleep(1);
     }
 
+    /// <summary>Sound frames played as silence because the game fell behind (a gap you can hear).</summary>
+    public long DryFrames { get; private set; }
+
     /// <summary>Drops what's buffered (after a pause, so old sound doesn't play late).</summary>
     public void Clear() { lock (_lock) { _read = _write = _count = 0; } }
 
@@ -122,7 +125,7 @@ public sealed unsafe class AudioOut : IDisposable
                             _read = (_read + 1) % RingFrames;
                             _count--;
                         }
-                        else dst[i * 2] = dst[i * 2 + 1] = 0; // ran dry: silence, not a click
+                        else { dst[i * 2] = dst[i * 2 + 1] = 0; DryFrames++; } // ran dry: silence, not a click
                     }
                 }
                 h->Flags &= ~1u;

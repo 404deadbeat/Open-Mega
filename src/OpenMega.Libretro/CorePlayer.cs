@@ -180,6 +180,12 @@ public sealed class CorePlayer : IDisposable
             var nextFrame = 0.0;
             var lastSaveCheck = clock.Elapsed.TotalSeconds;
             var wasPaused = false;
+            var stats = Environment.GetEnvironmentVariable("OPENMEGA_PLAYER_STATS") is { Length: > 0 } sp ? sp : null;
+            double statStart = clock.Elapsed.TotalSeconds, statBufferMin = double.MaxValue;
+            long statFrames = 0, statDry = 0;
+            double statSlowest = 0;
+            var statSlow = 0;
+            int statPictures = _frameNumber;
             while (!_stop.IsCancellationRequested)
             {
                 RunJobs(core);
@@ -205,8 +211,10 @@ public sealed class CorePlayer : IDisposable
                         var sticks = core.Sticks[p];
                         sticks[0] = s.LeftX; sticks[1] = s.LeftY; sticks[2] = s.RightX; sticks[3] = s.RightY;
                     }
+                var runStart = clock.Elapsed.TotalMilliseconds;
                 core.Run();
                 AspectRatio = core.AspectRatio;
+                var runMs = clock.Elapsed.TotalMilliseconds - runStart;
 
                 if (audio.IsOpen) audio.WaitForRoom(_stop.Token);
                 else
@@ -224,6 +232,25 @@ public sealed class CorePlayer : IDisposable
                 {
                     lastSaveCheck = now;
                     lastSave = WriteSaveIfChanged(core, lastSave);
+                }
+
+                // OPENMEGA_PLAYER_STATS=file: how smoothly it runs, every 5 seconds.
+                if (stats != null)
+                {
+                    statFrames++;
+                    statBufferMin = Math.Min(statBufferMin, audio.BufferedMs);
+                    statSlowest = Math.Max(statSlowest, runMs);
+                    if (runMs > 30) statSlow++;
+                    if (now - statStart >= 5)
+                    {
+                        var seconds = now - statStart;
+                        var dryMs = (audio.DryFrames - statDry) * 1000.0 / 48000;
+                        File.AppendAllText(stats,
+                            $"{DateTime.Now:HH:mm:ss} {core.Name} {core.Width}x{core.Height}: {statFrames / seconds:F1} frames/s, " +
+                            $"{(_frameNumber - statPictures) / seconds:F1} pictures/s, sound buffer low {statBufferMin:F0} ms, " +
+                            $"gaps {dryMs:F0} ms, slowest frame {statSlowest:F0} ms, frames over 30 ms: {statSlow}{(core.Graphics is { } g ? " · " + g : "")}\n");
+                        statStart = now; statFrames = 0; statPictures = _frameNumber; statDry = audio.DryFrames; statBufferMin = double.MaxValue; statSlowest = 0; statSlow = 0;
+                    }
                 }
             }
         }
