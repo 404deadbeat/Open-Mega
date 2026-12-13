@@ -313,6 +313,16 @@ public sealed class SqliteLibraryRepository(OpenMegaDatabase db) : ILibraryRepos
         cmd.ExecuteNonQuery();
     }
 
+    public void SetTitle(long gameId, string title)
+    {
+        using var c = db.Open();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE games SET title = $t WHERE id = $g;";
+        cmd.Parameters.AddWithValue("$g", gameId);
+        cmd.Parameters.AddWithValue("$t", title);
+        cmd.ExecuteNonQuery();
+    }
+
     public void RecordPlay(long profileId, long gameId, TimeSpan duration)
     {
         using var c = db.Open();

@@ -176,6 +176,7 @@ public partial class MainViewModel : ViewModelBase
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
+        NameSavedCartridges(library);
         // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
         Launcher.GamePads = GamePadsInOrder;
         // A game is played as whoever Player 1's controller belongs to (Controllers screen), so it uses their saves.
@@ -573,6 +574,31 @@ public partial class MainViewModel : ViewModelBase
         }
         if (CurrentPage is IInputHandler h) h.HandleInput(action);
         Navigated?.Invoke(); // the window keeps the highlighted item on screen
+    }
+
+    /// <summary>
+    /// Saved N64 cartridges named after their label ("Starfox64") get the game's proper name ("Star Fox 64"), from the
+    /// game code in the file name, so box art and descriptions are found. Names the player changed are left alone.
+    /// </summary>
+    private void NameSavedCartridges(ILibraryRepository library)
+    {
+        try
+        {
+            if (Launcher.RetroArchDatabase("Nintendo - Nintendo 64.rdb") is not { } rdb) return;
+            var renamed = new List<string>();
+            foreach (var g in library.GetLibrary(0).Select(e => e.Game).Where(g => g.SystemId == "n64" && g.FilePath != null))
+                if (OpenMega.Core.Artwork.GameDatabase.CartridgeTitle(rdb, g.FilePath!, g.Title) is { } title)
+                {
+                    library.SetTitle(g.Id, title);
+                    renamed.Add($"{g.Title} → {title}");
+                }
+            if (renamed.Count > 0)
+            {
+                if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("Library: named saved cartridges: " + string.Join(", ", renamed));
+                Dashboard.ReloadLibrary();
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>Raised after menu input is handled (not in games), so the window can scroll to the highlighted item.</summary>

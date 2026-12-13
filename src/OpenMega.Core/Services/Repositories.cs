@@ -29,6 +29,8 @@ public interface ILibraryRepository
     void SetRating(long profileId, long gameId, int? stars);
     /// <summary>Stores what was found about a game: its description and release year.</summary>
     void SetGameInfo(long gameId, string? description, int? year);
+    /// <summary>Changes the name the library shows for a game.</summary>
+    void SetTitle(long gameId, string title) { }
     void RecordPlay(long profileId, long gameId, TimeSpan duration);
 }
 

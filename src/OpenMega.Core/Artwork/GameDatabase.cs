@@ -14,6 +14,19 @@ public static class GameDatabase
     private static readonly string[] OddTags = ["beta", "proto", "demo", "kiosk", "debug", "sample", "hack", "pirate", "unl", "virtual console", "gamecube", "switch online", "ique"];
 
     /// <summary>The game's name for an N64 game code ("CZLE" or "NZSE"), e.g. "Legend of Zelda, The - Ocarina of Time (USA)", or null.</summary>
+    /// <summary>
+    /// For a saved N64 cartridge ("Starfox64 (NFXE).z64") still named after its label: the game's proper name from its
+    /// code ("Star Fox 64"), or null when the name was already changed, or the code isn't known.
+    /// </summary>
+    public static string? CartridgeTitle(string rdbPath, string filePath, string title)
+    {
+        var m = Regex.Match(Path.GetFileNameWithoutExtension(filePath), @"^(.*?)\s*\(([A-Z][A-Z0-9]{3})\)$");
+        if (!m.Success || !string.Equals(m.Groups[1].Value.Trim(), title.Trim(), StringComparison.OrdinalIgnoreCase)) return null;
+        if (NameForCode(rdbPath, m.Groups[2].Value) is not { } name) return null;
+        var better = ReadableTitle(name);
+        return better.Equals(title, StringComparison.Ordinal) ? null : better;
+    }
+
     public static string? NameForCode(string rdbPath, string? code) =>
         string.IsNullOrWhiteSpace(code) ? null : Lookup(rdbPath, false, code.Trim().ToUpperInvariant());
 
