@@ -86,6 +86,9 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         return [.. _profiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)];
     }
 
+    /// <summary>The id of the controller that is Player 1 right now, or null when none is plugged in.</summary>
+    public string? Player1Controller() => Plugged().Select(p => p.Id).FirstOrDefault();
+
     private void Rebuild()
     {
         var focusedId = FocusIndex >= 0 && FocusIndex < Rows.Count ? Rows[FocusIndex].Id : null;

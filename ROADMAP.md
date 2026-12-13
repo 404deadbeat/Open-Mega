@@ -79,5 +79,6 @@ worth doing, now mainly for the cores O-Mega's player loads.
    plugged in (PC controllers by XInput slot, Remix pads by module port) with its player position (P1–P4), lights
    the row while one of its buttons is held, and keeps per controller: a button layout (Standard, Buttons by letter,
    Left-handed, Inverted camera; ControllerProfiles.Apply, used by O-Mega's player only) and the O-Mega player it
-   belongs to (stored, shown; not yet acted on). "Player 1 is" chooses Remix-first or PC-first order.
+   belongs to. A game is played as the owner of the Player 1 controller (beta87: GameLauncher.ChoosePlayer switches
+   the dashboard to them, so their saves are used; logged as "Controllers: …"). "Player 1 is" chooses the order.
    OPENMEGA_TEST_PADS=1 lists two pretend controllers for screenshots.

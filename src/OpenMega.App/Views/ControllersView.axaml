@@ -16,7 +16,7 @@
 
         <StackPanel Grid.Row="1" Margin="0,30,0,14" Spacing="6">
             <TextBlock Text="Controllers" FontSize="38" FontWeight="Bold" />
-            <TextBlock Text="Every controller plugged in, and which player it is. Press a button on one to see which it is. Give each one a button layout, and the O-Mega player it belongs to."
+            <TextBlock Text="Every controller plugged in, and which player it is. Press a button on one to see which it is. Give each one a button layout and an owner: a game started while a controller is Player 1 is played as its owner, with their saves."
                        FontSize="15" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" MaxWidth="1000" HorizontalAlignment="Left" />
             <TextBlock Text="{Binding Message}" FontSize="16" Foreground="{StaticResource OmAccent}" Margin="0,6,0,0"
                        IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />

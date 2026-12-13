@@ -31,6 +31,8 @@ public partial class MainViewModel : ViewModelBase
     private Func<List<OpenMega.Hardware.RemixPadState>> RemixPadList { get; } = () => [];
     public ControllerProfiles PadProfiles { get; }
     public ControllersViewModel Controllers { get; }
+    /// <summary>The player a game just started as, when Player 1's controller chose them.</summary>
+    private string? PlayingAs { get; set; }
 
     public EmulatorsViewModel Emulators { get; }
     public ProfilesViewModel? Profiles { get; }
@@ -146,6 +148,18 @@ public partial class MainViewModel : ViewModelBase
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
         // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
         Launcher.GamePads = GamePadsInOrder;
+        // A game is played as whoever Player 1's controller belongs to (Controllers screen), so it uses their saves.
+        Launcher.ChoosePlayer = asked =>
+        {
+            if (profiles is null || Controllers.Player1Controller() is not { } pad
+                || PadProfiles.PlayerFor(pad) is not { } owner || owner == asked) return asked;
+            if (profiles.GetAll().FirstOrDefault(p => p.Id == owner) is not { } who) return asked; // that player was removed
+            if (Dispatcher.UIThread.CheckAccess()) Dashboard.SetProfile(who);
+            else Dispatcher.UIThread.Post(() => Dashboard.SetProfile(who));
+            PlayingAs = who.Name;
+            if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log($"Controllers: Player 1 ({pad}) belongs to {who.Name}: playing as them");
+            return owner;
+        };
         dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
@@ -180,9 +194,12 @@ public partial class MainViewModel : ViewModelBase
         Dashboard.Extras = extras;
         Dashboard.PlayRequested += game =>
         {
-            var error = Launcher.Play(game.FilePath!, game.SystemId, game.Title, game.Id, Dashboard.ProfileId,
-                extras: extras.Load(Dashboard.ProfileId, game));
-            Dashboard.ShowStatus(error ?? $"Playing {game.Title}…");
+            // Switch to Player 1's controller's owner first, so the game's extras are theirs too.
+            PlayingAs = null;
+            var player = Launcher.ChoosePlayer?.Invoke(Dashboard.ProfileId) ?? Dashboard.ProfileId;
+            var error = Launcher.Play(game.FilePath!, game.SystemId, game.Title, game.Id, player,
+                extras: extras.Load(player, game));
+            Dashboard.ShowStatus(error ?? (PlayingAs is { } who ? $"Playing {game.Title} as {who} (Player 1's controller)…" : $"Playing {game.Title}…"));
         };
 
         if (OperatingSystem.IsWindows()) WireSnOperator(library, settings, dataRoot);

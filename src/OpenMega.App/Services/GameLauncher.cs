@@ -86,6 +86,9 @@ public sealed class GameLauncher : IDisposable
     /// </summary>
     public Func<bool, OpenMega.Libretro.PadState[]>? GamePads { get; set; }
 
+    /// <summary>The O-Mega player a game is played as, given the one asked for (Player 1's controller may belong to someone else).</summary>
+    public Func<long, long>? ChoosePlayer { get; set; }
+
     /// <summary>Systems whose games are played with the stick: there it's only the stick, never the d-pad too.</summary>
     public static bool StickOnly(string systemId) => systemId is "n64" or "gamecube" or "dreamcast" or "ps2";
     /// <summary>While the in-game menu is open, controllers drive the menu instead of the game.</summary>
@@ -103,6 +106,7 @@ public sealed class GameLauncher : IDisposable
     {
         if (IsPlaying) return $"“{Session!.Title}” is still running.";
         if (!File.Exists(romPath)) return $"The game file is missing: {romPath}";
+        if (ChoosePlayer is { } choose) profileId = choose(profileId);
         var emu = _emulators.For(systemId);
         if (emu is null)
             return $"No emulator is set up for {KnownSystems.Get(systemId).Name}. Add one in Settings → Emulators.";
