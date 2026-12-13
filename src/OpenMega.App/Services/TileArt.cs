@@ -218,14 +218,30 @@ public sealed class TileArt(GameArt art)
         // Brightness of the darkest channel, and how coloured the pixel is (B,G,R or R,G,B: alpha is byte 3 either way).
         int Min(int i) => Math.Min(px[i], Math.Min(px[i + 1], px[i + 2]));
         int Spread(int i) => Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) - Min(i);
-        bool Background(int i) => Min(i) >= 200 && Spread(i) < 28;
+        // Only near pure white spreads: a white or light grey console (a Dreamcast's lid is 242) is often joined
+        // to the background by a soft edge, and a looser rule ate most of it. Light grey next to the background
+        // (that soft edge, a shadow's rim) fades out, but only up to EdgeDepth pixels in.
+        const int EdgeDepth = 3;
+        bool Background(int i) => Min(i) >= 248 && Spread(i) < 12;
+        bool Edge(int i) => Min(i) >= 200 && Spread(i) < 28;
 
-        var seen = new bool[w * h];
+        var depth = new int[w * h]; // -1: the console; 0: background; 1..EdgeDepth: pixels into the edge
+        Array.Fill(depth, -1);
         var queue = new Queue<(int X, int Y)>();
         void Seed(int x, int y)
         {
-            if (seen[y * w + x] || !Background(y * stride + x * 4)) return;
-            seen[y * w + x] = true;
+            if (depth[y * w + x] >= 0 || !Background(y * stride + x * 4)) return;
+            depth[y * w + x] = 0;
+            queue.Enqueue((x, y));
+        }
+        void Reach(int x, int y, int from)
+        {
+            var n = y * w + x;
+            if (depth[n] >= 0) return;
+            var i = y * stride + x * 4;
+            if (from == 0 && Background(i)) depth[n] = 0;
+            else if (from < EdgeDepth && Edge(i)) depth[n] = from + 1;
+            else return;
             queue.Enqueue((x, y));
         }
         for (var x = 0; x < w; x++) { Seed(x, 0); Seed(x, h - 1); }
@@ -241,10 +257,11 @@ public sealed class TileArt(GameArt art)
             px[i + 1] = (byte)(px[i + 1] * scale);
             px[i + 2] = (byte)(px[i + 2] * scale);
             px[i + 3] = (byte)a;
-            if (x > 0) Seed(x - 1, y);
-            if (x < w - 1) Seed(x + 1, y);
-            if (y > 0) Seed(x, y - 1);
-            if (y < h - 1) Seed(x, y + 1);
+            var d = depth[y * w + x];
+            if (x > 0) Reach(x - 1, y, d);
+            if (x < w - 1) Reach(x + 1, y, d);
+            if (y > 0) Reach(x, y - 1, d);
+            if (y < h - 1) Reach(x, y + 1, d);
         }
         ClearEnclosedWhite(px, w, h, stride);
         Marshal.Copy(px, 0, fb.Address, px.Length);
@@ -278,7 +295,7 @@ public sealed class TileArt(GameArt art)
     {
         int Min(int i) => Math.Min(px[i], Math.Min(px[i + 1], px[i + 2]));
         int Spread(int i) => Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) - Min(i);
-        bool White(int i) => px[i + 3] == 255 && Min(i) >= 236 && Spread(i) < 16;
+        bool White(int i) => px[i + 3] == 255 && Min(i) >= 248 && Spread(i) < 12; // not white plastic (about 240)
         bool Fringe(int i) => px[i + 3] == 255 && Min(i) >= 200 && Spread(i) < 28;
 
         var seen = new bool[w * h];
