@@ -11,7 +11,7 @@
     <Product>O-Mega</Product>
     <Version>0.1.0</Version>
     <!-- The beta number: publish with -p:BetaNumber=N. -->
-    <BetaNumber Condition="'$(BetaNumber)' == ''">90</BetaNumber>
+    <BetaNumber Condition="'$(BetaNumber)' == ''">91</BetaNumber>
     <InformationalVersion>0.1.0-beta$(BetaNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon Condition="Exists('Assets\openmega.ico')">Assets\openmega.ico</ApplicationIcon>
@@ -42,6 +42,9 @@
     <ProjectReference Include="..\OpenMega.Libretro\OpenMega.Libretro.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Emulator cores and their data (F:\OpenMega\Bundle, kept out of git: about 200 MB), copied into Data on first start. -->
+    <None Include="$(MSBuildThisFileDirectory)..\..\..\Bundle\**" LinkBase="Bundled" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\..\..\Bundle')" />
     <!-- ViGEmBus installer (BSD 3-Clause), offered to the user for virtual controllers. -->
     <None Include="ThirdParty\ViGEmBus\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="README.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

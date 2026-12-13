@@ -94,3 +94,8 @@ worth doing, now mainly for the cores O-Mega's player loads.
    (ButtonMaps: per controller id and kind, "controllers.map.<id>.<kind>"; any of its own buttons or nothing;
    applied in GamePadsInOrder / RemixPadSource.ForGameByPort, not in menus or RetroArch). Holding a button lights
    its row. Only B goes back on the Controllers, Settings and Controls screens (Left used to as well).
+12. **Emulators come with O-Mega** (beta91): all 17 cores plus Dolphin's Sys and PCSX2's GameIndex ship in the
+   package (F:\OpenMega\Bundle, out of git, packed to Bundled\ by the csproj, with NOTICE.txt: licences and sources;
+   several are non-commercial, so O-Mega stays free). PlayerFiles.FromBundle copies what's missing into Data on
+   start and adds player entries for cores it installs (all of them on a fresh install), so nothing is downloaded
+   and the setup offer doesn't appear. Tested on two empty data folders: SNES and GameCube play on the first run.

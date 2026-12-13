@@ -14,6 +14,51 @@ public static class PlayerFiles
     public static string System(string dataRoot) => Path.Combine(dataRoot, "Emulators", "System");
 
     /// <summary>
+    /// The emulator cores and their data that come with O-Mega (Bundled\ beside the program), so nothing has to be
+    /// downloaded or installed: copied into Data once, never over a file already there. A core installed this way
+    /// gets its player entries (all of them on a fresh install). Returns what it did, for the log.
+    /// </summary>
+    public static string FromBundle(string dataRoot, EmulatorRegistry registry, string? appDir = null)
+    {
+        var bundle = Path.Combine(appDir ?? AppContext.BaseDirectory, "Bundled");
+        if (!Directory.Exists(bundle)) return "";
+        var notes = new List<string>();
+        var cores = Cores(dataRoot);
+        Directory.CreateDirectory(cores);
+
+        var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Directory.Exists(Path.Combine(bundle, "Cores")))
+            foreach (var dll in Directory.EnumerateFiles(Path.Combine(bundle, "Cores"), "*_libretro.dll"))
+            {
+                var target = Path.Combine(cores, Path.GetFileName(dll));
+                if (File.Exists(target)) continue;
+                File.Copy(dll, target + ".partial", overwrite: true);
+                File.Move(target + ".partial", target);
+                installed.Add(Path.GetFileName(dll));
+            }
+        if (installed.Count > 0) notes.Add($"installed {installed.Count} emulator core(s) that come with O-Mega");
+        if (Directory.Exists(Path.Combine(bundle, "System")))
+        {
+            Directory.CreateDirectory(System(dataRoot));
+            if (CopyMissing(Path.Combine(bundle, "System"), System(dataRoot)) is var files and > 0) notes.Add($"added {files} emulator data file(s)");
+        }
+
+        // Player entries for the cores just installed (a removed entry of a core that was already here stays removed).
+        var list = registry.Load();
+        var fresh = BuiltInPlayer.Entries(cores)
+            .Where(e => installed.Contains(Path.GetFileName(e.Program)) || !list.Any(x => x.IsBuiltIn))
+            .Where(e => !list.Any(x => x.Program.Equals(e.Program, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        if (fresh.Count > 0)
+        {
+            list.InsertRange(0, fresh);
+            registry.Save(list);
+            notes.Add($"{fresh.Count} player entr{(fresh.Count == 1 ? "y" : "ies")} added");
+        }
+        return string.Join("; ", notes);
+    }
+
+    /// <summary>
     /// Once, and again for anything new: copies the player's cores and RetroArch's system folder into O-Mega's
     /// own folders (RetroArch's stay as they are), then points the player's entries at O-Mega's cores.
     /// Returns what it did, for the log (empty when there was nothing to do).

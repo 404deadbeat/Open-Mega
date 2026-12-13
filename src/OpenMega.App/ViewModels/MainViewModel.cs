@@ -145,6 +145,16 @@ public partial class MainViewModel : ViewModelBase
         {
             if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("Player files: couldn't copy (" + e.Message + ")");
         }
+        // The cores that come with O-Mega: nothing to download or install.
+        try
+        {
+            if (PlayerFiles.FromBundle(dataRoot, registry) is { Length: > 0 } bundled && OperatingSystem.IsWindows())
+                OpenMega.Hardware.RemixLink.Log("Player files: " + bundled);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log("Player files: couldn't install the bundled cores (" + e.Message + ")");
+        }
         OfferNewPlayerCores(registry, settings, PlayerFiles.Cores(dataRoot));
         AddNewRetroArchCores(registry);
         PreferBeetleSaturn(registry, settings);
