@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:OpenMega.App.ViewModels"
+             xmlns:c="using:OpenMega.App.Controls"
+             xmlns:local="using:OpenMega.App.Views"
+             x:Class="OpenMega.App.Views.ControllerSetupView"
+             x:DataType="vm:ControllerSetupViewModel"
+             Background="{StaticResource OmBackdrop}">
+
+    <UserControl.Styles>
+        <Style Selector="Path.pad"><Setter Property="Fill" Value="{StaticResource OmText}" /></Style>
+        <Style Selector="Path.padmark, Ellipse.padmark"><Setter Property="Fill" Value="{StaticResource OmSurface}" /></Style>
+        <!-- A held button's row. -->
+        <Style Selector="Border.held"><Setter Property="Background" Value="Transparent" /></Style>
+        <Style Selector="Border.held.pressed"><Setter Property="Background" Value="{StaticResource OmAccent}" /></Style>
+        <Style Selector="TextBlock.value"><Setter Property="Foreground" Value="{StaticResource OmAccent}" /></Style>
+        <Style Selector="TextBlock.value.changed"><Setter Property="Foreground" Value="#F5C542" /></Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="56,28,56,0">
+        <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
+
+        <StackPanel Grid.Row="1" Margin="0,26,0,12" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="18">
+                <Border Width="70" Height="70" CornerRadius="35" BorderThickness="2" BorderBrush="{StaticResource OmAccent}"
+                        VerticalAlignment="Center" DataContext="{Binding Controller}">
+                    <local:ControllerPicture />
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock FontSize="34" FontWeight="Bold">
+                        <Run Text="{Binding Controller.Position}" Foreground="{StaticResource OmAccent}" /><Run Text="  " /><Run Text="{Binding Controller.Title}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding Controller.Hint}" FontSize="15" Foreground="{StaticResource OmTextMuted}" />
+                </StackPanel>
+            </StackPanel>
+            <TextBlock Text="Choose what each button does in games (menus keep them as they are). Hold a button to find its row."
+                       FontSize="15" Foreground="{StaticResource OmTextMuted}" Margin="0,8,0,0" />
+            <TextBlock Text="{Binding Message}" FontSize="16" Foreground="{StaticResource OmAccent}" Margin="0,4,0,0"
+                       IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Hidden">
+            <ItemsControl x:Name="RowList" ItemsSource="{Binding Rows}" Margin="0,0,0,24">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SetupRowViewModel">
+                        <StackPanel Spacing="6" Margin="0,0,0,6">
+                            <TextBlock Text="{Binding Section}" IsVisible="{Binding HasSection}" Margin="4,14,0,2"
+                                       FontSize="13" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+                            <Button Classes="bare"
+                                    Command="{Binding $parent[UserControl].((vm:ControllerSetupViewModel)DataContext).ActivateRowCommand}"
+                                    CommandParameter="{Binding}">
+                                <Border Classes="setting" Classes.focused="{Binding IsFocused}" Width="1000" Padding="20,10">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <!-- Lights while this button is held. -->
+                                        <Border Classes="held" Classes.pressed="{Binding IsPressed}" Width="14" Height="14" CornerRadius="7"
+                                                BorderThickness="2" BorderBrush="{StaticResource OmStroke}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                            <TextBlock Text="‹" FontSize="20" Foreground="{StaticResource OmTextDim}" IsVisible="{Binding IsFocused}" />
+                                            <TextBlock Classes="value" Classes.changed="{Binding IsChanged}" Text="{Binding Value}" FontSize="17"
+                                                       MinWidth="150" TextAlignment="Center" />
+                                            <TextBlock Text="›" FontSize="20" Foreground="{StaticResource OmTextDim}" IsVisible="{Binding IsFocused}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </Button>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="3" Margin="-56,0" Padding="56,16" Background="#CC0B0C10" BorderBrush="{StaticResource OmStroke}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal">
+                <Border Classes="glyph"><TextBlock Text="←→" /></Border><TextBlock Classes="hint" Text="Change" />
+                <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Next choice" />
+                <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Move" />
+                <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

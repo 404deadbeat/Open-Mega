@@ -30,6 +30,8 @@ public partial class ControllerRowViewModel : ObservableObject
     public bool IsXbox => Title.StartsWith("Xbox");
     /// <summary>A controller O-Mega doesn't recognise (a wheel, an arcade stick…): the plain picture.</summary>
     public bool IsOther => IsController && !IsXbox && !IsN64 && !IsSnes;
+    /// <summary>Its button list: "n64", "snes", or "xbox" for any PC controller.</summary>
+    public string Kind => IsN64 ? "n64" : IsSnes ? "snes" : "xbox";
     [ObservableProperty] public partial bool IsFocused { get; set; }
     /// <summary>A button on this controller is held right now (so you can tell which one it is).</summary>
     [ObservableProperty] public partial bool IsPressed { get; set; }
@@ -55,6 +57,8 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
     [ObservableProperty] public partial string? Message { get; set; }
 
     public event Action? BackRequested;
+    /// <summary>A controller was chosen: open its setup (owner and buttons).</summary>
+    public event Action<ControllerRowViewModel>? SetupRequested;
 
     public ControllersViewModel(GamepadInput pad, ControllerProfiles profiles, Func<List<RemixPadState>> remixPads, bool hasRemix,
         Func<IReadOnlyList<(long Id, string Name)>>? players = null)
@@ -97,6 +101,19 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
     }
 
     /// <summary>The id of the controller that is Player 1 right now, or null when none is plugged in.</summary>
+    /// <summary>A plugged-in controller's buttons held now (see ButtonMaps), or null when it's gone.</summary>
+    public int? ReadBits(string id)
+    {
+        if (id.StartsWith("pc") && int.TryParse(id[2..], out var slot))
+            foreach (var p in _pad.ReadForGame(withExternal: false))
+                if (p.Slot == slot) return ButtonMaps.Bits(p);
+        if (id.StartsWith("remix") && int.TryParse(id[5..], out var port))
+            foreach (var s in _remixPads())
+                if (s.Port == port) return ButtonMaps.Bits(s);
+        // A pretend controller (OPENMEGA_TEST_PADS) has nothing held.
+        return Plugged().Any(p => p.Id == id) ? 0 : null;
+    }
+
     public string? Player1Controller() => Plugged().Select(p => p.Id).FirstOrDefault();
 
     private void Rebuild()
@@ -180,7 +197,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         Activate();
     }
 
-    /// <summary>A controller's row: its next owner. The order row: the other order.</summary>
+    /// <summary>A controller's row: its setup. The order row: the other order.</summary>
     private void Activate()
     {
         if (FocusIndex < 0 || FocusIndex >= Rows.Count) return;
@@ -193,7 +210,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             Message = _profiles.RemixFirst ? "The Remix's controllers are now the first players." : "The PC's controllers are now the first players.";
             return;
         }
-        NextPlayer();
+        if (row.IsController) { Stop(); SetupRequested?.Invoke(row); }
     }
 
     [RelayCommand]
@@ -229,7 +246,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             case InputAction.Up when FocusIndex > 0: FocusIndex--; break;
             case InputAction.Down when FocusIndex < Rows.Count - 1: FocusIndex++; break;
             case InputAction.Confirm: Activate(); break;
-            case InputAction.Back or InputAction.Left: Stop(); Message = null; BackRequested?.Invoke(); break;
+            case InputAction.Back: Stop(); Message = null; BackRequested?.Invoke(); break;
         }
     }
 }

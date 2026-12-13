@@ -31,6 +31,7 @@ public partial class MainViewModel : ViewModelBase
     private Func<List<OpenMega.Hardware.RemixPadState>> RemixPadList { get; } = () => [];
     public ControllerProfiles PadProfiles { get; }
     public ControllersViewModel Controllers { get; }
+    public ControllerSetupViewModel ControllerSetup { get; }
     /// <summary>The player a game just started as, when Player 1's controller chose them.</summary>
     private string? PlayingAs { get; set; }
 
@@ -59,7 +60,11 @@ public partial class MainViewModel : ViewModelBase
     public partial ViewModelBase CurrentPage { get; set; }
 
     // The Controllers screen watches the controllers only while it's shown.
-    partial void OnCurrentPageChanged(ViewModelBase value) { if (value != Controllers) Controllers?.Stop(); }
+    partial void OnCurrentPageChanged(ViewModelBase value)
+    {
+        if (value != Controllers) Controllers?.Stop();
+        if (value != ControllerSetup) ControllerSetup?.Stop();
+    }
 
     public MainViewModel(DashboardViewModel dashboard, ILibraryRepository library, ISettingsStore settings,
         string dataRoot, HardwareMonitor? monitor = null, RemixExtension? remix = null, IProfileRepository? profiles = null)
@@ -86,11 +91,15 @@ public partial class MainViewModel : ViewModelBase
             var remixPads = new RemixPadSource(remix.Link);
             Gamepad.ExternalSource = remixPads.Snapshot;
             RemixPadCount = () => remixPads.Count;
-            RemixGamePads = remixPads.ForGameByPort;
+            RemixGamePads = stick => remixPads.ForGameByPort(stick, s => ButtonMaps.Apply(s,
+                ButtonMaps.Remap(ButtonMaps.Bits(s), s.IsSnes ? ButtonMaps.Snes : ButtonMaps.N64,
+                    PadProfiles.MapFor(ControllerProfiles.RemixId(s.Port), s.IsSnes ? "snes" : "n64"))));
             RemixPadList = () => remixPads.Pads;
         }
         PadProfiles = new ControllerProfiles(settings);
         Controllers = new ControllersViewModel(Gamepad, PadProfiles, RemixPadList, remix != null,
+            () => profiles?.GetAll().OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => (p.Id, p.Name)).ToList() ?? []);
+        ControllerSetup = new ControllerSetupViewModel(PadProfiles, Controllers.ReadBits,
             () => profiles?.GetAll().OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Select(p => (p.Id, p.Name)).ToList() ?? []);
         Controls = new ControlsViewModel(Keys, Gamepad, () => RemixPadCount());
         Settings = new SettingsViewModel(settings, library, dataRoot)
@@ -283,6 +292,8 @@ public partial class MainViewModel : ViewModelBase
         Settings.OpenScreenRequested += Open;
         Hardware.BackRequested += () => CurrentPage = Dashboard;
         Controllers.BackRequested += () => CurrentPage = Dashboard;
+        Controllers.SetupRequested += pad => { ControllerSetup.Open(pad); CurrentPage = ControllerSetup; };
+        ControllerSetup.BackRequested += () => { Controllers.Refresh(); CurrentPage = Controllers; };
         Library.BackRequested += () => CurrentPage = Dashboard;
         Settings.BackRequested += () => CurrentPage = Dashboard;
         Controls.BackRequested += () => { Settings.Refresh(); CurrentPage = Settings; };
@@ -317,7 +328,9 @@ public partial class MainViewModel : ViewModelBase
     /// </summary>
     private OpenMega.Libretro.PadState[] GamePadsInOrder(bool stickAsDpad)
     {
-        var pc = Gamepad.ReadForGame(withExternal: RemixGamePads is null).Select(p => PlayerPads.From(p, stickAsDpad));
+        // Each PC controller's own button choices (Controllers screen) apply before the game sees it.
+        var pc = Gamepad.ReadForGame(withExternal: RemixGamePads is null).Select(p => PlayerPads.From(p.Slot < 0 ? p
+            : ButtonMaps.Apply(p, ButtonMaps.Remap(ButtonMaps.Bits(p), ButtonMaps.Xbox, PadProfiles.MapFor(ControllerProfiles.PcId(p.Slot), "xbox"))), stickAsDpad));
         var remix = (RemixGamePads?.Invoke(stickAsDpad) ?? []).Select(r => r.Pad);
         return [.. (PadProfiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)).Take(4)];
     }

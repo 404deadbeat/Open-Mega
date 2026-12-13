@@ -90,3 +90,7 @@ worth doing, now mainly for the cores O-Mega's player loads.
 10. **Controller pictures** (beta89): each controller's circle shows what it is: an Xbox-style pad (a PC controller
    Windows reports as a gamepad: XInputGetCapabilities subtype 1), an N64 or SNES pad (Remix), or the plain picture
    for anything else (wheels, arcade sticks…). All drawn in ControllersView, no picture files or logos.
+11. **Controller setup** (beta90): A on a controller opens its page: owner, and what each button does in games
+   (ButtonMaps: per controller id and kind, "controllers.map.<id>.<kind>"; any of its own buttons or nothing;
+   applied in GamePadsInOrder / RemixPadSource.ForGameByPort, not in menus or RetroArch). Holding a button lights
+   its row. Only B goes back on the Controllers, Settings and Controls screens (Left used to as well).

@@ -144,7 +144,7 @@ public partial class ControlsViewModel : ViewModelBase, IInputHandler
             case InputAction.Up when FocusIndex > 0: FocusIndex--; break;
             case InputAction.Down when FocusIndex < Rows.Count - 1: FocusIndex++; break;
             case InputAction.Confirm: Activate(); break;
-            case InputAction.Back or InputAction.Left: Message = null; BackRequested?.Invoke(); break;
+            case InputAction.Back: Message = null; BackRequested?.Invoke(); break;
         }
     }
 }

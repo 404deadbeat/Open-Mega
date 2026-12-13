@@ -54,8 +54,9 @@ public sealed class RemixPadSource
         _raw.OrderBy(kv => kv.Key).Select(kv => ForGame(kv.Value, stickAsDpad)).ToList();
 
     /// <summary>The same, with each controller's port (for its profile).</summary>
-    public List<(int Port, OpenMega.Libretro.PadState Pad)> ForGameByPort(bool stickAsDpad) =>
-        _raw.OrderBy(kv => kv.Key).Select(kv => (kv.Key, ForGame(kv.Value, stickAsDpad))).ToList();
+    /// <param name="remap">Each controller's own button choices (Controllers screen), applied first.</param>
+    public List<(int Port, OpenMega.Libretro.PadState Pad)> ForGameByPort(bool stickAsDpad, Func<RemixPadState, RemixPadState>? remap = null) =>
+        _raw.OrderBy(kv => kv.Key).Select(kv => (kv.Key, ForGame(remap?.Invoke(kv.Value) ?? kv.Value, stickAsDpad))).ToList();
 
     /// <summary>The controllers plugged into the module now, in port order, as last read.</summary>
     public List<RemixPadState> Pads => _raw.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToList();
