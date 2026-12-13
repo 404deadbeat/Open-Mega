@@ -27,6 +27,12 @@ public sealed class CorePlayer : IDisposable
 
     /// <summary>A patch file to apply as the game loads (the game file isn't changed), or null.</summary>
     public string? Patch { get; init; }
+    /// <summary>The game's other discs, handed to the core after it loads (games on several discs).</summary>
+    public IReadOnlyList<string> OtherDiscs { get; init; } = [];
+    /// <summary>The discs the core holds (0 until it runs, or when it can't change discs), and the one in the drive.</summary>
+    public int DiscCount { get; private set; }
+    public int CurrentDisc { get; private set; }
+    private int _closeTrayIn;
     /// <summary>Cheat codes to turn on once the game runs.</summary>
     public IReadOnlyList<string> Cheats { get; init; } = [];
     /// <summary>A save state to load as soon as the game runs (continuing after a restart), or null.</summary>
@@ -78,6 +84,18 @@ public sealed class CorePlayer : IDisposable
     }
 
     public Task Reset() => Do(core => { core.Reset(); return true; });
+
+    /// <summary>
+    /// Changes to disc <paramref name="index"/> (in the order the core holds them) like the real console: the tray
+    /// opens, the disc goes in, and the tray closes half a second later, so the game notices the change.
+    /// </summary>
+    public Task<bool> ChangeDisc(int index) => Do(core =>
+    {
+        if (!core.OpenTrayWith(index)) return false;
+        CurrentDisc = index;
+        _closeTrayIn = 30;
+        return true;
+    });
 
     /// <summary>Saves the game to a state file, with the picture beside it (<paramref name="path"/> + ".png").</summary>
     public Task<bool> SaveState(string path) => Do(core =>
@@ -156,6 +174,9 @@ public sealed class CorePlayer : IDisposable
             }
             lastSave = core.SaveRam.ToArray();
             if (Cheats.Count > 0) core.SetCheats(Cheats);
+            foreach (var disc in OtherDiscs) core.AddDisc(disc);
+            DiscCount = core.CanChangeDiscs ? core.DiscCount : 0;
+            CurrentDisc = core.CurrentDisc;
             if (LoadStateAtStart is { } start && File.Exists(start))
                 try { core.LoadState(StateFiles.Read(start)); } catch (Exception e) when (e is IOException or InvalidDataException) { }
 
@@ -213,6 +234,7 @@ public sealed class CorePlayer : IDisposable
                     }
                 var runStart = clock.Elapsed.TotalMilliseconds;
                 core.Run();
+                if (_closeTrayIn > 0 && --_closeTrayIn == 0) core.CloseTray();
                 AspectRatio = core.AspectRatio;
                 var runMs = clock.Elapsed.TotalMilliseconds - runStart;
 

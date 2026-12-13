@@ -39,6 +39,8 @@ public sealed class GameSession
     public bool Ending { get; set; }
     /// <summary>O-Mega's player: the picture filter in use (RetroArch games use a shader instead).</summary>
     public string Filter { get; set; } = "";
+    /// <summary>O-Mega's player: the game's discs in the order the emulator holds them (the one started first).</summary>
+    public IReadOnlyList<GameDisc> Discs { get; init; } = [];
 }
 
 /// <summary>Starts games in the user's emulators, shows them inside OpenMega and runs the in-game menu's actions.</summary>
@@ -198,9 +200,14 @@ public sealed class GameLauncher : IDisposable
             try { cheats = CheatFiles.Read(source).Where(c => extras.Cheats.Contains(c.Index)).Select(c => c.Code).ToList(); }
             catch (IOException) { }
 
+        // A game on several discs: the one picked starts; the others go in the emulator's disc list.
+        var discs = DiscSet.IsDiscImage(romPath) ? DiscSet.For(romPath) : [new GameDisc(1, romPath)];
+        discs = [.. discs.Where(d => d.Path == romPath), .. discs.Where(d => d.Path != romPath)];
+
         var player = new OpenMega.Libretro.CorePlayer(emu.Program, romPath, system, Path.GetDirectoryName(saveFile)!, saveFile, options)
         {
             Patch = extras.Patch,
+            OtherDiscs = discs.Skip(1).Select(d => d.Path).ToList(),
             Cheats = cheats,
             LoadStateAtStart = startState,
             Pads = () => MenuOpen ? [] : GamePads?.Invoke(!StickOnly(systemId)) ?? [],
@@ -210,7 +217,7 @@ public sealed class GameLauncher : IDisposable
         var session = new GameSession
         {
             Title = title, SystemId = systemId, RomPath = romPath, Emulator = emu, GameId = gameId, Player = player,
-            StateFolder = states, Extras = extras, Filter = DisplayOptions.Load(_settings, systemId).Filter,
+            StateFolder = states, Extras = extras, Discs = discs, Filter = DisplayOptions.Load(_settings, systemId).Filter,
         };
         Session = session;
         player.Exited += () => Dispatcher.UIThread.Post(() => OnExited(session));
@@ -397,6 +404,9 @@ public sealed class GameLauncher : IDisposable
             for (var i = 0; i < 20 && cmd.Status() is null; i++) Thread.Sleep(150);
         });
     }
+
+    /// <summary>Changes the disc in O-Mega's player (index in <see cref="GameSession.Discs"/>).</summary>
+    public async Task<bool> ChangeDisc(int index) => Session?.Player is { } p && await p.ChangeDisc(index);
 
     /// <summary>Puts a filter on now and remembers it for this system.</summary>
     public bool SetFilter(string filterId)

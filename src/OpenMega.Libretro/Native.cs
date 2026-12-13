@@ -62,7 +62,8 @@ internal static class Env
         GetLanguage = 39, SetSupportAchievements = 42, GetAudioVideoEnable = 47, GetFastForwarding = 49,
         GetInputBitmasks = 51, GetCoreOptionsVersion = 52, SetContentInfoOverride = 65,
         SetCoreOptions = 53, SetCoreOptionsIntl = 54, SetCoreOptionsDisplay = 55,
-        SetHwSharedContext = 44, GetPreferredHwRender = 56;
+        SetHwSharedContext = 44, GetPreferredHwRender = 56,
+        SetDiskControlInterface = 13, GetDiskControlInterfaceVersion = 57, SetDiskControlExtInterface = 58;
 }
 
 public enum PixelFormat { Rgb1555 = 0, Xrgb8888 = 1, Rgb565 = 2 }
@@ -106,3 +107,19 @@ internal unsafe struct RetroHwRenderCallback
 
 /// <summary>One controller as a game sees it: buttons, and the sticks (libretro range; up and left are negative).</summary>
 public readonly record struct PadState(PadButtons Buttons, short LeftX = 0, short LeftY = 0, short RightX = 0, short RightY = 0);
+
+/// <summary>
+/// retro_disk_control_callback (and the start of the _ext version, which adds three more after these):
+/// how a core lets the frontend open the tray, change discs and add disc images.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct RetroDiskControl
+{
+    public delegate* unmanaged[Cdecl]<byte, byte> SetEjectState;
+    public delegate* unmanaged[Cdecl]<byte> GetEjectState;
+    public delegate* unmanaged[Cdecl]<uint> GetImageIndex;
+    public delegate* unmanaged[Cdecl]<uint, byte> SetImageIndex;
+    public delegate* unmanaged[Cdecl]<uint> GetNumImages;
+    public delegate* unmanaged[Cdecl]<uint, RetroGameInfo*, byte> ReplaceImageIndex;
+    public delegate* unmanaged[Cdecl]<byte> AddImageIndex;
+}

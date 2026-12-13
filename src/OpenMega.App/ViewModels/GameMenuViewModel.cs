@@ -96,6 +96,8 @@ public partial class GameMenuViewModel : ViewModelBase
         {
             Tiles.Add(new GameMenuTile { Id = "save", Icon = "", Label = "Save State" });
             Tiles.Add(new GameMenuTile { Id = "load", Icon = "", Label = "Load State", IsDisabled = !HasStates(s) });
+            if (s is { Player.DiscCount: > 1, Discs.Count: > 1 })
+                Tiles.Add(new GameMenuTile { Id = "disc", Icon = "\uE958", Label = "Swap Disc", Detail = DiscText(s) });
             Tiles.Add(new GameMenuTile { Id = "display", Icon = "", Label = "Display" });
             Tiles.Add(new GameMenuTile { Id = "screenshot", Icon = "", Label = "Screenshot" });
             Tiles.Add(new GameMenuTile { Id = "reset", Icon = "", Label = "Reset" });
@@ -217,7 +219,18 @@ public partial class GameMenuViewModel : ViewModelBase
         CloseSub();
         _subFor = id;
         var s = _launcher.Session!;
-        if (id is "save" or "load")
+        if (id == "disc")
+        {
+            SubTitle = "Put in a disc";
+            for (var i = 0; i < s.Discs.Count; i++)
+                SubTiles.Add(new GameMenuTile
+                {
+                    Id = i.ToString(), Icon = "\uE958", Label = $"Disc {s.Discs[i].Number}",
+                    Detail = i == s.Player?.CurrentDisc ? "In the drive" : Path.GetFileNameWithoutExtension(s.Discs[i].Path),
+                    IsCurrent = i == s.Player?.CurrentDisc,
+                });
+        }
+        else if (id is "save" or "load")
         {
             SubTitle = id == "save" ? "Save to a slot" : "Load a slot";
             for (var slot = 1; slot <= 4; slot++)
@@ -264,6 +277,9 @@ public partial class GameMenuViewModel : ViewModelBase
         Select();
     }
 
+    private static string DiscText(GameSession s) =>
+        s.Player is { } p && p.CurrentDisc < s.Discs.Count ? $"Disc {s.Discs[p.CurrentDisc].Number} in" : "";
+
     private string ResolutionText(string systemId)
     {
         var names = CoreOptions.ResolutionNames(systemId);
@@ -279,6 +295,15 @@ public partial class GameMenuViewModel : ViewModelBase
         var tile = SubTiles[_subIndex];
         switch (_subFor)
         {
+            case "disc":
+                var index = int.Parse(tile.Id);
+                if (_launcher.Session?.Player?.CurrentDisc == index) { Message = "That disc is already in."; return; }
+                _busy = true;
+                var changed = await _launcher.ChangeDisc(index);
+                _busy = false;
+                if (!changed) { Message = "The emulator didn't take the disc."; return; }
+                await Close();
+                break;
             case "save":
                 _busy = true;
                 Message = $"Saving to slot {tile.Id}…";

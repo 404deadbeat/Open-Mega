@@ -94,6 +94,17 @@ sealed class Program
             if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_STATE") is { Length: > 0 } ts)
                 stateCheck += $"\nRetroArch state {Path.GetFileName(ts)}: loaded={core.LoadState(OpenMega.Libretro.StateFiles.Read(ts))}";
             if (stateCheck.Contains("RetroArch state")) for (var i = 0; i < 30; i++) core.Run();
+            // OPENMEGA_TEST_DISC=path: hand the core another disc, then swap to it the way the player does.
+            if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_DISC") is { Length: > 0 } td)
+            {
+                var added = core.AddDisc(td);
+                var before = core.DiscCount;
+                var opened = core.OpenTrayWith(before - 1);
+                for (var i = 0; i < 30; i++) core.Run();
+                core.CloseTray();
+                for (var i = 0; i < 600; i++) core.Run();
+                stateCheck += $"\ndiscs: can change={core.CanChangeDiscs}, added={added}, count={before}, swapped={opened}, now disc {core.CurrentDisc + 1}";
+            }
             OpenMega.Libretro.Png.Save(png, core.Frame, core.Width, core.Height);
             File.AppendAllText(log,
                 $"{core.Name} {core.Version} · {core.Width}x{core.Height} {core.Format} · {core.Fps:F2} fps, {core.SampleRate:F0} Hz, aspect {core.AspectRatio:F3}\n" +

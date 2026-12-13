@@ -181,7 +181,8 @@ public sealed class GamepadInput : IDisposable
     /// The controllers in player order, read right now (any thread; O-Mega's player calls it every frame):
     /// the PC's controllers first, then the pads in the Remix's ports.
     /// </summary>
-    public List<GamePad> ReadForGame()
+    /// <param name="withExternal">Include the extra controllers (ExternalSource) at the end, as buttons only.</param>
+    public List<GamePad> ReadForGame(bool withExternal = true)
     {
         var pads = new List<GamePad>(4);
         var ignored = IgnoredSlots?.Invoke() ?? [];
@@ -191,7 +192,7 @@ public sealed class GamepadInput : IDisposable
             try { if (XInputGetState(i, out var s) != 0) continue; else pads.Add(FromXInput(s.Gamepad)); }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { break; }
         }
-        if (ExternalSource?.Invoke() is { } external)
+        if (withExternal && ExternalSource?.Invoke() is { } external)
             foreach (var (_, buttons) in external.OrderBy(p => p.Slot)) pads.Add(new GamePad(buttons, false, false, true));
         return pads;
     }

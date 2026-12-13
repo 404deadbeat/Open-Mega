@@ -39,6 +39,8 @@ public sealed unsafe class LibretroCore : IDisposable
     private readonly delegate* unmanaged[Cdecl]<uint, byte, byte*, void> _cheatSet;
     private string? _patchedFile;
     private GlContext? _gl;
+    private RetroDiskControl _disks;
+    private bool _hasDisks;
     private RetroHwRenderCallback _hw;
     private uint _maxWidth, _maxHeight;
 
@@ -198,6 +200,56 @@ public sealed unsafe class LibretroCore : IDisposable
     }
 
     public void Reset() { if (_loaded) _reset(); }
+
+    /// <summary>The core can change discs (games on several discs).</summary>
+    public bool CanChangeDiscs => _hasDisks;
+
+    /// <summary>How many disc images the core holds, and which is in the drive.</summary>
+    public int DiscCount => _loaded && _hasDisks ? (int)_disks.GetNumImages() : 0;
+    public int CurrentDisc => _loaded && _hasDisks && _disks.GetImageIndex != null ? (int)_disks.GetImageIndex() : 0;
+
+    /// <summary>Hands the core another disc image (after the game is loaded). False if it can't take one.</summary>
+    public bool AddDisc(string path)
+    {
+        if (!_loaded || !_hasDisks || _disks.AddImageIndex == null || _disks.ReplaceImageIndex == null) return false;
+        // Like RetroArch: cores take a new disc only with the tray open, so open it, add, and put things back.
+        var wasOpen = _disks.GetEjectState != null && _disks.GetEjectState() != 0;
+        var current = CurrentDisc;
+        if (!wasOpen) _disks.SetEjectState(1);
+        try
+        {
+            if (_disks.AddImageIndex() == 0) return false;
+            var p = Utf8(path);
+            _keepAlive.Add(p); // the core may keep the path
+            var info = new RetroGameInfo { Path = (byte*)p };
+            return _disks.ReplaceImageIndex(_disks.GetNumImages() - 1, &info) != 0;
+        }
+        finally
+        {
+            _disks.SetImageIndex((uint)current);
+            if (!wasOpen) _disks.SetEjectState(0);
+        }
+    }
+
+    /// <summary>Opens the tray and puts in disc <paramref name="index"/> (the tray stays open: <see cref="CloseTray"/>).</summary>
+    public bool OpenTrayWith(int index)
+    {
+        if (!_loaded || !_hasDisks || index < 0 || index >= DiscCount) return false;
+        if (_disks.SetEjectState(1) == 0) return false;
+        return _disks.SetImageIndex((uint)index) != 0;
+    }
+
+    public void CloseTray() { if (_loaded && _hasDisks) _disks.SetEjectState(0); }
+
+    /// <summary>Like the real console: opens the tray, puts in disc <paramref name="index"/> and closes it.</summary>
+    public bool ChangeDisc(int index)
+    {
+        if (!_loaded || !_hasDisks || index < 0 || index >= DiscCount) return false;
+        if (_disks.SetEjectState(1) == 0) return false;
+        var ok = _disks.SetImageIndex((uint)index) != 0;
+        _disks.SetEjectState(0);
+        return ok;
+    }
 
     /// <summary>Turns cheats on (codes as in RetroArch's cheat lists; the core reads them). Empty turns them all off.</summary>
     public void SetCheats(IReadOnlyList<string> codes)
@@ -420,6 +472,14 @@ public sealed unsafe class LibretroCore : IDisposable
                 return StartGraphics((RetroHwRenderCallback*)data);
             case Env.GetPreferredHwRender:
                 *(uint*)data = 1; // OpenGL
+                return true;
+            case Env.GetDiskControlInterfaceVersion:
+                *(uint*)data = 1; // the _ext interface (its first part is all O-Mega uses)
+                return true;
+            case Env.SetDiskControlInterface:
+            case Env.SetDiskControlExtInterface:
+                _disks = *(RetroDiskControl*)data;
+                _hasDisks = _disks.SetEjectState != null && _disks.SetImageIndex != null && _disks.GetNumImages != null;
                 return true;
             case Env.SetHwSharedContext:
                 return true;

@@ -25,6 +25,8 @@ public partial class MainViewModel : ViewModelBase
     public GamepadInput Gamepad { get; }
     /// <summary>Controllers currently plugged into the Remix's Element Module.</summary>
     public Func<int> RemixPadCount { get; } = () => 0;
+    /// <summary>The Remix's controllers as player games see them (null without a Remix).</summary>
+    private Func<bool, List<OpenMega.Libretro.PadState>>? RemixGamePads { get; }
 
     public EmulatorsViewModel Emulators { get; }
     public ProfilesViewModel? Profiles { get; }
@@ -75,6 +77,7 @@ public partial class MainViewModel : ViewModelBase
             var remixPads = new RemixPadSource(remix.Link);
             Gamepad.ExternalSource = remixPads.Snapshot;
             RemixPadCount = () => remixPads.Count;
+            RemixGamePads = remixPads.ForGame;
         }
         Controls = new ControlsViewModel(Keys, Gamepad, () => RemixPadCount());
         Settings = new SettingsViewModel(settings, library, dataRoot)
@@ -120,7 +123,10 @@ public partial class MainViewModel : ViewModelBase
 
         Launcher = new GameLauncher(registry, library, settings, dataRoot, OperatingSystem.IsWindows() ? remix?.Link : null);
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
-        Launcher.GamePads = stickAsDpad => Input.PlayerPads.From(Gamepad.ReadForGame(), stickAsDpad);
+        // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
+        Launcher.GamePads = stickAsDpad => RemixGamePads is { } remixGame
+            ? [.. remixGame(stickAsDpad), .. Input.PlayerPads.From(Gamepad.ReadForGame(withExternal: false), stickAsDpad)]
+            : Input.PlayerPads.From(Gamepad.ReadForGame(), stickAsDpad);
         dashboard.UpdateDetails(); // the highlighted game's year and description
         var extras = new GameExtras(settings, registry);
         // Each player has their own saves; the first player keeps the shared folders (and the saves already there).
