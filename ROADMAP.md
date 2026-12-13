@@ -112,3 +112,7 @@ worth doing, now mainly for the cores O-Mega's player loads.
    (those only count when the article mentions the system or year). Wikipedia's "too many requests" is waited out and
    retried; a failed lookup is tried again when the player stops on the game again. Once, games where nothing was
    found are looked up again; renamed cartridges are too.
+16. **Descriptions in the background** (1.1.9.7): 20 s after start, DashboardViewModel.StartDescriptionSweep looks up
+   every game without a description, one a second, while Game pictures is on and no game is playing (hacks, "ZZZ_UNK",
+   PD, demos, multi-carts and bad dumps are skipped). Offline or rate-limited: waits a minute and moves on. Logged as
+   "Descriptions: …" in remix.log.

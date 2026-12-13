@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using OpenMega.Core.Artwork;
+using OpenMega.Core.Systems;
 
 namespace OpenMega.App.ViewModels;
 
@@ -29,6 +30,8 @@ public partial class DashboardViewModel
     private readonly HashSet<long> _lookedUp = [];
     private CancellationTokenSource? _detailsCts;
 
+    private bool LookUpOnce(long id) { lock (_lookedUp) return _lookedUp.Add(id); }
+
     partial void OnSelectedTileChanged(TileViewModel? value) => UpdateDetails();
 
     internal void UpdateDetails()
@@ -41,7 +44,46 @@ public partial class DashboardViewModel
         HasDetails = true;
         DetailTitle = g.Title;
 
-        // The game's proper name and year from RetroArch's own database, on this PC.
+        var searchName = SearchName(game);
+        ShowDetailText(g);
+        ShowRating(g.Entry.Stats.Rating);
+
+        // The description: looked up online once, then kept in the library.
+        if (game.Description is null && !game.IsDemo && AllowLookups?.Invoke() == true && LookUpOnce(game.Id))
+        {
+            var cts = _detailsCts = new CancellationTokenSource();
+            DetailDescription = "Looking up this game…";
+            _ = Task.Run(async () =>
+            {
+                GameDescriptions.Found? found = null;
+                var failed = false;
+                try { await Task.Delay(350, cts.Token); /* only for the game the player stops on */ found = await _descriptions.FindAsync(searchName, g.SystemName, cts.Token, game.Year); }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                {
+                    if (cts.IsCancellationRequested) { lock (_lookedUp) _lookedUp.Remove(game.Id); return; } // moved on: try again next time
+                    failed = true; // offline or the site didn't answer: try again next time O-Mega starts
+                }
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (failed) lock (_lookedUp) _lookedUp.Remove(game.Id); // stopping on it again tries again
+                    else
+                    {
+                        game.Description = found?.Text ?? ""; // "" = looked, nothing found
+                        game.Year ??= found?.Year;
+                        _library.SetGameInfo(game.Id, game.Description, game.Year);
+                    }
+                    if (SelectedTile == g) ShowDetailText(g, failed);
+                });
+            }, cts.Token);
+        }
+    }
+
+    /// <summary>
+    /// The name to look a game up by: its proper name from Open-Mega's game list when found there (its year is kept too),
+    /// otherwise its title.
+    /// </summary>
+    private string SearchName(OpenMega.Core.Models.Game game)
+    {
         var searchName = game.Title;
         if ((game.Year is null || game.Description is null) && GameDatabaseFile != null && GameArt.Repositories.TryGetValue(game.SystemId, out var repo)
             && GameDatabaseFile(repo.Replace('_', ' ') + ".rdb") is { } rdb)
@@ -57,37 +99,74 @@ public partial class DashboardViewModel
                 }
             }
         }
-        ShowDetailText(g);
-        ShowRating(g.Entry.Stats.Rating);
+        return searchName;
+    }
 
-        // The description: looked up online once, then kept in the library.
-        if (game.Description is null && !game.IsDemo && AllowLookups?.Invoke() == true && _lookedUp.Add(game.Id))
+    /// <summary>Hacks, homebrew tests and multi-game carts: Wikipedia has no article, so the background lookup skips them.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Unlookable =
+        new(@"hack|zzz_unk|\(pd\)|\bdemo\b|\(menu\)|\d+-in-1|\(bad (dump|chr)|\(proto", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private bool _sweeping;
+
+    /// <summary>
+    /// Looks up every game's description in the background, one game at a time (about one a second, so Wikipedia isn't
+    /// flooded), while the Game pictures setting is on. Waits while <paramref name="busy"/> (a game is playing). Games the
+    /// player stops on are still looked up straight away.
+    /// </summary>
+    public void StartDescriptionSweep(Func<bool> busy)
+    {
+        if (_sweeping) return;
+        _sweeping = true;
+        _ = Task.Run(async () =>
         {
-            var cts = _detailsCts = new CancellationTokenSource();
-            DetailDescription = "Looking up this game…";
-            _ = Task.Run(async () =>
+            int found = 0, none = 0;
+            try
             {
-                GameDescriptions.Found? found = null;
-                var failed = false;
-                try { await Task.Delay(350, cts.Token); /* only for the game the player stops on */ found = await _descriptions.FindAsync(searchName, g.SystemName, cts.Token, game.Year); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                await Task.Delay(TimeSpan.FromSeconds(20)); // let O-Mega start up first
+                var games = await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => _entries.Select(e => e.Game)
+                    .Where(g => g.Description is null && !g.IsDemo && !Unlookable.IsMatch(g.FilePath ?? g.Title))
+                    .OrderBy(g => g.SystemId).ThenBy(g => g.Title).ToList());
+                Log($"Descriptions: looking up {games.Count} games in the background");
+                foreach (var game in games)
                 {
-                    if (cts.IsCancellationRequested) { _lookedUp.Remove(game.Id); return; } // moved on: try again next time
-                    failed = true; // offline or the site didn't answer: try again next time O-Mega starts
-                }
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                {
-                    if (failed) _lookedUp.Remove(game.Id); // stopping on it again tries again
-                    else
+                    while (busy() || AllowLookups?.Invoke() != true) await Task.Delay(TimeSpan.FromSeconds(5));
+                    if (game.Description != null) continue;
+                    lock (_lookedUp) if (!_lookedUp.Add(game.Id)) continue; // being looked up for the highlighted game
+                    GameDescriptions.Found? result;
+                    try { result = await _descriptions.FindAsync(SearchName(game), KnownSystems.Get(game.SystemId).Name, CancellationToken.None, game.Year); }
+                    catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                     {
-                        game.Description = found?.Text ?? ""; // "" = looked, nothing found
-                        game.Year ??= found?.Year;
-                        _library.SetGameInfo(game.Id, game.Description, game.Year);
+                        lock (_lookedUp) _lookedUp.Remove(game.Id);
+                        await Task.Delay(TimeSpan.FromMinutes(1)); // offline, or Wikipedia wants a pause
+                        continue;
                     }
-                    if (SelectedTile == g) ShowDetailText(g, failed);
-                });
-            }, cts.Token);
+                    var text = result?.Text ?? "";
+                    if (text.Length > 0) found++; else none++;
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => SaveDescription(game, text, result?.Year));
+                    await Task.Delay(TimeSpan.FromSeconds(1));
+                }
+                Log($"Descriptions: background lookup done, {found} found, {none} with no article");
+            }
+            catch (Exception e) { Log("Descriptions: background lookup stopped: " + e.Message); }
+            finally { _sweeping = false; }
+        });
+    }
+
+    /// <summary>Keeps a description in the library and on the game's tile (the library may have been reloaded since).</summary>
+    private void SaveDescription(OpenMega.Core.Models.Game game, string text, int? year)
+    {
+        foreach (var g in _entries.Select(e => e.Game).Where(g => g.Id == game.Id).Append(game).Distinct())
+        {
+            g.Description ??= text;
+            g.Year ??= year;
         }
+        _library.SetGameInfo(game.Id, game.Description, game.Year);
+        if (SelectedTile is GameTileViewModel t && t.Id == game.Id) ShowDetailText(t);
+    }
+
+    private static void Log(string line)
+    {
+        if (OperatingSystem.IsWindows()) OpenMega.Hardware.RemixLink.Log(line);
     }
 
     private void ShowDetailText(GameTileViewModel g, bool failed = false)

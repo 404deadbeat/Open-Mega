@@ -178,6 +178,7 @@ public partial class MainViewModel : ViewModelBase
         Gamepad.IgnoredSlots = () => Launcher.VirtualSlots;
         NameSavedCartridges(library);
         RetryMissingDescriptions(library, settings);
+        Dashboard.StartDescriptionSweep(() => Launcher.IsPlaying);
         // The Remix's controllers first (with their sticks and C buttons), then the PC's, as for RetroArch games.
         Launcher.GamePads = GamePadsInOrder;
         // A game is played as whoever Player 1's controller belongs to (Controllers screen), so it uses their saves.
