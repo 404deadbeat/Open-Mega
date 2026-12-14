@@ -31,6 +31,8 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
     private readonly SettingRowViewModel _playCart, _save, _playSaved;
     private CancellationTokenSource? _cts;
     private N64Rom? _header;
+    /// <summary>"SummerCart64" when a flash cart is in the slot: its games are on its SD card, so there is nothing to read.</summary>
+    private string? _flashCart;
     private SnesHeader? _snes;
 
     public ObservableCollection<SettingRowViewModel> Rows { get; } = [];
@@ -72,11 +74,16 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
     /// <summary>What follows the system name: the N64 game code, or the SNES cartridge's region.</summary>
     private string? LabelCode => _snes != null ? _snes.RegionName : _header?.GameCode;
 
+    /// <summary>What Play and Save say for a flash cart: Open-Mega reads cartridges, not the SD card inside one.</summary>
+    private string FlashCartMessage =>
+        $"{_flashCart} is a flash cart: its games are on its SD card. Copy them from the SD card into one of your game folders to play them in Open-Mega.";
+
     /// <summary>Called each time the screen opens: reads the cartridge's label.</summary>
     public async Task Open()
     {
         Message = null;
         _header = null;
+        _flashCart = null;
         _snes = null;
         var module = RemixLink.DescribeModule(_link.ModuleType).Module;
         Title = _link.IsSnesModule ? "SNES cartridge" : "N64 cartridge";
@@ -91,7 +98,7 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
         });
         if (HasLabel)
             Subtitle = $"{SystemName} · {(LabelCode is { } code ? code + " · " : "")}{(File.Exists(SavedPath) ? "saved on this PC" : "not saved on this PC yet")}";
-        else Subtitle = "Couldn't read the label.";
+        else Subtitle = _flashCart != null ? FlashCartMessage : "Couldn't read the label.";
         UpdateRows();
     }
 
@@ -99,6 +106,7 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
     private async Task<bool> ReadLabel(CancellationToken ct)
     {
         _header = null;
+        _flashCart = null;
         _snes = null;
         if (_link.IsSnesModule)
         {
@@ -117,7 +125,14 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
             if (OperatingSystem.IsWindows())
                 OpenMega.Hardware.RemixLink.Log("N64 cart header: " + Convert.ToHexString(bytes, 0, Math.Min(0x40, bytes.Length))
                     + " \"" + new string(bytes.Skip(0x20).Take(0x14).Select(b => b is >= 0x20 and < 0x7F ? (char)b : '.').ToArray()) + "\"");
-            if (N64Rom.TryParse(bytes) is not { } h) return false;
+            if (N64Rom.TryParse(bytes) is not { } h)
+            {
+                if (N64Rom.FlashCartName(bytes) is not { } flash) return false;
+                // A flash cart: show its name; there's no game on it to read (its games are on its SD card).
+                _flashCart = flash;
+                Title = flash;
+                return true;
+            }
             _header = h;
             Title = NiceTitle(h.Title);
             // The label can be vague ("THE LEGEND OF ZELDA"); Open-Mega's game list knows the game by its code,
@@ -150,6 +165,7 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
         try
         {
             if (!HasLabel || _snes != null != _link.IsSnesModule) { progress("Reading the label…"); await ReadLabel(ct); }
+            if (_flashCart != null) return FlashCartMessage;
             if (!HasLabel) return "The cartridge didn't read cleanly. Reseat it in the module and try again.";
 
             // Always from the cartridge itself; the saved copy is what the library plays. Same file name as the
@@ -179,6 +195,7 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
         try
         {
             if (!HasLabel || _snes != null != _link.IsSnesModule) { progress("Reading the label…"); await ReadLabel(ct); }
+            if (_flashCart != null) return FlashCartMessage;
             if (!HasLabel) return "The cartridge didn't read cleanly. Reseat it in the module and try again.";
             if (SavedCopyMatches()) return $"{Title} is already saved on this PC.";
 

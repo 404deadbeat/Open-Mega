@@ -31,6 +31,15 @@ public sealed class N64Rom
 
     public static N64Rom? TryParse(byte[] rom) => rom.Length >= 0x40 && IsZ64(rom) ? new N64Rom(rom) : null;
 
+    /// <summary>
+    /// The flash cart in the slot, when the cartridge's start isn't a game header but a flash cart's own start-up code:
+    /// "SummerCart64" (seen from the Remix's N64 module: its loader begins lui t2,0xB000 / lui t1,0xA400 / …), or null.
+    /// </summary>
+    public static string? FlashCartName(ReadOnlySpan<byte> start) =>
+        !IsZ64(start) && start.StartsWith(SummerCart64Start) ? "SummerCart64" : null;
+
+    private static readonly byte[] SummerCart64Start = Convert.FromHexString("3C0AB0003C09A400254B0FC0253D1FF08D5F0040AD3F0040");
+
     /// <summary>The boot code identifies the lockout chip, which decides the checksum seed.</summary>
     private static string? DetectCic(byte[] rom) => Crc32.HashToUInt32(rom.AsSpan(0x40, 0x1000 - 0x40)) switch
     {
