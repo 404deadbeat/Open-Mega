@@ -137,13 +137,13 @@ public partial class DashboardViewModel
                     catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                     {
                         lock (_lookedUp) _lookedUp.Remove(game.Id);
-                        await Task.Delay(TimeSpan.FromMinutes(1)); // offline, or Wikipedia wants a pause
+                        await Task.Delay(TimeSpan.FromSeconds(20)); // offline, or Wikipedia wants a pause
                         continue;
                     }
                     var text = result?.Text ?? "";
                     if (text.Length > 0) found++; else none++;
                     Avalonia.Threading.Dispatcher.UIThread.Post(() => SaveDescription(game, text, result?.Year));
-                    await Task.Delay(TimeSpan.FromSeconds(1));
+                    await Task.Delay(TimeSpan.FromMilliseconds(300));
                 }
                 Log($"Descriptions: background lookup done, {found} found, {none} with no article");
             }

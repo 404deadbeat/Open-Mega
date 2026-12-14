@@ -115,4 +115,5 @@ worth doing, now mainly for the cores O-Mega's player loads.
 16. **Descriptions in the background** (1.1.9.7): 20 s after start, DashboardViewModel.StartDescriptionSweep looks up
    every game without a description, one a second, while Game pictures is on and no game is playing (hacks, "ZZZ_UNK",
    PD, demos, multi-carts and bad dumps are skipped). Offline or rate-limited: waits a minute and moves on. Logged as
-   "Descriptions: …" in remix.log.
+   "Descriptions: …" in remix.log. 1.1.9.8: one Wikipedia request per game (search with the articles' openings), 0.3 s
+   apart; N64 cart headers are logged ("N64 cart header: …") to learn flash carts.

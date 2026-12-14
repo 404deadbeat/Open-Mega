@@ -113,6 +113,10 @@ public partial class CartridgeViewModel : ViewModelBase, IInputHandler
         else
         {
             var bytes = await Task.Run(() => _link.ReadCartridgeHeader(ct), ct);
+            // What the cart's header says, for carts O-Mega doesn't know yet (flash carts like the SummerCart64).
+            if (OperatingSystem.IsWindows())
+                OpenMega.Hardware.RemixLink.Log("N64 cart header: " + Convert.ToHexString(bytes, 0, Math.Min(0x40, bytes.Length))
+                    + " \"" + new string(bytes.Skip(0x20).Take(0x14).Select(b => b is >= 0x20 and < 0x7F ? (char)b : '.').ToArray()) + "\"");
             if (N64Rom.TryParse(bytes) is not { } h) return false;
             _header = h;
             Title = NiceTitle(h.Title);

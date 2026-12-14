@@ -46,42 +46,45 @@ public sealed partial class GameDescriptions(HttpClient? http = null)
         var words = GameDatabase.Words(plain).ToHashSet();
         if (words.Count == 0) return null;
 
-        var search = "https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=6&srsearch="
+        // One request: the search's best 6 articles with the opening of each (and whether it's a disambiguation page).
+        var search = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1"
+                     + "&generator=search&gsrlimit=6&prop=extracts%7Cpageprops&exintro=1&explaintext=1&exlimit=max&ppprop=disambiguation&gsrsearch="
                      + Uri.EscapeDataString($"{plain} {systemName} video game");
         using var results = JsonDocument.Parse(await GetAsync(search, ct));
-        if (!results.RootElement.TryGetProperty("query", out var q) || !q.TryGetProperty("search", out var hits)) return null;
+        if (!results.RootElement.TryGetProperty("query", out var q) || !q.TryGetProperty("pages", out var hits)) return null;
 
-        var pages = new List<string>();
+        var pages = new List<(string Title, string Extract, int Rank)>();
         foreach (var hit in hits.EnumerateArray())
         {
-            var page = hit.GetProperty("title").GetString() ?? "";
+            var page = hit.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
             if (page.StartsWith("List of", StringComparison.OrdinalIgnoreCase)) continue;
+            if (hit.TryGetProperty("pageprops", out var props) && props.TryGetProperty("disambiguation", out _)) continue;
             // The article must be about this game: its title has all the game's words (or most of the game's name, for long names).
             var pageWords = GameDatabase.Words(page).ToHashSet();
             if (pageWords.Count == 0 || !(words.IsSubsetOf(pageWords) || pageWords.IsSubsetOf(words) && pageWords.Count * 3 >= words.Count * 2)) continue;
-            pages.Add(page);
+            var extract = hit.TryGetProperty("extract", out var ex) ? ex.GetString() ?? "" : "";
+            var rank = hit.TryGetProperty("index", out var ix) && ix.TryGetInt32(out var i) ? i : 99;
+            pages.Add((page, extract, rank));
         }
         // "GoldenEye 007 (2010 video game)" is a remake, not the 1997 game: articles titled with another year go last
         // (still used for ports, like the 1999 N64 Command & Conquer, whose article is titled 1995).
         // An article named exactly like the game comes before "Super Mario 64 DS".
-        var ordered = pages.OrderBy(p => GameDatabase.Words(p).ToHashSet().SetEquals(words) ? 0 : 1)
-            .ThenBy(p => year != null && Regex.Match(p, @"\((\d{4})[^)]*\)") is { Success: true } py && int.Parse(py.Groups[1].Value) != year ? 1 : 0).Take(4);
+        var ordered = pages.OrderBy(p => GameDatabase.Words(p.Title).ToHashSet().SetEquals(words) ? 0 : 1)
+            .ThenBy(p => year != null && Regex.Match(p.Title, @"\((\d{4})[^)]*\)") is { Success: true } py && int.Parse(py.Groups[1].Value) != year ? 1 : 0)
+            .ThenBy(p => p.Rank).Take(4);
 
         Found? fallback = null;
-        foreach (var page in ordered)
+        foreach (var (page, lead, _) in ordered)
         {
-            var summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/" + Uri.EscapeDataString(page.Replace(' ', '_'));
-            using var summary = JsonDocument.Parse(await GetAsync(summaryUrl, ct));
-            var root = summary.RootElement;
-            if (root.TryGetProperty("type", out var type) && type.GetString() == "disambiguation") continue;
-            if (!root.TryGetProperty("extract", out var ex) || ex.GetString() is not { Length: > 40 } extract) continue;
-            if (!extract.Contains("game", StringComparison.OrdinalIgnoreCase)) continue;
+            // The article's first paragraph, as Wikipedia's page summaries give it.
+            var extract = lead.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+            if (extract.Length <= 40 || !extract.Contains("game", StringComparison.OrdinalIgnoreCase)) continue;
             // Not the article about a whole series ("… is a real-time strategy video game franchise").
             var first = extract.Split(". ", 2)[0];
             if (first.Contains("franchise", StringComparison.OrdinalIgnoreCase) || first.Contains("series of", StringComparison.OrdinalIgnoreCase)) continue;
             var found = new Found(Shorten(extract), FirstYear(extract), page);
             // The article about this release mentions its system (or its year).
-            if (extract.Contains(systemName, StringComparison.OrdinalIgnoreCase) || year != null && extract.Contains(year.ToString()!)) return found;
+            if (lead.Contains(systemName, StringComparison.OrdinalIgnoreCase) || year != null && lead.Contains(year.ToString()!)) return found;
             if (!strict) fallback ??= found;
         }
         return fallback;
