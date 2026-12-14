@@ -144,6 +144,37 @@ if (mode == "reach")
     }
 }
 
+if (mode == "sweep")
+{
+    // sweep <prefix hex> [suffix hex]: sends prefix + v + suffix for v = 00..FF. Logs every answer and any port A data,
+    // then a per-answer summary so values that behave differently stand out.
+    var prefix = Convert.FromHexString(args[1]);
+    var suffix = args.Length > 2 ? Convert.FromHexString(args[2]) : [];
+    var d = Data();
+    var byReply = new Dictionary<string, List<int>>();
+    for (var v = 0; v < 256; v++)
+    {
+        d.DiscardInBuffer();
+        Send([.. prefix, (byte)v, .. suffix]);
+        var r = Listen(600, $"{Convert.ToHexString(prefix)}{v:X2}");
+        var portA = d.BytesToRead;
+        var key = Convert.ToHexString(r) + (portA > 0 ? $" +portA {portA}" : "");
+        if (portA > 0) { var b = new byte[portA]; d.Read(b, 0, portA); Log($"!! port A after {v:X2}: {Convert.ToHexString(b.AsSpan(0, Math.Min(32, portA)))}"); }
+        if (!byReply.TryGetValue(key, out var list)) byReply[key] = list = [];
+        list.Add(v);
+        if (!Alive())
+        {
+            Log($"!! no sync after {v:X2}; feeding 00");
+            var ok = false;
+            for (var f = 0; f < 300 && !ok; f++) { Send(0x00); if (f % 8 == 7) ok = Alive(); }
+            if (!ok) { Log("!! Remix stopped answering; stopping"); break; }
+        }
+    }
+    Log($"== summary for {Convert.ToHexString(prefix)} xx {Convert.ToHexString(suffix)}");
+    foreach (var (reply, values) in byReply.OrderByDescending(kv => kv.Value.Count))
+        Log($"   {values.Count,3} values -> '{reply}' |{Printable(Convert.FromHexString(reply.Split(' ')[0]))}| : {(values.Count > 24 ? string.Join(",", values.Take(24).Select(x => x.ToString("X2"))) + ",..." : string.Join(",", values.Select(x => x.ToString("X2"))))}");
+}
+
 if (mode == "ports")
 {
     // Starts the data chip (02 01 + hello on port A), then lists every FTDI interface and probes B..G: listen, send the
@@ -337,10 +368,10 @@ if (mode == "argcount")
     // Sends the opcode, then 00 bytes one at a time until the Remix answers: shows how many argument bytes it takes.
     foreach (var opText in args.Skip(1))
     {
-        var op = Convert.ToByte(opText, 16);
+        var opBytes = Convert.FromHexString(opText); var op = opBytes[^1];
         var filler = (byte)0x00;
-        Log($"== argcount {op:X2}");
-        Send(op);
+        Log($"== argcount {opText}");
+        Send(opBytes);
         var r = Listen(500, "op");
         var n = 0;
         while (r.Length == 0 && n < 600)
