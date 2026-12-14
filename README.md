@@ -9,6 +9,24 @@ USB hardware.
 
 It is a free hobby project, built with C# / .NET, Avalonia and SQLite.
 
+![The Open-Mega home screen: a library of systems, with a cartridge in the USB module shown at the top](docs/screenshots/home.png)
+
+## Open by design, not locked in
+
+Open-Mega is built so that your hardware and your emulators stay yours.
+
+- **Open use of Modules and Loader devices.** USB modules and loader devices (cartridge modules, controller ports,
+  disc drives and cartridge readers) work with Open-Mega directly. You aren't tied to the maker's own app or
+  ecosystem to use something you own. Open-Mega only sends the read commands those devices already use, and it
+  never writes to a cartridge or touches a device's firmware.
+- **Use any emulator you like, at your own discretion.** The 17 built-in cores are a convenience, not a
+  requirement. In **Settings → Emulators** you can add any emulator program, choose which systems it plays, and
+  decide which one wins when two play the same system. You can also point Open-Mega at your own RetroArch and its
+  cores, or switch a system back to RetroArch at any time.
+- **Your files stay where they are.** Open-Mega scans your folders and never moves or changes your games.
+- **No protection is bypassed.** Open-Mega doesn't decrypt anything or get around copy protection. It plays games
+  and reads cartridges and discs you own.
+
 ## Download
 
 Get the latest build from the **[Releases](../../releases)** page. It is self-contained: unzip it, run
