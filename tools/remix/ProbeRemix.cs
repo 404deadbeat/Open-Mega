@@ -144,6 +144,50 @@ if (mode == "reach")
     }
 }
 
+if (mode == "ops")
+{
+    // Single-byte opcode scan over a range: ops <from> <to> (hex). Reports only answers other than "Command Error".
+    var from = Convert.ToInt32(args[1], 16); var to = Convert.ToInt32(args[2], 16);
+    for (var op = from; op <= to; op++)
+    {
+        var b = (byte)op;
+        if (b is 0x02 or 0x04 or 0x05 or 0x0A) continue;
+        Send(b);
+        var r = Listen(500, b.ToString("X2"));
+        var err = Encoding.ASCII.GetString(r).Contains("Command Error");
+        if (!err) Log($"!! {b:X2} answered: {Convert.ToHexString(r)} |{Printable(r)}|");
+        if (!Alive())
+        {
+            Log($"!! no sync after {b:X2}; feeding 00");
+            var ok = false;
+            for (var f = 0; f < 64 && !ok; f++) { Send(0x00); ok = Alive(); }
+            if (!ok) { Log("!! Remix stopped answering; stopping"); break; }
+        }
+    }
+}
+
+if (mode == "two")
+{
+    // 02 xx for the given values: logs the Remix's text and any USB devices that appear or go.
+    static string Devices() => string.Join(",", SerialPort.GetPortNames().OrderBy(p => p));
+    foreach (var v in args.Skip(1).Select(s => Convert.ToByte(s, 16)))
+    {
+        var before = Devices();
+        Log($"== 02 {v:X2} (ports {before})");
+        Send(0x02, v);
+        Listen(1200, $"02{v:X2}");
+        var after = Devices();
+        if (after != before) Log($"!! ports changed: {before} -> {after}");
+        if (!Alive())
+        {
+            Log($"!! no sync after 02 {v:X2}; feeding 00");
+            var ok = false;
+            for (var f = 0; f < 64 && !ok; f++) { Send(0x00); ok = Alive(); }
+            if (!ok) { Log("!! Remix stopped answering; stopping"); break; }
+        }
+    }
+}
+
 if (mode == "sramwrite")
 {
     // The user allowed writing to this Ocarina of Time cart's save (2026-12-13). Target: 0x08007F00, past OoT's six
