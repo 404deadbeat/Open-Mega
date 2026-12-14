@@ -284,7 +284,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     [ObservableProperty] public partial string HeroTag { get; set; } = "";
     [ObservableProperty] public partial bool HasHeroTag { get; set; }
     [ObservableProperty] public partial IBrush HeroTagBrush { get; set; } = Brushes.Transparent;
-    [ObservableProperty] public partial string HeroTitle { get; set; } = "Checking the Remix…";
+    [ObservableProperty] public partial string HeroTitle { get; set; } = "Checking the Module Loader…";
     [ObservableProperty] public partial string HeroSubtitle { get; set; } = "";
     [ObservableProperty] public partial IBrush HeroBrush { get; set; } = new SolidColorBrush(Color.Parse("#101217"));
     [ObservableProperty] public partial bool HeroHasGame { get; set; }
@@ -550,7 +550,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         var oldCart = _cart;
         _cart = remix.Cartridge;
         if (_cart is { } c && (oldCart is null || oldCart.ModuleType != c.ModuleType))
-            ShowStatus($"{c.ModuleName ?? "Element Module"} ({c.ModuleType}) detected");
+            ShowStatus($"{c.ModuleName ?? "Cart module"} ({c.ModuleType}) detected");
         else if (_cart is { CartridgeInserted: true } && oldCart is { CartridgeInserted: false })
         {
             ShowStatus($"{_cart.ModuleType} cartridge inserted");
@@ -730,14 +730,14 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         else if (RemixExtensionPolymegaRunning())
         {
             ClearHero("");
-            HeroTitle = "Remix in use";
-            HeroSubtitle = "Another app is using the Remix right now. Close it and O-Mega reconnects.";
+            HeroTitle = "Module Loader in use";
+            HeroSubtitle = "Another app is using the Module Loader right now. Close it and O-Mega reconnects.";
         }
         else if (disc && _disc is null)
         {
             ClearHero("DISC DRIVE");
             HeroTitle = "No disc";
-            HeroSubtitle = "Put a game disc in the Remix drive.";
+            HeroSubtitle = "Put a game disc in the drive.";
         }
         else if (disc && _disc is { } d)
         {
@@ -789,7 +789,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             ClearHero("CART MODULE");
             HeroTitle = "No cart module";
-            HeroSubtitle = "Attach a cart module to the Remix to play cartridges.";
+            HeroSubtitle = "Attach a cart module to the Module Loader to play cartridges.";
         }
     }
 

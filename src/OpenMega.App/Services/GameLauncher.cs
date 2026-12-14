@@ -576,7 +576,7 @@ public sealed class GameLauncher : IDisposable
 
         var o = new Dictionary<string, string>
         {
-            // Remix controllers and the in-game menu's commands.
+            // Module Loader controllers and the in-game menu's commands.
             ["network_remote_enable"] = "true",
             ["network_remote_base_port"] = RetroArchRemote.BasePort.ToString(),
             ["network_cmd_enable"] = "true",
@@ -615,7 +615,7 @@ public sealed class GameLauncher : IDisposable
             // Cheats chosen on the Start screen: RetroArch loads cheats\<core>\<game>.cht by itself.
             ["apply_cheats_after_load"] = "true",
         };
-        // Remix controllers come in through RetroArch's network remote, one player each. Only the
+        // Module Loader controllers come in through RetroArch's network remote, one player each. Only the
         // players that have one listen to it; the rest are left to the PC's own controllers.
         _remixPlayers = _remix is { IsOpen: true } ? Math.Min(4, _remix.ConnectedPorts.Count) : 0;
         o["network_remote_enable"] = _remixPlayers > 0 ? "true" : "false";
@@ -648,7 +648,7 @@ public sealed class GameLauncher : IDisposable
                     o[$"input_player{p}_joypad_index"] = (p <= slots.Count ? slots[p - 1] : 15).ToString();
                 pads.StartRouting(() => _remix?.ConnectedPorts.Count ?? 0, () => MenuOpen || !IsPlaying);
                 RemixLink.Log($"Game controllers: {count} virtual Xbox 360 (XInput {string.Join(", ", slots)}); "
-                              + $"{_remix!.ConnectedPorts.Count} Remix pad(s) first, then PC controller(s) at XInput {string.Join(", ", pcPads)}");
+                              + $"{_remix!.ConnectedPorts.Count} Module Loader pad(s) first, then PC controller(s) at XInput {string.Join(", ", pcPads)}");
             }
             else pads.Disconnect();
         }
@@ -703,7 +703,7 @@ public sealed class GameLauncher : IDisposable
 
     private static void TryDelete(string path) { try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
-    // ───────────── Remix controllers → RetroArch ─────────────
+    // ───────────── Module Loader controllers → RetroArch ─────────────
 
     /// <summary>How many players the running game takes from the Remix (set when it starts).</summary>
     private int _remixPlayers;
@@ -783,7 +783,7 @@ public sealed class GameLauncher : IDisposable
         _virtualTried = false;
     }
 
-    /// <summary>Whether the running game gets Remix controllers as virtual controllers.</summary>
+    /// <summary>Whether the running game gets Module Loader controllers as virtual controllers.</summary>
     public bool UsingVirtualPads => _usingVirtual && IsPlaying;
 
     /// <summary>The XInput slots the virtual controllers hold (O-Mega's own menus ignore them: the Remix pads already count).</summary>

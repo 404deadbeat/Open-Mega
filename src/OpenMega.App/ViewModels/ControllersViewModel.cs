@@ -87,15 +87,15 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
         var pc = _pad.ReadForGame(withExternal: false).Where(p => p.Slot >= 0)
             .Select(p => (ControllerProfiles.PcId(p.Slot), false, GamepadInput.IsGamepad(p.Slot) ? "Xbox-style controller" : "Controller", $"USB or Bluetooth · Windows controller {p.Slot + 1}"));
         var remix = _remixPads()
-            .Select(s => (ControllerProfiles.RemixId(s.Port), true, s.IsSnes ? "SNES controller" : "N64 controller", $"Remix module · port {s.Port}"));
+            .Select(s => (ControllerProfiles.RemixId(s.Port), true, s.IsSnes ? "SNES controller" : "N64 controller", $"Module Loader · port {s.Port}"));
         if (Environment.GetEnvironmentVariable("OPENMEGA_TEST_PADS") == "1") // screenshots on a PC with none plugged in
         {
             if (!pc.Any(p => p.Item1 == ControllerProfiles.PcId(0)))
                 pc = pc.Append((ControllerProfiles.PcId(0), false, "Xbox-style controller", "USB or Bluetooth · Windows controller 1"));
             if (!pc.Any(p => p.Item1 == ControllerProfiles.PcId(1)))
                 pc = pc.Append((ControllerProfiles.PcId(1), false, "Controller", "USB or Bluetooth · Windows controller 2"));
-            remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Remix module · port 1"))
-                .Append((ControllerProfiles.RemixId(2), true, "SNES controller", "Remix module · port 2"));
+            remix = remix.Append((ControllerProfiles.RemixId(1), true, "N64 controller", "Module Loader · port 1"))
+                .Append((ControllerProfiles.RemixId(2), true, "SNES controller", "Module Loader · port 2"));
         }
         return [.. _profiles.RemixFirst ? remix.Concat(pc) : pc.Concat(remix)];
     }
@@ -127,7 +127,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             {
                 Section = "PLUGGED IN",
                 Title = "No controllers plugged in",
-                Hint = "Plug in a USB controller, pair a Bluetooth one, or plug a controller into the Remix module. It shows here right away.",
+                Hint = "Plug in a USB controller, pair a Bluetooth one, or plug a controller into the Module Loader. It shows here right away.",
             });
         for (var i = 0; i < plugged.Count; i++)
         {
@@ -150,8 +150,8 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
                 Id = "order",
                 Section = "PLAYER ORDER",
                 Title = "Player 1 is",
-                Hint = "Which controllers count first when both the Remix and the PC have some plugged in.",
-                Value = _profiles.RemixFirst ? "The Remix's controllers" : "The PC's controllers",
+                Hint = "Which controllers count first when both the Module Loader and the PC have some plugged in.",
+                Value = _profiles.RemixFirst ? "The Module Loader's controllers" : "The PC's controllers",
             });
         var again = focusedId is null ? -1 : Rows.ToList().FindIndex(r => r.Id == focusedId);
         FocusIndex = again >= 0 ? again : Math.Min(FocusIndex, Rows.Count - 1);
@@ -207,7 +207,7 @@ public partial class ControllersViewModel : ViewModelBase, IInputHandler
             _profiles.RemixFirst = !_profiles.RemixFirst;
             Rebuild();
             FocusIndex = Rows.Count - 1;
-            Message = _profiles.RemixFirst ? "The Remix's controllers are now the first players." : "The PC's controllers are now the first players.";
+            Message = _profiles.RemixFirst ? "The Module Loader's controllers are now the first players." : "The PC's controllers are now the first players.";
             return;
         }
         if (row.IsController) { Stop(); SetupRequested?.Invoke(row); }

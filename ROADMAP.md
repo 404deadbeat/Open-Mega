@@ -126,6 +126,9 @@ worth doing, now mainly for the cores O-Mega's player loads.
 19. **SummerCart64 box art** (1.1.9.11): an original cover (Assets/Boxart/SummerCart64.png, drawn by
    tools/art/SummerCart64.ps1; no Nintendo marks) shown behind the dashboard hero when one is in the slot. 1.1.9.12: redrawn
    as an N64-era box (black left band, blocky 3D SC logo with 64 box, the purple cart in the art).
+20. **No company names on screen** (1.1.9.13): the Settings, Add Games, Controllers, Controls, USB Hardware, Library and
+   cartridge texts say "Module Loader", "cart module" and "the drive" instead of the maker's product names. Code names
+   (RemixLink, RemixExtension) and the check for the maker's own app (by process name) are unchanged.
 
 ## Waiting on hardware
 

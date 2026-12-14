@@ -24,7 +24,7 @@ public partial class LibraryViewModel(ILibraryRepository library) : ViewModelBas
     [ObservableProperty] public partial string ResultText { get; set; } = "";
     [ObservableProperty] public partial bool HasDisc { get; set; }
     [ObservableProperty] public partial bool CanAddDisc { get; set; }
-    [ObservableProperty] public partial string DiscText { get; set; } = "No disc in the Remix drive.";
+    [ObservableProperty] public partial string DiscText { get; set; } = "No disc in the drive.";
 
     public event Action? BackRequested;
     /// <summary>Raised after games were added; the argument is how many.</summary>
@@ -106,7 +106,7 @@ public partial class LibraryViewModel(ILibraryRepository library) : ViewModelBas
         CanAddDisc = _disc?.SystemId != null;
         DiscText = _disc switch
         {
-            null => "No disc in the Remix drive.",
+            null => "No disc in the drive.",
             { SystemId: null } d => $"{d.Title ?? d.VolumeLabel ?? "Disc"} · {d.SystemName}. Not a supported game disc.",
             var d => $"{d.Title ?? d.VolumeLabel} · {d.SystemName}{(d.ProductCode is { } p ? " · " + p : "")}",
         };
@@ -166,10 +166,10 @@ public partial class LibraryViewModel(ILibraryRepository library) : ViewModelBas
             Title = d.Title ?? d.VolumeLabel ?? "Untitled disc",
             SystemId = sys,
             FilePath = $"remix-disc://{sys}/{id}",
-            Description = $"Physical disc · {d.SystemName}{(d.ProductCode is { } p ? " · " + p : "")}. Plays from the Remix drive once emulator integration lands.",
+            Description = $"Physical disc · {d.SystemName}{(d.ProductCode is { } p ? " · " + p : "")}. Plays from the drive once emulator integration lands.",
         }]);
         if (added > 0) library.RemoveDemoGames();
-        ResultText = added > 0 ? $"Added “{d.Title}” from the Remix drive." : $"“{d.Title}” is already in your library.";
+        ResultText = added > 0 ? $"Added “{d.Title}” from the drive." : $"“{d.Title}” is already in your library.";
         if (added > 0) LibraryChanged?.Invoke(added);
     }
 

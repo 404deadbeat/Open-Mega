@@ -57,15 +57,15 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _controls = new("CONTROLS", "Controller & keyboard", "Controllers, Swap A/B and keyboard keys.", () => OpenScreenRequested?.Invoke("controls"));
         _emulators = new("", "Emulators", "Add any emulator and choose which systems it plays.", () => OpenScreenRequested?.Invoke("emulators"));
         _remix = new("USB HARDWARE", "Module loader", "Use a cart module & its controller ports. Pauses while any other controlled app is open.", ToggleRemix);
-        _padMethod = new("", "Remix controllers in games",
-            "Virtual (needs ViGEmBus) lets your PC controllers take over when Remix pads unplug.",
+        _padMethod = new("", "Module Loader controllers in games",
+            "Virtual (needs ViGEmBus) lets your PC controllers take over when Module Loader pads unplug.",
             TogglePadMethod);
         _fullscreen = new("DISPLAY", "Full screen", "Fill the whole screen. F11 also switches this.", ToggleFullscreen);
         _screen = new("", "Screen", "Which monitor O-Mega shows on.", () => OpenPicker(PickScreen));
         _resolution = new("", "Resolution", "In full screen, the resolution the screen switches to. In a window, the window's size.", () => OpenPicker(PickResolution));
         _intro = new("", "Intro", "Play the O-Mega intro when the app opens. Any button skips it.", ToggleIntro);
         _clock = new("", "24-hour clock", "Show the time as 14:30 instead of 2:30 PM.", ToggleClock);
-        _art = new("", "Game pictures", "Show a picture of the game in the Remix. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
+        _art = new("", "Game pictures", "Show a picture of the game in the Module Loader. Downloads it once from the free libretro-thumbnails collection.", ToggleArt);
         _folders = new("LIBRARY", "Game folders", "Add or rescan folders of games.", () => OpenScreenRequested?.Invoke("addgames"));
         _bios = new("", "BIOS folder", "Drop your own BIOS files into each system's folder. Opens in File Explorer.", OpenBiosFolder);
         _rescanArt = new("", "Rescan box art", "Look again online for games that have no picture. Add one by hand with Y on a game.", RescanArt);
@@ -73,7 +73,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         _data = new("STORAGE", "Data folder", "Your library, settings, saves and profiles. Opens in File Explorer.", OpenDataFolder);
         foreach (var r in new[] { _controls, _emulators, _remix, _padMethod, _fullscreen, _screen, _resolution, _intro, _clock, _art, _folders, _bios, _rescanArt, _demo, _data }) Rows.Add(r);
 
-        AboutText = $"{Services.AppVersion.Display}  ·  Works offline (game pictures download when on)  ·  Polymega Remix: modules, controller ports and discs";
+        AboutText = $"{Services.AppVersion.Display}  ·  Works offline (game pictures download when on)  ·  Module Loader: modules, controller ports and discs";
         Refresh();
     }
 
@@ -145,8 +145,8 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var virtualOn = VirtualWanted && !installed || !VirtualWanted;
         _settings.Set(ISettingsStore.GlobalScope, Services.GameLauncher.PadMethodKey, virtualOn ? "virtual" : "network");
         RefreshPadMethod();
-        if (!virtualOn) { Message = "Remix controllers will use the built-in way (no driver) from the next game."; return; }
-        if (installed) { Message = "Remix controllers will be virtual Xbox 360 controllers from the next game."; return; }
+        if (!virtualOn) { Message = "Module Loader controllers will use the built-in way (no driver) from the next game."; return; }
+        if (installed) { Message = "Module Loader controllers will be virtual Xbox 360 controllers from the next game."; return; }
         if (InstallDriver is null)
         {
             Message = "Virtual controllers need the ViGEmBus driver. Until it's installed, games use the built-in way.";
@@ -158,7 +158,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         {
             var error = await InstallDriver();
             RefreshPadMethod();
-            Message = error ?? "Controller driver installed. Remix controllers are virtual Xbox 360 controllers from the next game.";
+            Message = error ?? "Controller driver installed. Module Loader controllers are virtual Xbox 360 controllers from the next game.";
         }
         finally { _installing = false; }
     }
@@ -168,7 +168,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var on = !RemixLink;
         _settings.Set(ISettingsStore.GlobalScope, RemixLinkKey, on ? "true" : "false");
         _remix.Value = on ? "On" : "Off";
-        Message = on ? "O-Mega will connect to the Remix in a few seconds." : "O-Mega has let go of the Remix.";
+        Message = on ? "O-Mega will connect to the Module Loader in a few seconds." : "O-Mega has let go of the Module Loader.";
         RemixLinkChanged?.Invoke(on);
     }
 
@@ -185,7 +185,7 @@ public partial class SettingsViewModel : ViewModelBase, IInputHandler
         var on = !ArtOn;
         _settings.Set(ISettingsStore.GlobalScope, ArtKey, on ? "true" : "false");
         _art.Value = on ? "On" : "Off";
-        Message = on ? "Pictures of games in the Remix will be downloaded when needed." : "O-Mega won't download pictures. Ones already downloaded still show.";
+        Message = on ? "Pictures of games in the Module Loader will be downloaded when needed." : "O-Mega won't download pictures. Ones already downloaded still show.";
     }
 
     private void ToggleIntro()

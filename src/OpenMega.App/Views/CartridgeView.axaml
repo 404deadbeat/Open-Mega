@@ -10,7 +10,7 @@
         <c:OpenMegaLogo Height="64" HorizontalAlignment="Left" />
 
         <StackPanel Grid.Row="1" Margin="0,30,0,24" Spacing="6">
-            <TextBlock Text="IN THE REMIX" FontSize="13" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
+            <TextBlock Text="IN THE MODULE LOADER" FontSize="13" FontWeight="Bold" LetterSpacing="2" Foreground="{StaticResource OmTextDim}" />
             <TextBlock Text="{Binding Title}" FontSize="44" FontWeight="Bold" />
             <TextBlock Text="{Binding Subtitle}" FontSize="17" Foreground="{StaticResource OmTextMuted}" />
         </StackPanel>

@@ -66,14 +66,14 @@
                     </StackPanel>
                 </Border>
                 <TextBlock FontSize="13" Foreground="{StaticResource OmTextDim}" TextWrapping="Wrap"
-                           Text="Recognised: NES, SNES, N64, Game Boy / Color / Advance, Genesis and 32X (.bin too), Master System, TurboGrafx-16, Atari 2600, GameCube (.iso, .rvz), Dreamcast (.gdi, .cdi), plus .zip files containing those. Not read: .7z and .rar archives (unpack them first), and PlayStation / Saturn / Sega CD .cue images, which the Remix disc drive adds instead." />
+                           Text="Recognised: NES, SNES, N64, Game Boy / Color / Advance, Genesis and 32X (.bin too), Master System, TurboGrafx-16, Atari 2600, GameCube (.iso, .rvz), Dreamcast (.gdi, .cdi), plus .zip files containing those. Not read: .7z and .rar archives (unpack them first), and PlayStation / Saturn / Sega CD .cue images, which the disc drive adds instead." />
             </StackPanel>
 
             <!-- Remix disc -->
             <Border Grid.Column="2" Background="{StaticResource OmSurface}" CornerRadius="16" Padding="28,24" VerticalAlignment="Top"
                     BorderBrush="{StaticResource OmStroke}" BorderThickness="1">
                 <StackPanel Spacing="14">
-                    <TextBlock Text="Disc in the Remix" FontSize="24" FontWeight="Bold" />
+                    <TextBlock Text="Disc in the drive" FontSize="24" FontWeight="Bold" />
                     <TextBlock Text="{Binding DiscText}" FontSize="16" Foreground="{StaticResource OmTextMuted}" TextWrapping="Wrap" />
                     <Button Classes="action" Command="{Binding AddDiscCommand}" IsEnabled="{Binding CanAddDisc}" HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -91,7 +91,7 @@
             <StackPanel Orientation="Horizontal">
                 <Border Classes="glyph"><TextBlock Text="A" /></Border><TextBlock Classes="hint" Text="Choose &#183; Rescan" />
                 <Border Classes="glyph"><TextBlock Text="Y" /></Border><TextBlock Classes="hint" Text="Remove folder" />
-                <Border Classes="glyph"><TextBlock Text="X" /></Border><TextBlock Classes="hint" Text="Add Remix disc" />
+                <Border Classes="glyph"><TextBlock Text="X" /></Border><TextBlock Classes="hint" Text="Add disc" />
                 <Border Classes="glyph"><TextBlock Text="↑↓" /></Border><TextBlock Classes="hint" Text="Move" />
                 <Border Classes="glyph"><TextBlock Text="B" /></Border><TextBlock Classes="hint" Text="Back" />
             </StackPanel>

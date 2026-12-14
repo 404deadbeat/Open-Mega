@@ -87,7 +87,7 @@ public sealed partial class RemixExtension : IHardwareExtension
         var (moduleSystem, moduleName) = RemixLink.DescribeModule(Link.ModuleType);
         string linkDetail;
         bool linkOk = Link.IsOpen && Link.ModuleType != null;
-        if (polymega) linkDetail = "The Polymega app is using the Remix. O-Mega reconnects when it closes.";
+        if (polymega) linkDetail = "Another app is using the Module Loader. O-Mega reconnects when it closes.";
         else if (!_linkEnabled()) linkDetail = "Off. Turn on “Module loader” in Settings to use modules and controller ports.";
         else if (!connected) linkDetail = "Not connected";
         else if (Link.ModuleType is { } mt)
@@ -100,7 +100,7 @@ public sealed partial class RemixExtension : IHardwareExtension
             : Link.IsOpen ? "No controller plugged in" : "—";
         var components = new List<HardwareComponent>
         {
-            new("Remix USB hub", remixHub != null ? "Detected" : "Not detected. Check the USB cable and power.", remixHub != null),
+            new("USB hub", remixHub != null ? "Detected" : "Not detected. Check the USB cable and power.", remixHub != null),
             new("Serial controller",
                 ft232 != null ? $"FTDI FT232R · {(ft232Ports.Length > 0 ? ft232Ports : "no COM port")} · serial {ft232.Id[Ft232Prefix.Length..]}" : "Not detected",
                 ft232 != null),
@@ -113,7 +113,7 @@ public sealed partial class RemixExtension : IHardwareExtension
                 drive is null ? "Not detected"
                     : $"{drive.Name.Replace(" USB Device", "")} · {drive.Letter ?? "no letter"} · {(drive.MediaLoaded ? "disc inserted" : "empty")}",
                 drive != null),
-            new("Element Module", linkDetail, linkOk),
+            new("Cart module", linkDetail, linkOk),
             new("Module controller ports", pads, Link.IsOpen && Link.ConnectedPorts.Count > 0),
         };
 

@@ -42,7 +42,7 @@ public partial class ControlsViewModel : ViewModelBase, IInputHandler
 
         _remixPads = remixPads ?? (() => 0);
         _controller = new("CONTROLLER", "PC controllers", "Xbox-style (XInput) controllers over Bluetooth or USB. A select · B back · Y favorite · LB/RB sections · Start hardware · View add games.");
-        _remix = new("", "Remix module controllers", "Controllers plugged into the Element Module. N64: A select · B back · Z favorite · L/R sections · Start hardware · D-pad or stick to move.");
+        _remix = new("", "Module Loader controllers", "Controllers plugged into the cart module. N64: A select · B back · Z favorite · L/R sections · Start hardware · D-pad or stick to move.");
         _swap = new("", "Swap A and B", "Use Nintendo-style buttons: B selects, A goes back.");
         Rows.Add(_controller);
         Rows.Add(_remix);

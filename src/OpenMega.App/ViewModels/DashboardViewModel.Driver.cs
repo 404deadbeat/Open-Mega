@@ -23,10 +23,10 @@ public partial class DashboardViewModel
         _askingEject = false;
         GameOptionsTitle = "Install the controller driver (ViGEmBus)?";
         _stickyNote = "ViGEmBus is a free, open-source Windows driver that comes with O-Mega. It lets O-Mega show the "
-                      + "controllers plugged into your Remix to other programs as ordinary Xbox controllers.\n\n"
+                      + "controllers plugged into your Module Loader to other programs as ordinary Xbox controllers.\n\n"
                       + "You only need it for games that run outside O-Mega's own player, in RetroArch or xemu: there it means "
-                      + "less lag, and your PC controller takes over when a Remix controller is unplugged. Games in O-Mega's "
-                      + "player don't need it, and without it RetroArch games still get Remix controllers another way.\n\n"
+                      + "less lag, and your PC controller takes over when a Module Loader controller is unplugged. Games in O-Mega's "
+                      + "player don't need it, and without it RetroArch games still get Module Loader controllers another way.\n\n"
                       + "Installing asks Windows for permission once. You can install it later in Settings, and remove it "
                       + "from Windows' Installed apps list.";
         GameOptionsNote = _stickyNote;
@@ -37,7 +37,7 @@ public partial class DashboardViewModel
         {
             NeverOfferDriver?.Invoke();
             CloseGameOptions();
-            ShowStatus("OK. Settings → Remix controllers in games can install it any time.");
+            ShowStatus("OK. Settings → Module Loader controllers in games can install it any time.");
         }));
         GameOptionIndex = -1;
         GameOptionIndex = 0;
@@ -56,7 +56,7 @@ public partial class DashboardViewModel
         {
             var error = await InstallControllerDriver();
             CloseGameOptions();
-            ShowStatus(error ?? "Controller driver installed. Remix controllers are virtual Xbox controllers from the next game.");
+            ShowStatus(error ?? "Controller driver installed. Module Loader controllers are virtual Xbox controllers from the next game.");
         }
         finally { _installingDriver = false; }
     }
