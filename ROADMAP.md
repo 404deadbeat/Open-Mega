@@ -120,3 +120,6 @@ worth doing, now mainly for the cores O-Mega's player loads.
 17. **Flash carts** (1.1.9.9): a SummerCart64 in the N64 module doesn't answer with a game header but with its loader
    (3C0AB000 3C09A400 …, read with the same observed header read). N64Rom.FlashCartName recognises it; the dashboard
    shows "SummerCart64", and Play / Save say its games are on its SD card. Nothing is sent to or written to the cart.
+18. **Own names for the USB devices** (1.1.9.10): the Remix shows as "Module Loader", an SN/GB Operator as "Operator
+   Loader"; on-screen texts no longer name Polymega or Epilogue. The Module Loader's card has a second panel, "CARTRIDGE
+   IN MODULE", under the disc one (Dashboard.CartGameChanged → HardwareCenterViewModel.SetCartGame).

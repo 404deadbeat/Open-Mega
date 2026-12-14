@@ -305,6 +305,9 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
     /// <summary>Finds pictures of games; null when picture downloads are off.</summary>
     public Func<OpenMega.Core.Artwork.GameArt?>? Art { get; set; }
     private (string Title, string? Code)? _cartGame;
+
+    /// <summary>The cartridge in the module was identified (or taken out: null), for the USB Hardware page.</summary>
+    public event Action<(string Title, string? Code)?>? CartGameChanged;
     private string? _artFor;
     private CancellationTokenSource? _identifyCts;
     [ObservableProperty] public partial IBrush RemixDotBrush { get; set; } = new SolidColorBrush(Color.Parse("#5C6272"));
@@ -560,7 +563,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         }
 
         UpdateModuleText();
-        if (_cart is not { CartridgeInserted: true }) { _cartGame = null; _identifyCts?.Cancel(); }
+        if (_cart is not { CartridgeInserted: true }) { if (_cartGame != null) CartGameChanged?.Invoke(null); _cartGame = null; _identifyCts?.Cancel(); }
         else if (oldCart is not { CartridgeInserted: true } || _cart.ModuleType != oldCart.ModuleType) _ = IdentifyAsync(_cart);
         ApplyHero();
     }
@@ -655,6 +658,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
             Trace($"identify cart: {game?.Title ?? "(no label)"}");
             if (cts.IsCancellationRequested || _cart is not { CartridgeInserted: true }) return;
             _cartGame = game;
+            CartGameChanged?.Invoke(game);
             if (game is { } g) ShowStatus($"Cartridge: {g.Title}");
             ApplyHero();
         }
@@ -714,7 +718,7 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         {
             ClearHero("");
             HeroTitle = "No module loaded";
-            HeroSubtitle = "Connect the Polymega Remix or an Epilogue Operator over USB to play games from it.";
+            HeroSubtitle = "Connect the Module Loader or an Operator Loader over USB to play games from it.";
         }
         else if (RemixExtensionPolymegaRunning())
         {

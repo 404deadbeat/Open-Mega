@@ -118,6 +118,7 @@ public partial class MainViewModel : ViewModelBase
         dashboard.TileArt = tileArt;
         dashboard.GameDatabaseFile = f => Launcher.RetroArchDatabase(f);
         dashboard.AllowLookups = () => Settings.ArtOn;
+        dashboard.CartGameChanged += g => Hardware.SetCartGame(g);
         dashboard.BiosFolder = () => Launcher?.SystemFolder();
         dashboard.BiosDropFolder = id => BiosFiles.FolderFor(dataRoot, id);
         Settings.RescanArtRequested = () => { var n = tileArt.RescanMissing(); dashboard.ReloadPictures(); return n; };

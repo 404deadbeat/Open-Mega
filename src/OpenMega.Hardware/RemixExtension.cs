@@ -31,7 +31,7 @@ public sealed partial class RemixExtension : IHardwareExtension
     private const string Ft930Prefix = @"USB\VID_0403&PID_603A\";
 
     public string Id => "remix";
-    public string DisplayName => "Polymega Remix";
+    public string DisplayName => "Module Loader";
 
     private readonly Func<bool> _linkEnabled;
 
