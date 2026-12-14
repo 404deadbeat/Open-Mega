@@ -144,6 +144,45 @@ if (mode == "reach")
     }
 }
 
+if (mode == "ports")
+{
+    // Starts the data chip (02 01 + hello on port A), then lists every FTDI interface and probes B..G: listen, send the
+    // "PLMEMC" hello, then 0D and 00, logging all bytes and the control link's text.
+    Data();
+    Ft.Check(Ft.FT_CreateDeviceInfoList(out var count), "list");
+    var serials = new List<string>();
+    for (uint i = 0; i < count; i++)
+    {
+        var sn = new byte[64]; var desc = new byte[64];
+        Ft.FT_GetDeviceInfoDetail(i, out var flags, out var type, out var id, out var loc, sn, desc, out _);
+        var s = Encoding.ASCII.GetString(sn).TrimEnd('\0'); var d = Encoding.ASCII.GetString(desc).TrimEnd('\0');
+        Log($"ftdi {i}: serial '{s}' desc '{d}' id {id:X8} type {type} flags {flags:X} loc {loc:X}");
+        serials.Add(s);
+    }
+    foreach (var sn in serials.Where(s => s.Length > 0 && s[^1] is >= 'B' and <= 'G' && s.StartsWith("FT930", StringComparison.OrdinalIgnoreCase)).OrderBy(s => s))
+    {
+        Log($"== port {sn[^1]} ({sn})");
+        if (Ft.FT_OpenEx(sn, 1, out var h) != 0) { Log("   couldn't open"); continue; }
+        try
+        {
+            Ft.FT_SetBaudRate(h, 115200); Ft.FT_SetDataCharacteristics(h, 8, 0, 0); Ft.FT_SetTimeouts(h, 300, 500);
+            Log("   listen: " + Ft.ReadFor(h, 1500));
+            byte[] hello = [.. "PLMEMC"u8, 0];
+            Log($"   write hello: {Ft.Write(h, hello)}");
+            Log("   after hello: " + Ft.ReadFor(h, 2000));
+            Listen(500, "control");
+            foreach (var probe in new byte[][] { [0x0D], [0x00], [0x10] })
+            {
+                Log($"   write {Convert.ToHexString(probe)}: {Ft.Write(h, probe)}");
+                Log("   answer: " + Ft.ReadFor(h, 1000));
+                Listen(300, "control");
+            }
+        }
+        finally { Ft.FT_Close(h); }
+        if (!Alive()) { Log("!! control link not answering"); break; }
+    }
+}
+
 if (mode == "ops")
 {
     // Single-byte opcode scan over a range: ops <from> <to> (hex). Reports only answers other than "Command Error".
@@ -396,4 +435,31 @@ static string? PortOf(string vidPid, Func<string, bool> pick)
                 using (var p = k.OpenSubKey($@"{inst}\Device Parameters"))
                     if (p?.GetValue("PortName") is string port && present.Contains(port, StringComparer.OrdinalIgnoreCase)) return port;
     return null;
+}
+
+static class Ft
+{
+    const string Lib = "ftd2xx.dll";
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_CreateDeviceInfoList(out uint count);
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_GetDeviceInfoDetail(uint index, out uint flags, out uint type, out uint id, out uint loc, byte[] serial, byte[] desc, out nint handle);
+    [System.Runtime.InteropServices.DllImport(Lib, CharSet = System.Runtime.InteropServices.CharSet.Ansi)] public static extern uint FT_OpenEx(string arg, uint flags, out nint handle);
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_Close(nint h);
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_SetBaudRate(nint h, uint baud);
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_SetDataCharacteristics(nint h, byte bits, byte stop, byte parity);
+    [System.Runtime.InteropServices.DllImport(Lib)] public static extern uint FT_SetTimeouts(nint h, uint read, uint write);
+    [System.Runtime.InteropServices.DllImport(Lib)] static extern uint FT_GetQueueStatus(nint h, out uint rx);
+    [System.Runtime.InteropServices.DllImport(Lib)] static extern uint FT_Read(nint h, byte[] buf, uint len, out uint got);
+    [System.Runtime.InteropServices.DllImport(Lib)] static extern uint FT_Write(nint h, byte[] buf, uint len, out uint done);
+    public static void Check(uint s, string what) { if (s != 0) throw new Exception($"FTDI {what} failed: {s}"); }
+    public static string Write(nint h, byte[] b) => FT_Write(h, b, (uint)b.Length, out var n) == 0 ? $"{n} bytes sent" : "write failed";
+    public static string ReadFor(nint h, int ms)
+    {
+        var all = new List<byte>(); var until = Environment.TickCount64 + ms;
+        while (Environment.TickCount64 < until)
+        {
+            if (FT_GetQueueStatus(h, out var n) == 0 && n > 0) { var b = new byte[n]; FT_Read(h, b, n, out var got); all.AddRange(b[..(int)got]); }
+            else Thread.Sleep(5);
+        }
+        return all.Count == 0 ? "(nothing)" : $"{all.Count} bytes {Convert.ToHexString(all.Take(64).ToArray())} |{new string(all.Take(64).Select(c => c >= 32 && c < 127 ? (char)c : '.').ToArray())}|";
+    }
 }
