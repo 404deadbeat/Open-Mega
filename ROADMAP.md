@@ -124,4 +124,5 @@ worth doing, now mainly for the cores O-Mega's player loads.
    Loader"; on-screen texts no longer name Polymega or Epilogue. The Module Loader's card has a second panel, "CARTRIDGE
    IN MODULE", under the disc one (Dashboard.CartGameChanged → HardwareCenterViewModel.SetCartGame).
 19. **SummerCart64 box art** (1.1.9.11): an original cover (Assets/Boxart/SummerCart64.png, drawn by
-   tools/art/SummerCart64.ps1; no SC64 logo or Nintendo marks) shown behind the dashboard hero when one is in the slot.
+   tools/art/SummerCart64.ps1; no Nintendo marks) shown behind the dashboard hero when one is in the slot. 1.1.9.12: redrawn
+   as an N64-era box (black left band, blocky 3D SC logo with 64 box, the purple cart in the art).
