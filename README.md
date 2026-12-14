@@ -11,6 +11,17 @@ It is a free hobby project, built with C# / .NET, Avalonia and SQLite.
 
 ![The Open-Mega home screen: a library of systems, with a cartridge in the USB module shown at the top](docs/screenshots/home.png)
 
+## Screenshots
+
+On screen the app goes by its short name, **O-Mega**.
+
+| | |
+|---|---|
+| ![Controllers: every controller plugged in, its player number and owner](docs/screenshots/controllers.png) | ![Emulators: add any emulator and choose which systems it plays](docs/screenshots/emulators.png) |
+| **Controllers.** Every controller that is plugged in, which player it is, and who owns it. | **Emulators.** Add any emulator you like and choose which systems it plays. |
+| ![Settings: USB hardware, controllers and display options](docs/screenshots/settings.png) | ![Add Games: point it at a folder of games, or add a disc from the drive](docs/screenshots/add-games.png) |
+| **Settings.** USB hardware, controller and display options. | **Add Games.** Point it at a folder, or add a disc from the drive. |
+
 ## Open by design, not locked in
 
 Open-Mega is built so that your hardware and your emulators stay yours.
