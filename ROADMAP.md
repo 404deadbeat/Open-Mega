@@ -123,3 +123,5 @@ worth doing, now mainly for the cores O-Mega's player loads.
 18. **Own names for the USB devices** (1.1.9.10): the Remix shows as "Module Loader", an SN/GB Operator as "Operator
    Loader"; on-screen texts no longer name Polymega or Epilogue. The Module Loader's card has a second panel, "CARTRIDGE
    IN MODULE", under the disc one (Dashboard.CartGameChanged → HardwareCenterViewModel.SetCartGame).
+19. **SummerCart64 box art** (1.1.9.11): an original cover (Assets/Boxart/SummerCart64.png, drawn by
+   tools/art/SummerCart64.ps1; no SC64 logo or Nintendo marks) shown behind the dashboard hero when one is in the slot.

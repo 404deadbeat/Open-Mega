@@ -685,6 +685,13 @@ public partial class DashboardViewModel : ViewModelBase, IInputHandler
         var old = HeroArt;
         HeroArt = null;
         old?.Dispose();
+        // Flash carts have no box art online: Open-Mega has its own (Assets/Boxart, made by tools/art).
+        if (systemId == "n64" && title == "SummerCart64")
+        {
+            try { HeroArt = new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(new Uri("avares://OpenMega/Assets/Boxart/SummerCart64.png"))); }
+            catch (Exception e) when (e is IOException or FileNotFoundException) { }
+            return;
+        }
         if (key is null || Art?.Invoke() is not { } art) return;
         _ = Task.Run(async () =>
         {
