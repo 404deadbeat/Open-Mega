@@ -144,6 +144,100 @@ if (mode == "reach")
     }
 }
 
+if (mode == "sramwrite")
+{
+    // The user allowed writing to this Ocarina of Time cart's save (2026-12-13). Target: 0x08007F00, past OoT's six
+    // save slots (they end at 0x7A20). Candidate write: 04 + 15 address, 05 count, 18 len pattern, then a "go"
+    // (none / given). After each, read 0x08007E00 x2 and look for the pattern.
+    byte[] pattern = [0xA5, 0x5A, 0xC3, 0x3C, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0, 0x0F, 0x1E, 0x2D, 0x3C];
+    var before = Read(0x08007E00, 2);
+    File.WriteAllBytes(Path.Combine(logDir, "sram-7E00-before.bin"), before);
+    Log($"before 7F00: {Convert.ToHexString(before, 0x100, 32)}");
+    var gos = args.Skip(1).Select(s => s == "-" ? Array.Empty<byte[]>() : s.Split('+').Select(Convert.FromHexString).ToArray()).ToArray();
+    foreach (var go in gos)
+    {
+        var goName = go.Length == 0 ? "(none)" : string.Join("+", go.Select(Convert.ToHexString));
+        Log($"== write try {goName}");
+        Send(0x04, 0x08, 0x00, 0x7F); Send(0x15, 0x08, 0x00, 0x7F); Send(0x05, 0x00, 0x01);
+        Listen(200, "setup");
+        Send([0x18, (byte)pattern.Length, .. pattern]);
+        Listen(400, "18");
+        foreach (var step in go) { Send(step); Listen(600, "go"); }
+        if (!Alive()) { Log("!! no sync"); for (var f = 0; f < 64 && !Alive(); f++) Send(0x00); }
+        var after = Read(0x08007E00, 2);
+        var changed = Enumerable.Range(0, after.Length).Where(k => k < before.Length && after[k] != before[k] && (k & ~1) % 0x200 != 0 && (k & ~1) % 0x100 != 0xFE).ToList();
+        var hit = Enumerable.Range(0, after.Length - 4).Where(k => after.AsSpan(k, 4).SequenceEqual(pattern.AsSpan(2, 4))).ToList();
+        Log($"{goName}: {changed.Count} bytes changed {string.Join(",", changed.Take(16).Select(k => (0x7E00 + k).ToString("X")))} pattern at {string.Join(",", hit.Select(k => (0x7E00 + k).ToString("X")))}");
+        if (changed.Count > 0) { Log("!!! SRAM CHANGED: " + Convert.ToHexString(after, 0xF0, 48)); break; }
+    }
+}
+
+if (mode == "go")
+{
+    // 04 0x08000000 / 05 one block, then the given "go" command; collects whatever port A sends for 2.5 s.
+    var d = Data();
+    foreach (var g in args.Skip(1))
+    {
+        d.DiscardInBuffer();
+        Send(0x04, 0x08, 0x00, 0x00); Send(0x05, 0x00, 0x01);
+        Listen(200, "setup");
+        Send(Convert.FromHexString(g));
+        var got = new List<byte>();
+        var until = Environment.TickCount64 + 2500;
+        while (Environment.TickCount64 < until) { if (d.BytesToRead > 0) { var b = new byte[d.BytesToRead]; d.Read(b, 0, b.Length); got.AddRange(b); } Thread.Sleep(5); if (ctl.BytesToRead > 0) Listen(50, g); }
+        var arr = got.ToArray();
+        Log($"go {g}: port A {arr.Length} bytes {Convert.ToHexString(arr.AsSpan(0, Math.Min(24, arr.Length)))} FE:{(arr.Length > 0x102 ? Convert.ToHexString(arr, 0xFE, 4) : "")}");
+        if (arr.Length > 0) File.WriteAllBytes(Path.Combine(logDir, $"go-{g}.bin"), arr);
+        if (!Alive()) { Log("!! no sync"); for (var f = 0; f < 64 && !Alive(); f++) Send(0x00); }
+    }
+}
+
+if (mode == "timing2")
+{
+    // Aligned OoT SRAM starts 0000 0098 0910 215A 454C 4441. Shows the start and the page-edge halfwords per setting.
+    string Show(byte[] b) => $"{Convert.ToHexString(b, 0, 12)} | FE:{Convert.ToHexString(b, 0xFE, 4)} 1FE:{Convert.ToHexString(b, 0x1FE, 4)}";
+    Log("now      " + Show(Read(0x08000000, 2)));
+    foreach (var op in args.Skip(1).Select(s => Convert.ToByte(s, 16)))
+        for (var v = 0; v < 16; v++)
+        {
+            Send(op, (byte)v); Listen(250, "set");
+            var b = Read(0x08000000, 2);
+            Log($"{op:X2} {v:X2}: {Show(b)}{(b[2] == 0 && b[3] == 0x98 ? "  <== ALIGNED" : "")}");
+        }
+}
+
+if (mode == "saveprobe")
+{
+    // Reads the save area several ways and saves each, to map which halfwords are unreliable.
+    (uint at, int blocks)[] reads = [(0x08000000, 1), (0x08000000, 1), (0x08000000, 2), (0x08000000, 8), (0x08000000, 16), (0x08000000, 64), (0x08000000, 64), (0x08000100, 1), (0x08000200, 1), (0x08001000, 1), (0x08008000, 64)];
+    var i = 0;
+    foreach (var (at, blocks) in reads)
+    {
+        var b = Read(at, blocks);
+        File.WriteAllBytes(Path.Combine(logDir, $"save-{i++:D2}-{at:X8}-{blocks}.bin"), b);
+    }
+}
+
+if (mode == "timing")
+{
+    // Tries each 1-byte setting command with a few values before reading the start of the N64 save area.
+    // A correct read of Ocarina of Time's SRAM starts 00 00 00 98 09 10 21 5A ("...ZELDA").
+    var baseline = Read(0x08000000, 1);
+    Log($"baseline {Convert.ToHexString(baseline.AsSpan(0, 16))}");
+    foreach (var op in new byte[] { 0x0B, 0x0C, 0x12 })
+        foreach (var v in new byte[] { 0x00, 0x01, 0x02, 0x03, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0xFF })
+        {
+            Send(op, v); Listen(300, "set");
+            var b = Read(0x08000000, 1);
+            var ok = b.Length >= 8 && b[3] == 0x98 && b[4] == 0x09;
+            Log($"{op:X2} {v:X2}: {Convert.ToHexString(b.AsSpan(0, Math.Min(16, b.Length)))}{(ok ? "  <== ALIGNED" : "")}");
+        }
+    Send(0x08); Listen(3000, "reset");
+    var after = Read(0x08000000, 1);
+    Log($"after reset {Convert.ToHexString(after.AsSpan(0, 16))}");
+    Log($"rom after reset {Convert.ToHexString(Read(0x10000000, 1).AsSpan(0x20, 16))}");
+}
+
 if (mode == "raw")
 {
     // Each argument is one hex command sent as-is, then 2.5 s of listening (e.g. raw 1400 1401 03).
