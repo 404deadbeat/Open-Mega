@@ -126,3 +126,13 @@ worth doing, now mainly for the cores O-Mega's player loads.
 19. **SummerCart64 box art** (1.1.9.11): an original cover (Assets/Boxart/SummerCart64.png, drawn by
    tools/art/SummerCart64.ps1; no Nintendo marks) shown behind the dashboard hero when one is in the slot. 1.1.9.12: redrawn
    as an N64-era box (black left band, blocky 3D SC logo with 64 box, the purple cart in the art).
+
+## Waiting on hardware
+
+- **Controller Pak backups** (not built: no Pak to test with). The Remix reads a Controller Pak with 17 40..43 + 2 address
+  bytes (port 1..4) → 19 21 + 32 bytes + CRC + status; 17 50..53 writes (never use without the user's OK). Still to learn
+  with a real Pak: whether the Remix adds the 5-bit address CRC itself, and how pak presence shows in 17 08..0B. Then a
+  "Back up Controller Pak" button per port on the Module Loader card, saving a 32 KB .mpk (read only). Probe tool:
+  tools/remix/ProbeRemix.cs; findings in F:\OpenMega\Backups\probe.
+- **N64 cart saves through the Remix: not possible.** Battery saves read with 192 garbled bytes in 32 KB; EEPROM saves
+  aren't reachable; there is no write command (full command scan, 2026-12-13). Use an OSCR or Epilogue's N64 Operator.
